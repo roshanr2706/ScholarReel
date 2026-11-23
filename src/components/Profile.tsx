@@ -18,7 +18,7 @@ const TABS: { id: ProfileTab; label: string }[] = [
 const Empty = ({ children }: { children: string }) => <p className="py-10 text-center text-sm text-slate-500">{children}</p>
 
 export function Profile({ tab, setTab, onOpen }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void }) {
-  const { state, publish, deleteVideo, regenerate, toggleCourse, addCourse, setVoice } = useStore()
+  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice } = useStore()
   const [newCourse, setNewCourse] = useState('')
 
   const drafts = state.videos.filter((v) => v.status === 'draft')
@@ -71,9 +71,6 @@ export function Profile({ tab, setTab, onOpen }: { tab: ProfileTab; setTab: (t: 
                         <button onClick={() => deleteVideo(v.id)} className="flex-1 rounded-full bg-white/10 py-1.5 text-xs text-white">
                           Delete
                         </button>
-                        {v.origin !== 'upload' && <button onClick={() => void regenerate(v.id)} disabled={!state.generationEnabled} className="flex-1 rounded-full bg-white/10 py-1.5 text-xs text-white disabled:opacity-40">
-                          Regenerate
-                        </button>}
                       </div>
                     }
                   />

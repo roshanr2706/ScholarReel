@@ -52,7 +52,6 @@ if (mode === 'persist') {
     assert.equal(video.sourceUrl, undefined)
     assert.ok(!(await json('/api/feed?scope=all')).some(v => v.id === video.id))
     assert.equal((await fetch(base + `/api/videos/${video.id}/source`)).status, 404)
-    assert.equal((await fetch(base + `/api/videos/${video.id}/regenerate`, { method: 'POST' })).status, 409)
     ids.push(video.id)
     console.log(`PASS: imported ${path}; video=${video.id}; duration=${video.durationSec}`)
   }

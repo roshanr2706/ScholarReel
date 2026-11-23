@@ -95,14 +95,6 @@ export function createApp(db: Database, options: { apiKey?: string; allowedOrigi
     if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
     res.status(202).json(enqueue(req.body))
   })
-  app.post('/api/videos/:id/regenerate', (req, res) => {
-    if (db.video(req.params.id)?.origin === 'upload') { res.status(409).json({ error: 'Uploaded videos already contain their finished content. Upload a revised file to replace the content.' }); return }
-    const previous = db.sql.prepare('SELECT input FROM jobs WHERE video_id=? ORDER BY created_at DESC LIMIT 1').get(req.params.id)
-    if (!previous) { res.status(404).json({ error: 'The original notes for this video are unavailable.' }); return }
-    if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
-    const options = z.object({ voice: voice.optional(), hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() }).strict().parse(req.body || {})
-    res.status(202).json(enqueue({ ...JSON.parse(previous.input as string), ...options }))
-  })
   app.get('/api/jobs/:id', (req, res) => { const job = db.job(req.params.id); res.status(job ? 200 : 404).json(job ?? { error: 'Job not found.' }) })
   app.delete('/api/jobs/:id', (req, res) => {
     const job = db.job(req.params.id)

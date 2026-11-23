@@ -28,7 +28,6 @@ interface Store {
   dismissJob: (id: string) => Promise<boolean>
   publish: (id: string) => Promise<boolean>
   deleteVideo: (id: string) => Promise<boolean>
-  regenerate: (id: string) => Promise<boolean>
   uploadVideo: (file: File, input: UploadInput) => Promise<boolean>
 }
 
@@ -105,7 +104,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dismissJob: id => mutate(`/api/jobs/${id}`, 'DELETE'),
     publish: id => mutate(`/api/videos/${id}/publish`),
     deleteVideo: id => mutate(`/api/videos/${id}`, 'DELETE'),
-    regenerate: id => mutate(`/api/videos/${id}/regenerate`, 'POST', {}),
   }), [state, loading, error, connectionError, mutate])
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>

@@ -6,10 +6,10 @@ A vertical (9:16) short-form STEM explainer feed. Every reel is a 45–80 second
 
 The UI is mostly complete. Backend implementation now targets one Docker container running the Express API and a serial Python generation worker, with named volumes for SQLite/media and downloaded models. The existing UI now reads real backend state instead of localStorage and simulated job timers. See `README.md` for deployment and local development.
 
-- Implemented: persistent jobs, courses/defaults, likes/saves, search/feed APIs, draft preview/publication/deletion/regeneration, source export, byte-range media delivery, schema validation, shared SAY substitutions, DeepSeek script adapter, Kokoro synthesis, fixed Manim primitives, measured synchronization, mux/posters, worker leases/recovery and container health checks.
+- Implemented: persistent jobs, courses/defaults, likes/saves, search/feed APIs, draft preview/publication/deletion, source export, byte-range media delivery, schema validation, shared SAY substitutions, DeepSeek script adapter, Kokoro synthesis, fixed Manim primitives, measured synchronization, mux/posters, worker leases/recovery and container health checks.
 - Rendering adaptation: the earlier plan referenced `explainer-videos/source/`, `common.py` and `kit.py`, which are absent from this project. `worker/render_spec.py` provides the fixed renderer locally instead. Equations use plain Unicode text; vector fields use bounded matrix parameters. Generated Python is a fixed wrapper containing JSON data.
 - Validation passed: frontend/server type checks, 6 API tests, 4 Python tests, Docker build/health checks on a private LAN test host, all 7 primitives, a complete 60.734-second narrated reel, byte ranges and draft/publication behavior, and data survival across container replacement. Visual inspection caught and fixed scene cleanup between beats; the corrected video was re-rendered from saved audio. The DeepSeek response used a fixture; a live provider call remains unverified. See `DOCKER-VALIDATION.md`.
-- Next: configure a real DeepSeek key, review generated content for scientific/visual quality, then build the 20–30-reel starter library. Per-regeneration voice/hook overrides are available in the API; the UI currently repeats the original options.
+- Next: configure a real DeepSeek key, review generated content for scientific/visual quality, then build the 20–30-reel starter library.
 
 ## Prepared-video uploads — November 17, 2026
 
@@ -97,6 +97,7 @@ Scene spec shape:
 - **Params:** every primitive's parameters pass its schema (e.g. hex strings are valid, grid sizes fit the frame).
 
 ### 3.3 Voice: Kokoro-82M
+- Runs on the worker's CPU by default, or on a separate GPU machine through `KOKORO_BASE_URL` (OpenAI-compatible `/audio/speech`, WAV output).
 - `sentences()` splits narration on `.`, `?`, `!`; each sentence becomes one WAV and one animation beat.
 - `applySayTable()` runs on each sentence before synthesis (hex literals, registers, instructions, `MESI`, capitalisation fixes). On-screen text keeps the original notation.
 - Voices: `af_heart` (default), `am_adam`. Chosen per job, default set in Profile.
@@ -110,7 +111,7 @@ Scene spec shape:
 - The deterministic `source/<id>.py` export embeds the spec and measured timings and imports the fixed worker renderer. Re-render it from this project's root with `python -m manim source/<id>.py Reel` and the worker dependencies installed.
 
 ### 3.6 Review
-- A finished job is a **draft**, visible only in Profile. From there: preview, regenerate (optionally with a different hook or voice), delete, or publish to the feed.
+- A finished job is a **draft**, visible only in Profile. From there: preview, delete, or publish to the feed. Regeneration was dropped (Nov 23): to redo a reel, delete it and submit the notes again.
 - Templated reels will be uneven. The review step and a growing primitive library are how quality is kept up.
 
 ## 4. Frontend
@@ -159,7 +160,6 @@ Dark theatre frame (`#05070B`) with a 4-tab bottom bar:
 | `GET /api/jobs/:id` | Job state and failure reason |
 | `GET /api/jobs`, `DELETE /api/jobs/:id` | Job list and dismissal of terminal jobs |
 | `POST /api/videos/:id/publish` | Draft → feed |
-| `POST /api/videos/:id/regenerate` | Original notes → new job; optional voice/hook override |
 | `DELETE /api/videos/:id` | Remove reel and associated library state |
 | `POST /api/videos/:id/like`, `/save` | Toggle |
 | `GET/PUT /api/settings` | Courses and default voice |
