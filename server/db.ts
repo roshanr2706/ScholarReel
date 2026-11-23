@@ -1,0 +1,45 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
+
+export interface Settings { myCourses: string[]; voice: Voice }
+export class Database {
+  readonly sql: DatabaseSync
+  constructor(readonly dataDir: string) {
+    for (const path of ['', 'media', 'source', 'work', 'uploads']) mkdirSync(join(dataDir, path), { recursive: true })
+    this.sql = new DatabaseSync(join(dataDir, 'scholarreel.sqlite'))
+    this.sql.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;')
+    this.sql.exec(readFileSync(new URL('../shared/schema.sql', import.meta.url), 'utf8'))
+  }
+  close() { this.sql.close() }
+  courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
+  settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
+  video(id: string): Video | undefined {
+    const row = this.sql.prepare('SELECT metadata,status FROM videos WHERE id=?').get(id)
+    return row ? { ...JSON.parse(row.metadata as string), status: row.status } : undefined
+  }
+  videos(): Video[] {
+    return this.sql.prepare('SELECT metadata,status FROM videos ORDER BY created_at DESC,id').all()
+      .map(row => ({ ...JSON.parse(row.metadata as string), status: row.status }))
+  }
+  job(id: string): Job | undefined {
+    const row = this.sql.prepare('SELECT * FROM jobs WHERE id=?').get(id)
+    if (!row) return
+    const input = JSON.parse(row.input as string) as JobInput & { kind?: 'upload' }
+    return { id, courseCode: input.courseCode, title: row.title as string, voice: input.voice,
+      state: row.state as Job['state'], createdAt: Number(row.created_at), kind: input.kind || 'generation',
+      ...(row.video_id ? { videoId: row.video_id as string } : {}), ...(row.error ? { error: row.error as string } : {}) }
+  }
+  jobs(): Job[] {
+    return this.sql.prepare('SELECT id FROM jobs WHERE dismissed=0 ORDER BY created_at DESC').all().map(row => this.job(row.id as string)!)
+  }
+  reactions(kind: 'like' | 'save'): string[] {
+    return this.sql.prepare('SELECT video_id FROM reactions WHERE kind=?').all(kind).map(row => row.video_id as string)
+  }
+  transaction<T>(action: () => T): T {
+    this.sql.exec('BEGIN IMMEDIATE')
+    try { const result = action(); this.sql.exec('COMMIT'); return result }
+    catch (error) { this.sql.exec('ROLLBACK'); throw error }
+  }
+}

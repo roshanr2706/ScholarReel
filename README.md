@@ -1,0 +1,91 @@
+# ScholarReel
+
+Short STEM explainers from study notes. React/Vite UI, Express/SQLite API, and a CPU-only Python worker using DeepSeek → Kokoro-82M → ManimCE → ffmpeg. The UI's existing tabs and review flow use real server state; no simulated jobs or sample reels are loaded.
+
+## Docker deployment
+
+```sh
+cp .env.example .env
+# Set DEEPSEEK_API_KEY in .env to enable generation.
+docker compose up -d --build
+docker compose logs -f backend
+```
+
+Open `http://localhost:3000`. The container serves both the built frontend and the API on port 3000. It runs as the unprivileged `node` user; tini and the entrypoint stop both the API and worker if either exits. Only one backend replica is supported.
+
+By default Compose binds to `127.0.0.1`. Set `BIND_ADDRESS=0.0.0.0` for access from a trusted LAN, or put an authenticated HTTPS reverse proxy in front. This is the plan's **single-user, no-accounts** release: anyone who can reach the backend can read drafts and operate the library. Publishing means inclusion in this instance's feed, not a separate public website.
+
+Two named volumes persist independently of the container:
+
+| Volume | Contents |
+| --- | --- |
+| `scholarreel-data` | SQLite/WAL, MP4s, posters, source exports, scene specs, measured timings, sentence WAVs |
+| `scholarreel-models` | Hugging Face model/voice downloads and language-model caches |
+
+Recreating or updating the container preserves both. `docker compose down -v` removes them. Back up `/data` with the service stopped for a consistent database and asset snapshot. Deleting a reel removes database access immediately; its disk artifacts are retained for recovery and need periodic housekeeping.
+
+The image includes the English spaCy language package. The first voice job downloads Kokoro weights and voice data. It needs outbound network access and takes longer. Subsequent jobs reuse the model in memory and the downloads on disk. CPU rendering at 1080×1920, 30 fps is intentionally serial. Allow several GB of memory and disk; latency depends on the scene and host. This image uses plain Unicode/Pango equations instead of TeX, so it does not install a TeX distribution.
+
+Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. The Add Video form explains why generation is disabled, and `POST /api/jobs` returns 503. Set `DEEPSEEK_MODEL` to a model available to your account; the model name is configurable. Secrets are runtime environment variables, never frontend build variables.
+
+`GET /healthz` checks the API/database. `GET /readyz` also requires a recent worker heartbeat and is used by Docker's health check. Generation configuration is reported separately from readiness.
+
+## Local development
+
+Node 24 is required for `node:sqlite`.
+
+```sh
+npm ci
+npm run dev:api  # Express on 3000, loads .env when present
+npm run dev      # Vite on 5173, proxies /api and /media to Express
+```
+
+For generation, run the worker with the same `DATA_DIR` and runtime environment as the API. Docker is the recommended way to install its native dependencies; running only the web dev server does not start a worker.
+
+```sh
+python -m worker.worker
+```
+
+For a separately hosted frontend, build with `VITE_API_BASE_URL=https://your-backend.example` and set backend `ALLOWED_ORIGINS=https://your-frontend.example`. Origins must match exactly. The single-container same-origin setup requires neither variable. Vite's standalone `preview` command serves only the UI; use `npm start` to serve the built UI together with the API.
+
+## Upload prepared videos
+
+Open **Add Video → Upload MP4**, select a finished video, enter its title and course, then choose **Upload to drafts**. Optional series/episode information is available in the form. Review the result in **Profile → Drafts** and publish it when ready. Repeat for additional videos. Uploads work without a DeepSeek key.
+
+MP4 files may be up to **500 MB** and **30 minutes** long. Vertical videos fit the player best; the importer preserves the original framing and audio. Browser-compatible H.264/AAC streams are copied without re-encoding. Other MP4 codecs are converted to H.264/AAC by the serial background worker. Invalid files fail with an error in the job list. Imported videos have real measured file duration and a poster; generated source and narration timing tables are only available for generated reels.
+
+Uploads and finished media live in the persistent data volume. If using a reverse proxy, its request-body size and transfer timeout must also permit your uploads. The upload endpoint is `POST /api/videos/upload`, using multipart form data with a `video` file, `title` and `courseCode`, and optional `courseTitle`, `series`, `episode`, `total`, `hookStyle` fields.
+
+## CLI pipeline
+
+Run inside the built image (or an environment with `worker/requirements.txt`, CPU PyTorch, ffmpeg, Cairo, Pango, espeak-ng and fonts installed):
+
+```sh
+docker compose exec backend python -m worker.cli --spec examples/memory.spec.json --course 'CPSC 213'
+# For real scripting, copy or mount a notes file into the container:
+docker compose exec backend python -m worker.cli --notes /data/notes.md --course 'CPSC 213' --hook puzzle
+# Rebuild a finished reel after renderer changes, reusing the measured audio:
+docker compose exec backend python -m worker.cli --rerender <id>
+```
+
+The CLI writes MP4, poster, source, spec, WAVs and timings into `/data`. It does not insert a library row; submit through Add Video or `POST /api/jobs` for the draft/publish workflow. Each source export embeds the validated spec and measured timings. Re-render from the project root with `python -m manim /data/source/<id>.py Reel` and the worker dependencies available.
+
+The scene schema in `shared/scene-spec.schema.json` is the primitive contract. No generated code is executed. Vector fields accept bounded matrix coefficients; equations and code blocks are drawn as text. `shared/say-table.json` is used by both TypeScript display and Python voice synthesis. Each sentence's measured audio gets a frame-aligned breathing gap; rendering and muxing use those exact durations, with duration, pacing and drift checks before saving a draft.
+
+## Checks
+
+```sh
+npm run build
+npm run typecheck:server
+npm test
+python -m unittest discover -s worker/tests -v
+# Exercise every primitive in the real renderer:
+docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/primitive-smoke worker/tests/render_smoke.py PrimitiveSmoke
+docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/timeline-smoke worker/tests/timeline_smoke.py TimelineSmoke
+```
+
+The API tests cover persistence, validation, queue submission, draft exclusion, publication, range requests, settings, reactions, CORS and hook ordering. Python tests cover schema/content checks, SAY substitutions, synchronization limits, source-export safety and job lease recovery.
+
+For an isolated, end-to-end Docker test without a live DeepSeek key, set a disposable container's `DEEPSEEK_API_KEY=smoke-test` and `DEEPSEEK_BASE_URL=http://127.0.0.1:8765/v1`. Start `scripts/mock-deepseek.py` inside it and submit notes normally. That fixture replaces only the provider's JSON script response. Kokoro downloads/synthesis, Manim, ffmpeg, queue transitions and draft creation all remain real. Never use that fixture configuration for normal generation.
+
+See [PLAN.md](PLAN.md) for the product plan and remaining work.

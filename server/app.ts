@@ -1,0 +1,166 @@
+import express from 'express'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { z } from 'zod'
+import { Database } from './db.js'
+import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyle } from '../src/lib/engine.js'
+import { mountUploadRoutes } from './uploads.js'
+
+const voice = z.enum(['af_heart', 'am_adam'])
+const courseCode = z.string().transform((s, ctx) => {
+  const code = normalizeCourseCode(s)
+  if (!code) { ctx.addIssue({ code: 'custom', message: 'Enter a course code like CPSC 221.' }); return z.NEVER }
+  return code
+})
+const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
+  rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
+const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
+
+export function createApp(db: Database, options: { apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number } = {}) {
+  const app = express()
+  app.disable('x-powered-by')
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const origin = req.get('origin')
+    const sameHost = origin && (() => { try { return new URL(origin).host === req.get('host') } catch { return false } })()
+    if (origin && !sameHost && !options.allowedOrigins?.includes(origin)) { res.status(403).json({ error: 'Origin is not allowed.' }); return }
+    if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.vary('Origin') }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+    if (req.method === 'OPTIONS') { res.sendStatus(204); return }
+    next()
+  })
+  app.use(express.json({ limit: '256kb' }))
+  const capabilities = () => ({ generationEnabled: Boolean(options.apiKey?.trim()),
+    generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
+  const snapshot = () => ({ videos: db.videos(), jobs: db.jobs(), courses: db.courses(),
+    ...db.settings(), liked: db.reactions('like'), saved: db.reactions('save'), ...capabilities() })
+  app.get('/healthz', (_req, res) => { db.sql.prepare('SELECT 1').get(); res.json({ ok: true }) })
+  app.get('/readyz', (_req, res) => {
+    const row = db.sql.prepare('SELECT heartbeat_at FROM worker_health WHERE id=1').get()
+    const workerReady = !!row && Date.now() - Number(row.heartbeat_at) < 60000
+    res.status(workerReady ? 200 : 503).json({ ok: workerReady, workerReady, ...capabilities() })
+  })
+  app.get('/api/state', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot()) })
+  app.get('/api/settings', (_req, res) => res.json({ ...db.settings(), courses: db.courses() }))
+  app.put('/api/settings', (req, res) => {
+    const input = settingsInput.parse(req.body)
+    const next = { ...db.settings(), ...input }
+    next.myCourses = [...new Set(next.myCourses)]
+    db.transaction(() => {
+      for (const code of next.myCourses) db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(code, code)
+      db.sql.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(next))
+    })
+    res.json(next)
+  })
+  app.post('/api/courses', (req, res) => {
+    const input = z.object({ code: courseCode, title: z.string().trim().max(160).optional() }).parse(req.body)
+    db.transaction(() => {
+      db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=CASE WHEN excluded.title=excluded.code THEN courses.title ELSE excluded.title END').run(input.code, input.title || input.code)
+      const settings = db.settings()
+      settings.myCourses = [...new Set([...settings.myCourses, input.code])]
+      db.sql.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(settings))
+    })
+    res.status(201).json(snapshot())
+  })
+  app.get('/api/feed', (req, res) => {
+    const scope = z.enum(['mine', 'all']).default('all').parse(req.query.scope)
+    res.json(buildFeed(db.videos(), scope, db.settings().myCourses))
+  })
+  app.get('/api/search', (req, res) => {
+    const q = z.string().max(200).default('').parse(req.query.q)
+    const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
+    res.json({ videos: searchVideos(db.videos(), q, null), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
+  })
+  app.get('/api/jobs', (_req, res) => res.json(db.jobs()))
+  mountUploadRoutes(app, db, options.maxUploadBytes)
+  const enqueue = (raw: unknown) => {
+    const input = jobInput.parse(raw)
+    const id = randomUUID(), now = Date.now()
+    db.transaction(() => {
+      const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
+      if (pending >= 20) { const error = new Error('The generation queue is full. Try again after a job finishes.'); Object.assign(error, { status: 429 }); throw error }
+      if (!input.hookStyle) {
+        const previous = db.sql.prepare('SELECT input FROM jobs ORDER BY created_at DESC,rowid DESC LIMIT 1').get()
+        input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
+      }
+      db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
+      const title = (input.rawNotes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
+      db.sql.prepare('INSERT INTO jobs (id,input,title,state,created_at,updated_at) VALUES (?,?,?,\'queued\',?,?)').run(id, JSON.stringify(input), title, now, now)
+    })
+    return db.job(id)
+  }
+  app.post('/api/jobs', (req, res) => {
+    if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
+    res.status(202).json(enqueue(req.body))
+  })
+  app.post('/api/videos/:id/regenerate', (req, res) => {
+    if (db.video(req.params.id)?.origin === 'upload') { res.status(409).json({ error: 'Uploaded videos already contain their finished content. Upload a revised file to replace the content.' }); return }
+    const previous = db.sql.prepare('SELECT input FROM jobs WHERE video_id=? ORDER BY created_at DESC LIMIT 1').get(req.params.id)
+    if (!previous) { res.status(404).json({ error: 'The original notes for this video are unavailable.' }); return }
+    if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
+    const options = z.object({ voice: voice.optional(), hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() }).strict().parse(req.body || {})
+    res.status(202).json(enqueue({ ...JSON.parse(previous.input as string), ...options }))
+  })
+  app.get('/api/jobs/:id', (req, res) => { const job = db.job(req.params.id); res.status(job ? 200 : 404).json(job ?? { error: 'Job not found.' }) })
+  app.delete('/api/jobs/:id', (req, res) => {
+    const job = db.job(req.params.id)
+    if (!job) { res.status(404).json({ error: 'Job not found.' }); return }
+    if (!['failed', 'draft'].includes(job.state)) { res.status(409).json({ error: 'A running job cannot be dismissed.' }); return }
+    db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE id=?').run(job.id)
+    res.sendStatus(204)
+  })
+  app.get('/api/videos/:id', (req, res) => { const video = db.video(req.params.id); res.status(video ? 200 : 404).json(video ?? { error: 'Video not found.' }) })
+  app.get('/api/videos/:id/source', (req, res) => {
+    if (!db.video(req.params.id)) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (db.video(req.params.id)?.origin === 'upload') { res.status(404).json({ error: 'This uploaded video has no generated source export.' }); return }
+    res.type('text/plain').sendFile(resolve(db.dataDir, 'source', `${req.params.id}.py`))
+  })
+  app.post('/api/videos/:id/publish', (req, res) => {
+    const video = db.video(req.params.id)
+    if (!video) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (!existsSync(join(db.dataDir, 'media', `${video.id}.mp4`))) { res.status(409).json({ error: 'The rendered video is missing.' }); return }
+    db.transaction(() => {
+      db.sql.prepare("UPDATE videos SET status='published' WHERE id=?").run(video.id)
+      db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(video.id)
+    })
+    res.json(db.video(video.id))
+  })
+  app.delete('/api/videos/:id', (req, res) => {
+    // Files are retained for safe recovery; database deletion immediately removes access.
+    db.transaction(() => {
+      db.sql.prepare('DELETE FROM jobs WHERE video_id=?').run(req.params.id)
+      db.sql.prepare('DELETE FROM videos WHERE id=?').run(req.params.id)
+    })
+    res.sendStatus(204)
+  })
+  for (const kind of ['like', 'save'] as const) app.post(`/api/videos/:id/${kind}`, (req, res) => {
+    if (!db.video(req.params.id)) { res.status(404).json({ error: 'Video not found.' }); return }
+    db.transaction(() => {
+      const removed = db.sql.prepare('DELETE FROM reactions WHERE video_id=? AND kind=?').run(req.params.id, kind)
+      if (!removed.changes) db.sql.prepare('INSERT INTO reactions VALUES (?,?)').run(req.params.id, kind)
+    })
+    res.json({ active: db.reactions(kind).includes(req.params.id) })
+  })
+  app.get('/media/:file', (req, res) => {
+    const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)
+    if (!match || !db.video(match[1])) { res.sendStatus(404); return }
+    res.sendFile(resolve(db.dataDir, 'media', req.params.file), { acceptRanges: true, maxAge: '1h' })
+  })
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))
+  if (options.staticDir && existsSync(options.staticDir)) {
+    app.use(express.static(options.staticDir, { index: false }))
+    app.get('/{*path}', (req, res, next) => {
+      if (req.path.includes('.')) { next(); return }
+      res.setHeader('Cache-Control', 'no-cache').sendFile(resolve(options.staticDir!, 'index.html'))
+    })
+  }
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (error instanceof z.ZodError) { res.status(400).json({ error: error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ') }); return }
+    const status = Number((error as { status?: number })?.status) || 500
+    if (status >= 500) console.error(error instanceof Error ? error.message : 'Server error')
+    res.status(status).json({ error: status >= 500 ? 'The backend could not complete the request.' : (error as Error).message })
+  })
+  return app
+}

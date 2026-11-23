@@ -1,0 +1,1 @@
+"""Deterministic ScholarReel generation pipeline."""

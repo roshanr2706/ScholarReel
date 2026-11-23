@@ -1,0 +1,70 @@
+import ast
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from worker.engine import apply_say_table, check_sync, validate_spec
+from worker.pipeline import export_source
+from worker.queue import claim, connect, finish, heartbeat, now_ms, release, transition
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+
+
+class PipelineTests(unittest.TestCase):
+    def test_spec_and_unsafe_params(self):
+        spec = json.loads(EXAMPLE.read_text())
+        validate_spec(spec, "CPSC 213", "puzzle")
+        bad = copy.deepcopy(spec)
+        bad["beats"][0]["visual"]["params"]["code"] = "__import__('os')"
+        with self.assertRaises(ValueError):
+            validate_spec(bad)
+        bad = copy.deepcopy(spec)
+        bad["title"] = "CPSC 213 lecture 4"
+        with self.assertRaises(ValueError):
+            validate_spec(bad)
+        bad = copy.deepcopy(spec)
+        bad["beats"][0]["narration"] = "Short."
+        with self.assertRaises(ValueError):
+            validate_spec(bad)
+
+    def test_say_and_sync(self):
+        self.assertEqual(apply_say_table("MESI uses %rax and irmovq at 0x01020304."),
+                         "M E S I uses register R A X and immediate to register move Q at hex 01 02 03 04.")
+        rows = [{"audioDurationSec": 10, "durationSec": 10.2}] * 5
+        self.assertAlmostEqual(check_sync(rows, 52.5), 52.5)
+        with self.assertRaises(ValueError): check_sync(rows, 53)
+        with self.assertRaises(ValueError): check_sync([{"audioDurationSec": 1, "durationSec": 2}])
+
+    def test_export_is_data_not_python(self):
+        spec = json.loads(EXAMPLE.read_text())
+        spec["title"] = "'); __import__('os').system('bad'); #"
+        tree = ast.parse(export_source(spec, []))
+        self.assertEqual(len(tree.body), 4)  # two fixed imports, data assignment, fixed class
+        self.assertEqual(tree.body[-1].name, "Reel")
+
+    def test_claim_lease_recovery_and_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with connect(directory) as db:
+                db.execute("INSERT INTO courses VALUES ('CPSC 213','Systems')")
+                db.execute("INSERT INTO jobs(id,input,title,state,created_at,updated_at) VALUES ('job','{}','Memory','queued',1,1)")
+            job = claim(directory, "worker-a")
+            self.assertEqual(job["id"], "job")
+            self.assertIsNone(claim(directory, "worker-b"))
+            heartbeat(directory, "worker-a")
+            transition(directory, "job", "worker-a", "rendering")
+            with self.assertRaises(InterruptedError): transition(directory, "job", "worker-b", "failed")
+            with connect(directory) as db:
+                db.execute("UPDATE jobs SET lease_until=? WHERE id='job'", (now_ms() - 1,))
+            self.assertEqual(claim(directory, "worker-b")["id"], "job")
+            with self.assertRaises(InterruptedError): finish(directory, "job", "worker-a", {})
+            metadata = {"id": "video", "title": "Memory", "courseCode": "CPSC 213"}
+            finish(directory, "job", "worker-b", metadata)
+            with connect(directory) as db:
+                self.assertEqual(db.execute("SELECT status FROM videos").fetchone()[0], "draft")
+                self.assertEqual(db.execute("SELECT state FROM jobs").fetchone()[0], "draft")
+            release(directory, "worker-b")
+            self.assertIsNone(claim(directory, "worker-c"))
+
+
+if __name__ == "__main__": unittest.main()

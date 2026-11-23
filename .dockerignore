@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.claude
+.env
+.env.*
+!.env.example
+data
+__pycache__
+**/__pycache__
+*.tar
+test-results

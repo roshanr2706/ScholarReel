@@ -1,0 +1,9 @@
+{
+  "instructions": {
+    "irmovq": "immediate to register move Q",
+    "rrmovq": "register to register move Q",
+    "mrmovq": "memory to register move Q",
+    "rmmovq": "register to memory move Q"
+  },
+  "words": { "MESI": "M E S I", "CPU": "C P U", "ALU": "A L U" }
+}

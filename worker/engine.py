@@ -1,0 +1,73 @@
+import json
+import re
+from pathlib import Path
+
+SHARED = Path(__file__).resolve().parent.parent / "shared"
+SAY_TABLE = json.loads((SHARED / "say-table.json").read_text(encoding="utf-8"))
+FADE_SEC = 1.5
+GAP_SEC = 0.2
+FPS = 30
+
+
+def sentences(text):
+    return [part.strip() for part in re.split(r"(?<=[.?!])\s+", text) if part.strip()]
+
+
+def apply_say_table(text):
+    def hex_literal(match):
+        value = match[1]
+        return "hex " + (" ".join(value[i:i + 2] for i in range(0, len(value), 2))
+                         if len(value) > 2 and len(value) % 2 == 0 else value)
+    text = re.sub(r"0x([0-9a-fA-F]+)", hex_literal, text)
+    text = re.sub(r"%([a-z0-9]+)", lambda m: "register " + " ".join(m[1].upper()), text)
+    for table in (SAY_TABLE["instructions"], SAY_TABLE["words"]):
+        for word, replacement in table.items():
+            text = re.sub(r"\b" + re.escape(word) + r"\b", lambda _: replacement, text)
+    return text
+
+
+def validate_spec(spec, course_code=None, hook_style=None):
+    from jsonschema import Draft7Validator
+    schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
+    errors = sorted(Draft7Validator(schema).iter_errors(spec), key=lambda e: str(e.path))
+    if errors:
+        raise ValueError("; ".join(f"{'/'.join(map(str, e.path))}: {e.message}" for e in errors[:8]))
+    if spec["episode"] > spec["total"]:
+        raise ValueError("episode cannot exceed total")
+    if hook_style and spec["hookStyle"] != hook_style:
+        raise ValueError(f"hookStyle must be {hook_style}")
+    segments = [beat["segment"] for beat in spec["beats"]]
+    order = {name: i for i, name in enumerate(("hook", "concept", "walkthrough", "takeaway"))}
+    if set(segments) != set(order) or segments != sorted(segments, key=order.get):
+        raise ValueError("beats must contain hook, concept, walkthrough, takeaway in that order")
+    # Course association belongs in metadata, never in any visible or spoken strings.
+    content = json.dumps(spec, ensure_ascii=False)
+    forbidden = re.compile(r"\b(?:[A-Z]{2,5}\s*\d{3}[A-Z]?|lecture\s*\d+|slide\s*\d+|exam\w*|midterm\w*|final\s+exam|professor\b)", re.I)
+    match = forbidden.search(content)
+    if match:
+        raise ValueError(f"Generic-content rule violated: {match[0]}")
+    if course_code and re.sub(r"\s+", "", course_code).lower() in re.sub(r"\s+", "", content).lower():
+        raise ValueError("Course code must not appear in content")
+    for beat in spec["beats"]:
+        primitive, params = beat["visual"]["primitive"], beat["visual"]["params"]
+        if "highlight" in params and params["highlight"] >= len(params.get("bytes", params.get("lines", []))):
+            raise ValueError(f"{primitive}: highlight is outside the data")
+    words = sum(len(apply_say_table(beat["narration"]).split()) for beat in spec["beats"])
+    clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
+    estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC
+    if not 45 <= estimate <= 80:
+        raise ValueError(f"Estimated duration {estimate:.1f}s is outside 45–80s; aim for 125–175 spoken words")
+    return spec
+
+
+def check_sync(timings, rendered_sec=None):
+    for row in timings:
+        ratio = row["durationSec"] / row["audioDurationSec"]
+        if not 0.9 <= ratio <= 1.4:
+            raise ValueError(f"Audio pacing {ratio:.2f}x is outside 0.9–1.4x")
+    expected = sum(row["durationSec"] for row in timings) + FADE_SEC
+    if not 45 <= expected <= 80:
+        raise ValueError(f"Measured duration {expected:.2f}s is outside 45–80s")
+    if rendered_sec is not None and abs(expected - rendered_sec) > 0.2:
+        raise ValueError(f"Animation/audio drift {abs(expected - rendered_sec):.3f}s exceeds 0.2s")
+    return expected

@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+data/
+__pycache__/
+*.pyc
+.venv/
+*.tar
+public/media/*.mp4
+
+# Local-only notes and tool settings
+*.local.md
+.claude/settings.local.json

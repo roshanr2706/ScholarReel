@@ -1,0 +1,23 @@
+services:
+  backend:
+    build: .
+    init: false # The image includes tini, which supervises the API and worker.
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      DATA_DIR: /data
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    volumes:
+      - scholarreel-data:/data
+      - scholarreel-models:/models
+    stop_grace_period: 45s
+    shm_size: 256mb
+
+volumes:
+  scholarreel-data:
+  scholarreel-models:

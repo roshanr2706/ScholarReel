@@ -1,0 +1,30 @@
+{
+  "series": "Memory",
+  "episode": 1,
+  "total": 1,
+  "title": "Which byte comes first?",
+  "hookStyle": "puzzle",
+  "topics": ["bytes", "memory", "endianness"],
+  "beats": [
+    {
+      "segment": "hook",
+      "narration": "Store a four byte number in memory. Which byte belongs at the first address? The answer depends on a convention called byte order, and the choice can make a memory dump look backwards.",
+      "visual": {"primitive":"byte_row","params":{"bytes":["04","03","02","01"],"startAddress":256,"highlight":0}}
+    },
+    {
+      "segment": "concept",
+      "narration": "Each address holds one byte. A larger number occupies several consecutive addresses. Little endian storage puts the least significant byte first. Big endian storage puts the most significant byte first instead.",
+      "visual": {"primitive":"title_card","params":{"text":"One address. One byte."}}
+    },
+    {
+      "segment": "walkthrough",
+      "narration": "Imagine the number as four labeled blocks. In little endian memory, the block with the smallest place value goes at the lowest address. The other blocks follow in increasing order of significance. Reading those addresses in order does not change the value of the number.",
+      "visual": {"primitive":"code_block","params":{"lines":["address   byte","0x100     04","0x101     03","0x102     02","0x103     01"],"highlight":1}}
+    },
+    {
+      "segment": "takeaway",
+      "narration": "Byte order describes the arrangement of bytes, rather than the order of bits inside each byte. When two systems exchange numbers, they must agree on that arrangement to interpret the same data correctly.",
+      "visual": {"primitive":"equation","params":{"expression":"Same value, different byte order","label":"Agree on the convention before exchanging data"}}
+    }
+  ]
+}
