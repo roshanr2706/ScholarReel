@@ -4,13 +4,9 @@
 
 The updated container also supports **Add Video → Upload MP4** with generation disabled. Verified a prepared 60.734-second H.264/AAC video, conversion of a second MP4 using MPEG-4/ALAC to H.264/AAC, and rejection of invalid MP4 contents. Drafts and media survived container replacement; publication, byte-range playback and deletion passed. The browser file picker uploaded a local MP4 and played its draft at 1080×1920, with no generated-source controls or invented narration timings. Temporary import test rows were removed. Current checks: **8 API tests + 6 Python tests**, all passing.
 
-The private test instance is reachable from this computer while its SSH tunnel is running at `http://127.0.0.1:33017`. To reopen the connection later, run:
+## Remote voice and production deployment — November 23, 2026
 
-```sh
-ssh -N -L 127.0.0.1:33017:127.0.0.1:33017 <user>@<test-host>
-```
-
-Then open the app and choose **Add Video → Upload MP4**. Files are stored in the server's persistent data volume. No AI key is required for this route.
+The test deployment (`scrollacademia-codex-test`) and its volumes and image were removed. The app now runs as a long-lived deployment on the same host; access details are in the untracked `DEPLOY.local.md`. It is healthy with worker readiness. Generation stays disabled until a DeepSeek key is set. From inside the container, the worker's remote voice path synthesized a test sentence on a GPU Kokoro-FastAPI server with both `af_heart` and `am_adam` (about 5 s of audio in under 0.5 s each). Checks: 7 API tests + 8 Python tests (2 remote-voice tests need `soundfile`).
 
 Tested over SSH on a private LAN test host (details in the untracked `DEPLOY.local.md`). The isolated Compose project is `scrollacademia-codex-test`, with source in a temporary directory on that host. It uses its own named data/model volumes and maps host `127.0.0.1:33017` to container port 3000. Existing applications were left running.
 
