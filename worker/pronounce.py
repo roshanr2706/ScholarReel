@@ -164,8 +164,12 @@ def choose(terms: list[str], suggestions: dict[str, Pron], conn, fetch=_http_get
     hints = {k.lower(): v for k, v in suggestions.items()}
     now = int(time.time() * 1000)
     chosen: dict[str, Pron] = {}
-    for term in dict.fromkeys(terms):
+    seen: set[str] = set()
+    for term in terms:
         key = term.lower()
+        if key in seen:
+            continue
+        seen.add(key)
         if key in shared and (pron := _from_entry(shared[key], "list")):
             chosen[term] = pron
             continue
@@ -175,8 +179,10 @@ def choose(terms: list[str], suggestions: dict[str, Pron], conn, fetch=_http_get
             continue
         fresh_miss = row is not None and now - row[3] < MISS_TTL_MS
         pron = None
-        if not fresh_miss and _dictionary_worthy(term) and (ipa := wiktionary_ipa(term, fetch)):
-            pron = _from_entry({"ipa": ipa}, "wiktionary")
+        if not fresh_miss and _dictionary_worthy(term):
+            # Wiktionary titles are case-sensitive: try the dictionary form, then the term as written (names).
+            ipa = wiktionary_ipa(key, fetch) or (wiktionary_ipa(term, fetch) if term != key else None)
+            pron = _from_entry({"ipa": ipa}, "wiktionary") if ipa else None
         if pron is None and key in hints:
             pron = _from_entry(hints[key], "deepseek")
         if pron:

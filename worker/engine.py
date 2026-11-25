@@ -30,7 +30,15 @@ def _valid_pronunciation(entry):
     if not isinstance(entry, dict) or set(entry) - {"term", "ipa", "spell"} or ("ipa" in entry) == ("spell" in entry):
         return False
     limits = {"term": 40, "ipa": 80, "spell": 80}
-    return all(isinstance(v, str) and 0 < len(v.strip()) <= limits[k] for k, v in entry.items()) and "term" in entry
+    if "term" not in entry or not all(isinstance(v, str) and 0 < len(v.strip()) <= limits[k] for k, v in entry.items()):
+        return False
+    if not re.fullmatch(r"\w[\w .'+#-]*", entry["term"]):
+        return False  # no brackets or slashes: they would break the [term](/phonemes/) markup
+    if "spell" in entry:
+        # A spelled form may only space out the term's own letters and digits ("htonl" -> "H to N L").
+        squash = lambda text: re.sub(r"[\s-]", "", text).lower()
+        return re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]*", entry["spell"]) is not None and squash(entry["spell"]) == squash(entry["term"])
+    return True
 
 
 def validate_spec(spec, course_code=None, hook_style=None):

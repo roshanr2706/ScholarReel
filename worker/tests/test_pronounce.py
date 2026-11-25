@@ -84,6 +84,20 @@ class LayeredLookupTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)  # served from saved lookups
         self.assertEqual(again["Mitochondria"]["phonemes"], "ˌmItOˈkɑndɹiə")
 
+    def test_capitalized_term_looks_up_the_lowercase_page(self):
+        pages = []
+        def fetch(url):
+            pages.append(url)
+            return MITO if "page=mitochondria&" in url else json.dumps({"error": {"code": "missingtitle"}})
+        got = choose(["Mitochondria", "mitochondria"], {}, self.conn, fetch)
+        self.assertEqual(got["Mitochondria"]["source"], "wiktionary")
+        self.assertEqual(len(pages), 1)  # lowercase first, and one lookup per term regardless of case
+
+    def test_proper_noun_falls_back_to_the_page_as_written(self):
+        got = choose(["Mitochondria"], {}, self.conn,
+                     lambda url: MITO if "page=Mitochondria&" in url else json.dumps({"error": {"code": "missingtitle"}}))
+        self.assertEqual(got["Mitochondria"]["source"], "wiktionary")
+
     def test_saved_result_beats_new_suggestion(self):
         choose(["IPv4"], {"IPv4": {"phonemes": None, "spell": "I P v 4", "source": "deepseek"}}, self.conn, lambda u: "{}")
         got = choose(["IPv4"], {"IPv4": {"phonemes": None, "spell": "eye pee vee four", "source": "deepseek"}}, self.conn, lambda u: "{}")
