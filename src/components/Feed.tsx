@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bookmark, ChevronDown, ChevronUp, Heart, Layers } from 'lucide-react'
+import { ArrowLeft, Bookmark, ChevronDown, ChevronUp, Compass, Heart, Layers, Send, Sparkles } from 'lucide-react'
 import type { FeedScope } from '../types'
 import { useStore } from '../store'
 import { buildFeed } from '../lib/engine'
 import { ReelStage } from './ReelStage'
 import { SeeMoreDrawer } from './SeeMoreDrawer'
 import { apiUrl } from '../lib/api'
+import { EmptyState, btn } from './ui'
 
 interface Props {
   scope: FeedScope
@@ -63,14 +64,15 @@ export function Feed({ scope, setScope, currentId, setCurrentId, previewId, onEx
   }
 
   const switcher = !previewId && (
-    <div className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 gap-1 rounded-full bg-black/55 p-1 text-sm backdrop-blur sm:left-4 sm:top-4 sm:translate-x-0">
+    <div className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 gap-1 rounded-full bg-white/10 p-1 text-sm font-extrabold ring-1 ring-white/15 backdrop-blur-md sm:left-4 sm:top-4 sm:translate-x-0">
       {(['mine', 'all'] as const).map((s) => (
         <button
           key={s}
           onClick={() => setScope(s)}
-          className={`whitespace-nowrap rounded-full px-3 py-1 ${scope === s ? 'bg-white text-black' : 'text-slate-300'}`}
+          aria-pressed={scope === s}
+          className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${scope === s ? 'bg-white text-lilac-deep shadow-soft' : 'text-white/70 hover:text-white'}`}
         >
-          {s === 'mine' ? `My Courses (${state.myCourses.length})` : 'For You'}
+          {s === 'mine' ? `My courses · ${state.myCourses.length}` : 'For you'}
         </button>
       ))}
     </div>
@@ -78,19 +80,18 @@ export function Feed({ scope, setScope, currentId, setCurrentId, previewId, onEx
 
   if (!video) {
     return (
-      <div className="relative grid h-full place-items-center px-6 text-center">
+      <div className="relative grid h-full place-items-center px-4 pb-24">
         {switcher}
-        <div className="max-w-xs">
-          <p className="font-serif text-2xl text-white">No reels for your courses yet</p>
-          <p className="mt-2 text-sm text-slate-400">Turn your notes into the first one, or browse everything.</p>
-          <div className="mt-4 flex justify-center gap-2">
-            <button onClick={onAddVideo} className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-black">
-              Add a video
-            </button>
-            <button onClick={() => setScope('all')} className="rounded-full bg-white/10 px-4 py-2 text-sm text-white">
-              For You
-            </button>
-          </div>
+        <div className="w-full max-w-sm rounded-[32px] bg-paper shadow-soft">
+          <EmptyState
+            title={scope === 'mine' ? 'No reels for your courses yet' : 'No reels yet'}
+            action={<>
+              <button onClick={onAddVideo} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>
+              {scope === 'mine' && <button onClick={() => setScope('all')} className={btn('ghost')}><Compass className="h-4 w-4" /> See all reels</button>}
+            </>}
+          >
+            Turn your notes into a short video you can watch on the go.
+          </EmptyState>
         </div>
       </div>
     )
@@ -98,11 +99,11 @@ export function Feed({ scope, setScope, currentId, setCurrentId, previewId, onEx
 
   const liked = state.liked.includes(video.id)
   const saved = state.saved.includes(video.id)
-  const railBtn = 'grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-white/15 disabled:opacity-30 sm:bg-white/10'
+  const railBtn = 'grid h-12 w-12 place-items-center rounded-2xl bg-white/12 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/20 active:scale-90 disabled:opacity-30'
 
   return (
     <div
-      className="relative flex h-full items-center justify-center"
+      className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24"
       onWheel={onWheel}
       onTouchStart={(e) => (touchY.current = e.touches[0].clientY)}
       onTouchEnd={(e) => {
@@ -118,40 +119,37 @@ export function Feed({ scope, setScope, currentId, setCurrentId, previewId, onEx
 
       {previewId && (
         <div className="absolute inset-x-0 top-2 z-20 flex items-center justify-center gap-2 px-3 text-sm">
-          <span className="rounded-full bg-amber-400/15 px-3 py-1.5 text-amber-300">Draft preview</span>
-          <button
-            onClick={() => onPublish(video.id)}
-            className="rounded-full bg-accent px-3 py-1.5 font-medium text-black"
-          >
-            Publish
+          <button onClick={onExitPreview} className="inline-flex items-center gap-1 rounded-full bg-white/12 px-3 py-2 font-bold text-white ring-1 ring-white/15 backdrop-blur-md">
+            <ArrowLeft className="h-4 w-4" /> Back
           </button>
-          <button onClick={onExitPreview} className="rounded-full bg-white/10 px-3 py-1.5 text-white">
-            Back
+          <span className="rounded-full bg-butter px-3 py-2 font-extrabold text-white">Draft · only you can see this</span>
+          <button onClick={() => onPublish(video.id)} className={btn('primary', 'sm')}>
+            <Send className="h-4 w-4" /> Post
           </button>
         </div>
       )}
 
       {/* On phones the top strip is reserved for the switcher so it never covers the reel's header. */}
-      <div className="relative h-full w-full pt-12 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16]">
+      <div className="relative h-full w-full px-2 pt-14 sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16]">
         <div key={video.id} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
           <ReelStage video={video} />
         </div>
 
-        <div className="absolute bottom-5 right-2 z-10 flex flex-col items-center gap-3 sm:-right-16 sm:bottom-2">
+        <div className="absolute bottom-5 right-4 z-10 flex flex-col items-center gap-3 sm:-right-16 sm:bottom-2">
           <button className={`${railBtn} hidden sm:grid`} onClick={() => go(-1)} disabled={idx === 0} aria-label="Previous reel">
             <ChevronUp className="h-5 w-5" />
           </button>
           <div className="flex flex-col items-center">
             <button className={railBtn} onClick={() => toggleLike(video.id)} aria-label="Like" aria-pressed={liked}>
-              <Heart className={`h-5 w-5 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <Heart key={String(liked)} className={`h-6 w-6 ${liked ? 'pop fill-peach text-peach' : ''}`} />
             </button>
-            <span className="mt-0.5 text-[11px] text-slate-300">{video.likes + (liked ? 1 : 0)}</span>
+            <span className="mt-0.5 text-xs font-extrabold text-white/85">{video.likes + (liked ? 1 : 0)}</span>
           </div>
           <button className={railBtn} onClick={() => toggleSave(video.id)} aria-label="Save" aria-pressed={saved}>
-            <Bookmark className={`h-5 w-5 ${saved ? 'fill-accent text-accent' : ''}`} />
+            <Bookmark key={String(saved)} className={`h-6 w-6 ${saved ? 'pop fill-butter text-butter' : ''}`} />
           </button>
           <button className={railBtn} onClick={() => setMore(true)} aria-label="See more">
-            <Layers className="h-5 w-5" />
+            <Layers className="h-6 w-6" />
           </button>
           <button className={`${railBtn} hidden sm:grid`} onClick={() => go(1)} disabled={idx === list.length - 1} aria-label="Next reel">
             <ChevronDown className="h-5 w-5" />

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { Film, Upload } from 'lucide-react'
 import type { HookStyle } from '../types'
 import { useStore } from '../store'
-import { HOOKS, hookLabel, normalizeCourseCode } from '../lib/engine'
-
-const field = 'w-full rounded-lg bg-white/5 px-3 py-2.5 text-base text-white outline-none ring-1 ring-line placeholder:text-slate-500 focus:ring-accent/60'
-const label = 'mb-1 block text-xs text-slate-400'
+import { normalizeCourseCode } from '../lib/engine'
+import { HOOK_INFO } from '../lib/labels'
+import { Card, SectionTitle, btn, field, label } from './ui'
 
 export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   const { state, uploadVideo } = useStore()
@@ -27,8 +27,8 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
     setFile(null)
     if (!selected) return
     if (!/\.mp4$/i.test(selected.name)) return setError('Choose an MP4 video.')
-    if (selected.size > 500 * 1024 * 1024) return setError('The maximum upload size is 500 MB.')
-    if (selected.size === 0) return setError('This file is empty. Choose a playable MP4.')
+    if (selected.size > 500 * 1024 * 1024) return setError('The biggest video you can upload is 500 MB.')
+    if (selected.size === 0) return setError('This file is empty. Choose a video that plays.')
     setFile(selected)
     setTitle(selected.name.replace(/\.mp4$/i, '').replace(/[_-]+/g, ' ').slice(0, 100))
   }
@@ -36,9 +36,9 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const code = normalizeCourseCode(course)
-    if (!code) return setError('Enter a course code like CPSC 221.')
-    if (!file || !title.trim()) return setError('Choose a video and enter its title.')
-    if (!Number.isInteger(episode) || !Number.isInteger(total) || episode < 1 || total < episode || total > 100) return setError('Enter a valid episode and series total between 1 and 100.')
+    if (!code) return setError('Add a course code, like CPSC 221.')
+    if (!file || !title.trim()) return setError('Choose a video and give it a title.')
+    if (!Number.isInteger(episode) || !Number.isInteger(total) || episode < 1 || total < episode || total > 100) return setError('Episode numbers need to be between 1 and 100, and the episode can’t be bigger than the total.')
     setError('')
     setSubmitted(false)
     setUploading(true)
@@ -54,36 +54,44 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   }
 
   return <form onSubmit={e => void submit(e)} className="mt-4 space-y-4">
-    <p className="text-sm text-slate-400">Upload a finished MP4. Your video and audio stay together, and the reel lands in Drafts for review.</p>
-    <div>
-      <label className={label} htmlFor="finished-video">Finished video</label>
-      <input ref={picker} id="finished-video" type="file" accept=".mp4,video/mp4" disabled={uploading}
-        onChange={e => choose(e.target.files?.[0])} className={`${field} file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-3 file:py-1 file:text-sm file:text-white`} />
-      <p className="mt-1 text-xs text-slate-500">MP4 · up to 500 MB and 30 minutes. Vertical video fits the feed best.</p>
-    </div>
-    <div>
-      <label className={label} htmlFor="upload-title">Title</label>
-      <input id="upload-title" value={title} maxLength={100} onChange={e => setTitle(e.target.value)} className={field} placeholder="Which byte comes first?" />
-    </div>
-    <div>
-      <label className={label} htmlFor="upload-course">Course</label>
-      <input id="upload-course" list="upload-course-list" value={course} onChange={e => setCourse(e.target.value)} className={`${field} font-mono`} placeholder="CPSC 213" />
-      <datalist id="upload-course-list">{state.courses.map(c => <option key={c.code} value={c.code}>{c.title}</option>)}</datalist>
-    </div>
-    <details className="rounded-lg bg-white/[0.03] p-3 ring-1 ring-line">
-      <summary className="cursor-pointer text-sm text-slate-300">Series &amp; opening hook (optional)</summary>
+    <Card>
+      <SectionTitle icon={Film} tone="sky">Your video</SectionTitle>
+      <p className="-mt-1 mb-3 text-sm text-soft">Already have a finished MP4? Add it here. It goes to your drafts so you can check it first.</p>
+      <button type="button" onClick={() => picker.current?.click()} disabled={uploading}
+        className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-sky/50 bg-sky-soft/60 px-4 py-6 text-center transition hover:bg-sky-soft">
+        <Upload className="h-7 w-7 text-[#2b7fc2]" />
+        <span className="font-display text-base font-semibold text-ink">{file ? file.name : 'Choose an MP4'}</span>
+        <span className="text-xs font-semibold text-soft">{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : 'Up to 500 MB and 30 minutes · tall videos look best'}</span>
+      </button>
+      <input ref={picker} id="finished-video" type="file" accept=".mp4,video/mp4" disabled={uploading} className="hidden"
+        onChange={e => choose(e.target.files?.[0])} aria-label="Finished video" />
+
       <div className="mt-3 space-y-3">
-        <div><label className={label} htmlFor="upload-series">Series</label><input id="upload-series" value={series} maxLength={100} onChange={e => setSeries(e.target.value)} className={field} placeholder="Use the video title" /></div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className={label} htmlFor="upload-episode">Episode</label><input id="upload-episode" type="number" min={1} max={100} value={episode} onChange={e => setEpisode(Number(e.target.value))} className={field} /></div>
-          <div><label className={label} htmlFor="upload-total">Episodes in series</label><input id="upload-total" type="number" min={1} max={100} value={total} onChange={e => setTotal(Number(e.target.value))} className={field} /></div>
+        <div>
+          <label className={label} htmlFor="upload-title">Title</label>
+          <input id="upload-title" value={title} maxLength={100} onChange={e => setTitle(e.target.value)} className={field} placeholder="Which byte comes first?" />
         </div>
-        <div><label className={label} htmlFor="upload-hook">Opening hook</label><select id="upload-hook" value={hook} onChange={e => setHook(e.target.value as HookStyle)} className={field}>{HOOKS.map(h => <option key={h} value={h} className="bg-panel">{hookLabel(h)}</option>)}</select></div>
+        <div>
+          <label className={label} htmlFor="upload-course">Course</label>
+          <input id="upload-course" list="upload-course-list" value={course} onChange={e => setCourse(e.target.value)} className={`${field} font-bold uppercase tracking-wide`} placeholder="CPSC 213" />
+          <datalist id="upload-course-list">{state.courses.map(c => <option key={c.code} value={c.code}>{c.title}</option>)}</datalist>
+        </div>
+        <details className="rounded-2xl bg-cream px-4 py-3 ring-2 ring-line">
+          <summary className="cursor-pointer text-sm font-bold text-ink">Part of a series? (optional)</summary>
+          <div className="mt-3 space-y-3">
+            <div><label className={label} htmlFor="upload-series">Series name</label><input id="upload-series" value={series} maxLength={100} onChange={e => setSeries(e.target.value)} className={field} placeholder="Same as the title" /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className={label} htmlFor="upload-episode">Episode</label><input id="upload-episode" type="number" min={1} max={100} value={episode} onChange={e => setEpisode(Number(e.target.value))} className={field} /></div>
+              <div><label className={label} htmlFor="upload-total">Out of</label><input id="upload-total" type="number" min={1} max={100} value={total} onChange={e => setTotal(Number(e.target.value))} className={field} /></div>
+            </div>
+            <div><label className={label} htmlFor="upload-hook">How does it start?</label><select id="upload-hook" value={hook} onChange={e => setHook(e.target.value as HookStyle)} className={field}>{HOOK_INFO.map(h => <option key={h.id} value={h.id}>{h.label}</option>)}</select></div>
+          </div>
+        </details>
       </div>
-    </details>
-    {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
-    {submitted && <p role="status" className="text-sm text-emerald-400">Upload received. It will appear in Drafts after processing.</p>}
-    {uploading && <p role="status" className="text-xs text-slate-400">Uploading your video… Keep this page open until the upload finishes.</p>}
-    <button type="submit" disabled={uploading || !file} className="w-full rounded-full bg-accent py-3 text-sm font-medium text-black disabled:opacity-40">{uploading ? 'Uploading…' : 'Upload to drafts'}</button>
+    </Card>
+    {error && <p role="alert" className="rounded-2xl bg-rose-soft px-4 py-3 text-sm font-semibold text-rose">{error}</p>}
+    {submitted && <p role="status" className="rounded-2xl bg-mint-soft px-4 py-3 text-sm font-semibold text-[#25936a]">Got it! It will show up in your drafts after a quick check.</p>}
+    {uploading && <p role="status" className="text-center text-sm font-semibold text-soft">Uploading… keep this page open until it finishes.</p>}
+    <button type="submit" disabled={uploading || !file} className={btn('primary', 'lg')}><Upload className="h-5 w-5" /> {uploading ? 'Uploading…' : 'Add to my drafts'}</button>
   </form>
 }

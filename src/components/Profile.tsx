@@ -1,165 +1,177 @@
 import { useState } from 'react'
-import { Check, Plus } from 'lucide-react'
-import type { Voice } from '../types'
+import { Bookmark, BookOpen, Check, Download, Mic, NotebookPen, Plus, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
 import { normalizeCourseCode } from '../lib/engine'
+import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { JobList } from './JobList'
-import { VOICES } from './AddVideo'
+import { VoicePicker } from './VoicePicker'
+import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTone, field } from './ui'
 
 export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
-const TABS: { id: ProfileTab; label: string }[] = [
-  { id: 'drafts', label: 'Drafts' },
-  { id: 'published', label: 'Published' },
-  { id: 'saved', label: 'Saved' },
-  { id: 'courses', label: 'Courses' },
-]
 
-const Empty = ({ children }: { children: string }) => <p className="py-10 text-center text-sm text-slate-500">{children}</p>
-
-export function Profile({ tab, setTab, onOpen }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void }) {
+export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void }) {
   const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice } = useStore()
   const [newCourse, setNewCourse] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
   const drafts = state.videos.filter((v) => v.status === 'draft')
   const published = state.videos.filter((v) => v.status === 'published')
   const saved = published.filter((v) => state.saved.includes(v.id))
   const counts: Record<ProfileTab, number> = { drafts: drafts.length, published: published.length, saved: saved.length, courses: state.myCourses.length }
+  const TABS: { id: ProfileTab; label: string }[] = [
+    { id: 'drafts', label: `Drafts ${counts.drafts}` },
+    { id: 'published', label: `Posted ${counts.published}` },
+    { id: 'saved', label: `Saved ${counts.saved}` },
+    { id: 'courses', label: 'Settings' },
+  ]
 
   const submitCourse = (e: React.FormEvent) => {
     e.preventDefault()
     const code = normalizeCourseCode(newCourse)
     if (!code) return
-    addCourse(code)
+    void addCourse(code)
     setNewCourse('')
   }
 
   return (
-    <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 pb-6 pt-4">
-      <h1 className="font-serif text-3xl text-white">Your library</h1>
-
-      <div className="sticky top-0 z-10 -mx-4 mt-3 flex gap-1 overflow-x-auto bg-stage px-4 py-2">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-sm ${tab === t.id ? 'bg-white text-black' : 'bg-white/5 text-slate-300'}`}
-          >
-            {t.label} <span className="opacity-60">{counts[t.id]}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3">
-        {tab === 'drafts' && (
-          <div className="space-y-4">
-            <JobList />
-            {drafts.length === 0 ? (
-              <Empty>No drafts. Generate one from the Add Video tab.</Empty>
-            ) : (
-              <ReelGrid>
-                {drafts.map((v) => (
-                  <ReelCard
-                    key={v.id}
-                    video={v}
-                    onOpen={() => onOpen(v.id)}
-                    footer={
-                      <div className="flex gap-1.5">
-                        <button onClick={() => publish(v.id)} className="flex-1 rounded-full bg-accent py-1.5 text-xs font-medium text-black">
-                          Publish
-                        </button>
-                        <button onClick={() => deleteVideo(v.id)} className="flex-1 rounded-full bg-white/10 py-1.5 text-xs text-white">
-                          Delete
-                        </button>
-                      </div>
-                    }
-                  />
-                ))}
-              </ReelGrid>
-            )}
+    <div className="paper h-full overflow-y-auto">
+      <div className="mx-auto max-w-3xl px-4 pb-32 pt-5">
+        <div className="flex items-center gap-3">
+          <Buddy size={60} className="bob shrink-0" />
+          <div className="min-w-0">
+            <h1 className="font-display text-[28px] font-semibold leading-tight text-ink">My study shelf</h1>
+            <p className="text-[15px] text-soft">Everything you’ve made and saved.</p>
           </div>
-        )}
+        </div>
 
-        {tab === 'published' && (
-          <ReelGrid>
-            {published.map((v) => (
-              <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)} />
-            ))}
-          </ReelGrid>
-        )}
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          <Stat icon={Sparkles} tone="lilac" value={published.length} label="reels posted" />
+          <Stat icon={Bookmark} tone="peach" value={saved.length} label="saved" />
+          <Stat icon={BookOpen} tone="mint" value={state.myCourses.length} label="courses" />
+        </div>
 
-        {tab === 'saved' &&
-          (saved.length === 0 ? (
-            <Empty>Nothing saved yet. Tap the bookmark on a reel to keep it for review.</Empty>
+        <div className="sticky top-0 z-10 -mx-4 mt-4 px-4 py-2">
+          <Segmented label="Library sections" value={tab} onChange={setTab} options={TABS} />
+        </div>
+
+        <div className="mt-3">
+          {tab === 'drafts' && (
+            <div className="space-y-4">
+              <JobList />
+              {drafts.length === 0 ? (
+                <EmptyState title="No drafts right now" action={<button onClick={onCreate} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>}>
+                  New reels wait here so you can watch them before posting.
+                </EmptyState>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-soft">Watch each draft, then post it to your feed or toss it.</p>
+                  <ReelGrid>
+                    {drafts.map((v) => (
+                      <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)} footer={
+                        confirmDelete === v.id ? (
+                          <div className="flex gap-1.5">
+                            <button onClick={() => { setConfirmDelete(null); void deleteVideo(v.id) }} className={`${btn('dangerSolid', 'sm')} flex-1`}>Delete it</button>
+                            <button onClick={() => setConfirmDelete(null)} className={`${btn('ghost', 'sm')} flex-1`}>Keep</button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-1.5">
+                            <button onClick={() => void publish(v.id)} className={`${btn('primary', 'sm')} flex-1`}>Post</button>
+                            <button onClick={() => setConfirmDelete(v.id)} className={btn('danger', 'sm')} aria-label={`Delete ${v.title}`}><Trash2 className="h-4 w-4" /></button>
+                          </div>
+                        )
+                      } />
+                    ))}
+                  </ReelGrid>
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'published' && (published.length === 0 ? (
+            <EmptyState mood="sleepy" title="Nothing posted yet">Post a draft and it shows up in your feed.</EmptyState>
           ) : (
-            <ReelGrid>
-              {saved.map((v) => (
-                <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)} />
-              ))}
-            </ReelGrid>
+            <ReelGrid>{published.map((v) => <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)} />)}</ReelGrid>
           ))}
 
-        {tab === 'courses' && (
-          <div className="space-y-6">
-            <section>
-              <h2 className="mb-2 text-xs uppercase tracking-widest text-slate-500">Courses you are taking</h2>
-              <ul className="space-y-1.5">
-                {state.courses.map((c) => {
-                  const on = state.myCourses.includes(c.code)
-                  return (
-                    <li key={c.code}>
-                      <button
-                        onClick={() => toggleCourse(c.code)}
-                        aria-pressed={on}
-                        className="flex w-full items-center gap-3 rounded-lg bg-panel px-3 py-2.5 text-left ring-1 ring-line"
-                      >
-                        <span className={`grid h-5 w-5 place-items-center rounded ${on ? 'bg-accent text-black' : 'ring-1 ring-slate-600'}`}>
-                          {on && <Check className="h-3.5 w-3.5" />}
-                        </span>
-                        <span className="w-20 shrink-0 font-mono text-sm text-white">{c.code}</span>
-                        <span className="truncate text-sm text-slate-400">{c.title === c.code ? '' : c.title}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              <form onSubmit={submitCourse} className="mt-2 flex gap-2">
-                <input
-                  value={newCourse}
-                  onChange={(e) => setNewCourse(e.target.value)}
-                  placeholder="Add a course — STAT 302"
-                  className="w-full rounded-lg bg-white/5 px-3 py-2.5 font-mono text-base text-white outline-none ring-1 ring-line placeholder:text-slate-500 focus:ring-accent/60"
-                />
-                <button
-                  type="submit"
-                  disabled={!normalizeCourseCode(newCourse)}
-                  className="grid w-12 shrink-0 place-items-center rounded-lg bg-accent text-black disabled:opacity-30"
-                  aria-label="Add course"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </form>
-            </section>
+          {tab === 'saved' && (saved.length === 0 ? (
+            <EmptyState mood="sleepy" title="Nothing saved yet">Tap the bookmark on a reel to keep it here for review.</EmptyState>
+          ) : (
+            <ReelGrid>{saved.map((v) => <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)} />)}</ReelGrid>
+          ))}
 
-            <section>
-              <h2 className="mb-2 text-xs uppercase tracking-widest text-slate-500">Default voice</h2>
-              <div className="flex gap-2">
-                {VOICES.map((v) => (
-                  <button
-                    key={v.id}
-                    onClick={() => setVoice(v.id as Voice)}
-                    className={`flex-1 rounded-lg px-3 py-2.5 font-mono text-sm ${
-                      state.voice === v.id ? 'bg-accent text-black' : 'bg-panel text-slate-300 ring-1 ring-line'
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
+          {tab === 'courses' && (
+            <div className="space-y-4">
+              <Card>
+                <SectionTitle icon={NotebookPen} tone="mint">Courses I’m taking</SectionTitle>
+                <p className="-mt-1 mb-3 text-sm text-soft">These fill your “My courses” feed.</p>
+                {state.courses.length === 0 && <p className="mb-3 text-sm font-semibold text-faint">No courses yet. Add one below.</p>}
+                <ul className="flex flex-wrap gap-2">
+                  {state.courses.map((c) => {
+                    const on = state.myCourses.includes(c.code)
+                    const t = TONES[courseTone(c.code)]
+                    return (
+                      <li key={c.code}>
+                        <button onClick={() => void toggleCourse(c.code)} aria-pressed={on} title={c.title === c.code ? undefined : c.title}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-extrabold ring-2 transition active:scale-95 ${on ? `${t.soft} ${t.text} ${t.ring}` : 'bg-paper text-faint ring-line'}`}>
+                          <span className={`grid h-5 w-5 place-items-center rounded-full ${on ? `${t.solid} text-white` : 'ring-2 ring-line'}`}>{on && <Check className="h-3 w-3" strokeWidth={3} />}</span>
+                          {c.code}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <form onSubmit={submitCourse} className="mt-3 flex gap-2">
+                  <input value={newCourse} onChange={(e) => setNewCourse(e.target.value)} placeholder="Add a course, like STAT 302"
+                    className={`${field} font-bold uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal`} aria-label="New course code" />
+                  <button type="submit" disabled={!normalizeCourseCode(newCourse)} className={`${btn('primary')} !px-4`} aria-label="Add course"><Plus className="h-5 w-5" /></button>
+                </form>
+              </Card>
+
+              <Card>
+                <SectionTitle icon={Mic} tone="peach">Default narrator</SectionTitle>
+                <p className="-mt-1 mb-3 text-sm text-soft">New reels start with this voice. Tap play to hear each one.</p>
+                <VoicePicker name="default-voice" value={state.voice} onChange={(v) => void setVoice(v)} />
+              </Card>
+
+              <InstallCard />
+            </div>
+          )}
+        </div>
       </div>
     </div>
+  )
+}
+
+function Stat({ icon: Icon, tone, value, label }: { icon: typeof Sparkles; tone: keyof typeof TONES; value: number; label: string }) {
+  const t = TONES[tone]
+  return (
+    <div className="rounded-3xl bg-paper p-3 text-center shadow-soft ring-1 ring-line/70">
+      <span className={`mx-auto grid h-8 w-8 place-items-center rounded-xl ${t.soft} ${t.text}`}><Icon className="h-4 w-4" /></span>
+      <p className="mt-1 font-display text-2xl font-semibold text-ink">{value}</p>
+      <p className="text-xs font-bold text-soft">{label}</p>
+    </div>
+  )
+}
+
+function InstallCard() {
+  const { installed, canPrompt, iosSteps, install } = useInstall()
+  if (installed) {
+    return <Card className="flex items-center gap-3"><Buddy size={44} /><p className="text-sm font-semibold text-soft">You’re using the ScholarReel app. Nice!</p></Card>
+  }
+  return (
+    <Card>
+      <SectionTitle icon={Download} tone="sky">Get the app</SectionTitle>
+      {canPrompt ? (
+        <>
+          <p className="-mt-1 mb-3 text-sm text-soft">Add ScholarReel to your home screen. It opens full screen like a real app.</p>
+          <button onClick={() => void install()} className={btn('primary')}><Download className="h-4 w-4" /> Install ScholarReel</button>
+        </>
+      ) : iosSteps ? (
+        <p className="-mt-1 text-sm text-soft">On iPhone or iPad: tap <Share className="inline h-4 w-4 align-[-2px] text-[#2b7fc2]" /> <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+      ) : (
+        <p className="-mt-1 text-sm text-soft">Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home screen</b>. (Some browsers only offer this over HTTPS.)</p>
+      )}
+    </Card>
   )
 }

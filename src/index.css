@@ -1,13 +1,41 @@
 @import "tailwindcss";
 
 @theme {
+  --font-display: "Fredoka Variable", "Nunito Variable", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Nunito Variable", ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "EB Garamond", "Computer Modern Serif", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-stage: #05070b;
+
+  /* Study-app chrome */
+  --color-cream: #fff8f0;
+  --color-paper: #ffffff;
+  --color-ink: #2e2a47;
+  --color-soft: #6e6a86;
+  --color-faint: #a9a5bd;
+  --color-line: #efe6da;
+
+  --color-lilac: #8b7cf6;
+  --color-lilac-deep: #6d5ce8;
+  --color-lilac-soft: #efebfe;
+  --color-peach: #ff9b85;
+  --color-peach-soft: #ffebe5;
+  --color-mint: #45bf8f;
+  --color-mint-soft: #e0f6ec;
+  --color-butter: #f5b83d;
+  --color-butter-soft: #fff3d6;
+  --color-sky: #55a8e8;
+  --color-sky-soft: #e2f0fc;
+  --color-rose: #e8577a;
+  --color-rose-soft: #fde7ec;
+
+  /* Video theatre (the rendered reels keep their dark frame) */
+  --color-stage: #1a1730;
   --color-canvas: #080b10;
   --color-panel: #0d1219;
-  --color-line: #1c2633;
   --color-accent: #38bdf8;
+
+  --shadow-soft: 0 6px 24px -10px rgb(46 42 71 / 0.18), 0 2px 6px -2px rgb(46 42 71 / 0.06);
+  --shadow-pop: 0 10px 30px -8px rgb(109 92 232 / 0.45);
 }
 
 html,
@@ -17,10 +45,12 @@ body,
 }
 
 body {
-  background: var(--color-stage);
-  color: #e2e8f0;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
@@ -28,8 +58,25 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid color-mix(in srgb, var(--color-lilac) 55%, transparent);
   outline-offset: 2px;
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Dotted notebook paper behind the chrome pages */
+.paper {
+  background-color: var(--color-cream);
+  background-image: radial-gradient(rgb(46 42 71 / 0.07) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+.theatre {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgb(139 124 246 / 0.28), transparent 60%),
+    radial-gradient(80% 50% at 100% 100%, rgb(255 155 133 / 0.14), transparent 60%),
+    var(--color-stage);
 }
 
 @keyframes reel-next {
@@ -44,10 +91,30 @@ button {
   from { transform: translateY(100%); }
   to { transform: none; }
 }
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
 .reel-next { animation: reel-next 0.28s ease-out; }
 .reel-prev { animation: reel-prev 0.28s ease-out; }
 .sheet-up { animation: sheet-up 0.25s ease-out; }
+.pop { animation: pop 0.35s ease-out; }
+.bob { animation: bob 3s ease-in-out infinite; }
+.shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .reel-next, .reel-prev, .sheet-up { animation: none; }
+  .reel-next, .reel-prev, .sheet-up, .pop, .bob, .shimmer { animation: none; }
 }

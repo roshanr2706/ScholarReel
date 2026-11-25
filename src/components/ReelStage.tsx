@@ -70,7 +70,7 @@ export function ReelStage({ video }: { video: Video }) {
 
   return (
     <div
-      className="relative h-full w-full cursor-pointer select-none overflow-hidden bg-canvas sm:rounded-xl sm:ring-1 sm:ring-line"
+      className="relative h-full w-full cursor-pointer select-none overflow-hidden rounded-[28px] bg-canvas shadow-[0_20px_60px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/10"
       onClick={togglePlay}
       role="button"
       aria-label={playing ? 'Pause' : 'Play'}
@@ -91,7 +91,7 @@ export function ReelStage({ video }: { video: Video }) {
           onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         />
       ) : video.mediaUrl || video.measured ? (
-        <p role="alert" className="grid h-full place-items-center px-6 text-center text-sm text-rose-300">The video could not be loaded. Check the backend connection.</p>
+        <p role="alert" className="grid h-full place-items-center px-6 text-center text-sm font-semibold text-peach">This video didn’t load. Check your connection and try again.</p>
       ) : (
         <div className={`flex h-full flex-col transition-opacity duration-700 ${beat ? 'opacity-100' : 'opacity-0'}`}>
           <ReelHeader video={video} />
@@ -111,15 +111,15 @@ export function ReelStage({ video }: { video: Video }) {
 
       {!playing && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/30">
-          <div className="grid h-16 w-16 place-items-center rounded-full bg-black/60">
-            <Play className="h-7 w-7 translate-x-0.5 fill-white text-white" />
+          <div className="grid h-16 w-16 place-items-center rounded-full bg-white/90 shadow-soft">
+            <Play className="h-7 w-7 translate-x-0.5 fill-lilac text-lilac" />
           </div>
         </div>
       )}
 
       {hasMp4 ? (
         <button
-          className="absolute left-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white"
+          className="absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 backdrop-blur-md"
           onClick={(e) => {
             e.stopPropagation()
             setMuted((m) => !m)

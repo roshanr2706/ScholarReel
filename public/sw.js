@@ -1,8 +1,24 @@
 // App-shell cache so the installed app opens offline.
 // Videos (/media) and the API are never cached here: MP4s are large and use range requests.
-const CACHE = 'scholarreel-shell-v1'
+const CACHE = 'scholarreel-shell-v2'
+const PRECACHE = [
+  '/',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/voices/af_heart.mp3',
+  '/voices/am_adam.mp3',
+]
 
-self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(PRECACHE))
+      .catch(() => {}) // a missing optional file must not block install
+      .then(() => self.skipWaiting()),
+  )
+})
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -24,8 +40,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/', copy))
+          if (res.ok) {
+            const copy = res.clone()
+            caches.open(CACHE).then((c) => c.put('/', copy))
+          }
           return res
         })
         .catch(() => caches.match('/')),
