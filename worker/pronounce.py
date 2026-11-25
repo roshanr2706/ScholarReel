@@ -76,3 +76,113 @@ def rewrite(sentence: str, chosen: dict[str, Pron]) -> str:
         return pron["spell"] if pron.get("spell") else f"[{original}](/{pron['phonemes']}/)"
 
     return pattern.sub(replace, sentence)
+
+
+# ---------------------------------------------------------------------------
+# Layered lookup: shared list -> saved lookups -> Wiktionary -> DeepSeek -> default
+
+import json
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+_SHARED = json.loads((Path(__file__).resolve().parent.parent / "shared" / "say-table.json").read_text(encoding="utf-8"))
+WIKTIONARY_INTERVAL_SEC = 1.0
+WIKTIONARY_TIMEOUT_SEC = 5
+MISS_TTL_MS = 7 * 86400 * 1000
+_USER_AGENT = "ScholarReel/0.1 (pronunciation lookup)"
+_gate_lock = threading.Lock()
+_last_request = 0.0
+
+_DDL = """CREATE TABLE IF NOT EXISTS pronunciations (
+  term TEXT PRIMARY KEY,
+  phonemes TEXT,
+  spell TEXT,
+  source TEXT NOT NULL CHECK (source IN ('wiktionary','deepseek','miss')),
+  updated_at INTEGER NOT NULL
+)"""
+
+
+def ensure_table(conn) -> None:
+    conn.execute(_DDL)
+
+
+def _http_get(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    with urllib.request.urlopen(request, timeout=WIKTIONARY_TIMEOUT_SEC) as response:
+        return response.read().decode("utf-8")
+
+
+def _throttle() -> None:
+    global _last_request
+    with _gate_lock:
+        wait = _last_request + WIKTIONARY_INTERVAL_SEC - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.monotonic()
+
+
+def wiktionary_ipa(term: str, fetch=_http_get) -> Optional[str]:
+    """English IPA for a term from Wiktionary, preferring US/General American. None on any failure."""
+    url = "https://en.wiktionary.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "parse", "page": term, "prop": "wikitext", "format": "json", "formatversion": 2, "redirects": 1})
+    try:
+        _throttle()
+        wikitext = json.loads(fetch(url)).get("parse", {}).get("wikitext", "")
+    except Exception:
+        return None
+    section = re.search(r"^==English==\n(.*?)(?=^==[^=]|\Z)", wikitext, re.S | re.M)
+    if not section:
+        return None
+    found = []
+    for line in section[1].splitlines():
+        for args in re.findall(r"\{\{IPA\|en\|([^}]*)\}\}", line):
+            value = next((a for a in args.split("|") if a.startswith(("/", "["))), None)
+            if value:
+                us = bool(re.search(r"\b(US|GA|GenAm)\b", line))
+                found.append((not us, value))
+    return min(found, key=lambda f: f[0])[1] if found else None
+
+
+def _from_entry(entry: dict, source: str) -> Optional[Pron]:
+    if entry.get("spell"):
+        return {"phonemes": None, "spell": entry["spell"], "source": source}
+    phonemes = ipa_to_misaki(entry.get("ipa", "")) if entry.get("ipa") else entry.get("phonemes")
+    return {"phonemes": phonemes, "spell": None, "source": source} if phonemes else None
+
+
+def _dictionary_worthy(term: str) -> bool:
+    """Acronyms and words with digits aren't dictionary words; skip the network for them."""
+    return any(c.islower() for c in term) and not any(c.isdigit() for c in term)
+
+
+def choose(terms: list[str], suggestions: dict[str, Pron], conn, fetch=_http_get) -> dict[str, Pron]:
+    """Pick a pronunciation for each term. Never raises for network problems; saves what it learns."""
+    shared = {k.lower(): v for k, v in _SHARED.get("pronunciations", {}).items()}
+    hints = {k.lower(): v for k, v in suggestions.items()}
+    now = int(time.time() * 1000)
+    chosen: dict[str, Pron] = {}
+    for term in dict.fromkeys(terms):
+        key = term.lower()
+        if key in shared and (pron := _from_entry(shared[key], "list")):
+            chosen[term] = pron
+            continue
+        row = conn.execute("SELECT phonemes, spell, source, updated_at FROM pronunciations WHERE term=?", (key,)).fetchone()
+        if row and row[2] != "miss":
+            chosen[term] = {"phonemes": row[0], "spell": row[1], "source": row[2]}
+            continue
+        fresh_miss = row is not None and now - row[3] < MISS_TTL_MS
+        pron = None
+        if not fresh_miss and _dictionary_worthy(term) and (ipa := wiktionary_ipa(term, fetch)):
+            pron = _from_entry({"ipa": ipa}, "wiktionary")
+        if pron is None and key in hints:
+            pron = _from_entry(hints[key], "deepseek")
+        if pron:
+            chosen[term] = pron
+            conn.execute("INSERT OR REPLACE INTO pronunciations VALUES (?,?,?,?,?)",
+                         (key, pron["phonemes"], pron["spell"], pron["source"], now))
+        elif not fresh_miss:
+            conn.execute("INSERT OR REPLACE INTO pronunciations VALUES (?,?,?,?,?)", (key, None, None, "miss", now))
+    return chosen

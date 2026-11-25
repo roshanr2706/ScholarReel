@@ -1,6 +1,25 @@
+import json
+import sqlite3
+import time
 import unittest
+from unittest import mock
 
-from worker.pronounce import ipa_to_misaki, rewrite, risky_terms
+from worker import pronounce
+from worker.pronounce import choose, ensure_table, ipa_to_misaki, rewrite, risky_terms, wiktionary_ipa
+
+
+def _api(wikitext):
+    return json.dumps({"parse": {"title": "x", "wikitext": wikitext}})
+
+
+MITO = _api("""==English==
+===Pronunciation===
+* {{a|UK}} {{IPA|en|/ˌmaɪtəʊˈkɒndɹiə/}}
+* {{a|US}} {{IPA|en|/ˌmaɪtoʊˈkɑndɹiə/}}
+===Noun===
+==French==
+* {{IPA|fr|/mitɔkɔ̃dʁi/}}
+""")
 
 
 class PronounceCoreTests(unittest.TestCase):
@@ -35,6 +54,52 @@ class PronounceCoreTests(unittest.TestCase):
         self.assertEqual(rewrite("A cache line holds one block of the cache.", chosen),
                          "A [cache line](/kˈæʃ lˈIn/) holds one block of the [cache](/kˈæʃ/).")
         self.assertEqual(rewrite("cacheline", chosen), "cacheline")
+
+
+class LayeredLookupTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        ensure_table(self.conn)
+        patcher = mock.patch.object(pronounce, "WIKTIONARY_INTERVAL_SEC", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_wiktionary_prefers_us_english(self):
+        self.assertEqual(wiktionary_ipa("mitochondria", lambda url: MITO), "/ˌmaɪtoʊˈkɑndɹiə/")
+        self.assertIsNone(wiktionary_ipa("htonl", lambda url: json.dumps({"error": {"code": "missingtitle"}})))
+
+    def test_precedence_and_caching(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return MITO
+        got = choose(["endianness", "mitochondria", "MESI"],
+                     {"MESI": {"phonemes": None, "spell": "M E S I", "source": "deepseek"}}, self.conn, fetch)
+        self.assertEqual(got["endianness"]["source"], "list")
+        self.assertEqual(got["endianness"]["phonemes"], "ˈɛndiənnəs")
+        self.assertEqual(got["mitochondria"], {"phonemes": "ˌmItOˈkɑndɹiə", "spell": None, "source": "wiktionary"})
+        self.assertEqual(got["MESI"]["spell"], "M E S I")
+        self.assertEqual(len(calls), 1)  # acronyms skip the dictionary
+        again = choose(["Mitochondria"], {}, self.conn, fetch)
+        self.assertEqual(len(calls), 1)  # served from saved lookups
+        self.assertEqual(again["Mitochondria"]["phonemes"], "ˌmItOˈkɑndɹiə")
+
+    def test_saved_result_beats_new_suggestion(self):
+        choose(["IPv4"], {"IPv4": {"phonemes": None, "spell": "I P v 4", "source": "deepseek"}}, self.conn, lambda u: "{}")
+        got = choose(["IPv4"], {"IPv4": {"phonemes": None, "spell": "eye pee vee four", "source": "deepseek"}}, self.conn, lambda u: "{}")
+        self.assertEqual(got["IPv4"]["spell"], "I P v 4")
+
+    def test_wiktionary_failure_is_a_cached_miss(self):
+        def fetch(url):
+            raise TimeoutError
+        self.assertEqual(choose(["photosynthesis"], {}, self.conn, fetch), {})
+        self.assertEqual(self.conn.execute("SELECT source FROM pronunciations").fetchone()[0], "miss")
+        calls = []
+        choose(["photosynthesis"], {}, self.conn, lambda u: calls.append(u) or MITO)
+        self.assertEqual(calls, [])  # misses are not retried within 7 days
+        self.conn.execute("UPDATE pronunciations SET updated_at=?", (int((time.time() - 8 * 86400) * 1000),))
+        choose(["photosynthesis"], {}, self.conn, lambda u: calls.append(u) or MITO)
+        self.assertEqual(len(calls), 1)  # an old miss is retried
 
 
 if __name__ == "__main__":

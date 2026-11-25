@@ -39,4 +39,11 @@ CREATE TABLE IF NOT EXISTS worker_health (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   heartbeat_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pronunciations (
+  term TEXT PRIMARY KEY,
+  phonemes TEXT,
+  spell TEXT,
+  source TEXT NOT NULL CHECK (source IN ('wiktionary','deepseek','miss')),
+  updated_at INTEGER NOT NULL
+);
 PRAGMA user_version = 1;
