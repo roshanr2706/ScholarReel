@@ -28,6 +28,19 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_spec(bad)
 
+    def test_pronunciations_keep_valid_entries_only(self):
+        spec = json.loads(EXAMPLE.read_text())
+        spec["pronunciations"] = [{"term": "endianness", "ipa": "/ˈɛndiənnəs/"},
+                                  {"term": "htonl", "ipa": "/x/", "spell": "H to N L"},
+                                  {"term": "x" * 41, "spell": "too long"}, "not an object",
+                                  {"term": "MESI", "spell": "M E S I", "extra": 1}]
+        got = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertEqual(got["pronunciations"], [{"term": "endianness", "ipa": "/ˈɛndiənnəs/"}])
+        spec["pronunciations"] = [{"term": f"t{i}", "spell": "tee"} for i in range(25)]
+        self.assertEqual(len(validate_spec(spec)["pronunciations"]), 20)
+        spec["pronunciations"] = "garbage"
+        self.assertNotIn("pronunciations", validate_spec(spec))
+
     def test_say_and_sync(self):
         self.assertEqual(apply_say_table("MESI uses %rax and irmovq at 0x01020304."),
                          "M E S I uses register R A X and immediate to register move Q at hex 01 02 03 04.")

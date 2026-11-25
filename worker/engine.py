@@ -26,9 +26,22 @@ def apply_say_table(text):
     return text
 
 
+def _valid_pronunciation(entry):
+    if not isinstance(entry, dict) or set(entry) - {"term", "ipa", "spell"} or ("ipa" in entry) == ("spell" in entry):
+        return False
+    limits = {"term": 40, "ipa": 80, "spell": 80}
+    return all(isinstance(v, str) and 0 < len(v.strip()) <= limits[k] for k, v in entry.items()) and "term" in entry
+
+
 def validate_spec(spec, course_code=None, hook_style=None):
     from jsonschema import Draft7Validator
     schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
+    # Pronunciation hints are best-effort: drop bad entries rather than failing the whole script.
+    if isinstance(spec, dict) and "pronunciations" in spec:
+        hints = spec.pop("pronunciations")
+        kept = [e for e in hints if _valid_pronunciation(e)][:20] if isinstance(hints, list) else []
+        if kept:
+            spec["pronunciations"] = kept
     errors = sorted(Draft7Validator(schema).iter_errors(spec), key=lambda e: str(e.path))
     if errors:
         raise ValueError("; ".join(f"{'/'.join(map(str, e.path))}: {e.message}" for e in errors[:8]))

@@ -3,80 +3,394 @@
   "title": "ScholarReel scene specification",
   "type": "object",
   "additionalProperties": false,
-  "required": ["series", "episode", "total", "title", "hookStyle", "topics", "beats"],
+  "required": [
+    "series",
+    "episode",
+    "total",
+    "title",
+    "hookStyle",
+    "topics",
+    "beats"
+  ],
   "properties": {
-    "series": {"type":"string","minLength":1,"maxLength":60},
-    "episode": {"type":"integer","minimum":1,"maximum":100},
-    "total": {"type":"integer","minimum":1,"maximum":100},
-    "title": {"type":"string","minLength":1,"maxLength":60},
-    "hookStyle": {"enum":["problem","puzzle","question","analogy","surprising_number"]},
-    "topics": {"type":"array","maxItems":8,"items":{"type":"string","minLength":1,"maxLength":60}},
-    "beats": {
-      "type":"array","minItems":4,"maxItems":16,
+    "series": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "episode": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "hookStyle": {
+      "enum": [
+        "problem",
+        "puzzle",
+        "question",
+        "analogy",
+        "surprising_number"
+      ]
+    },
+    "topics": {
+      "type": "array",
+      "maxItems": 8,
       "items": {
-        "type":"object","additionalProperties":false,
-        "required":["segment","narration","visual"],
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    },
+    "beats": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segment",
+          "narration",
+          "visual"
+        ],
         "properties": {
-          "segment":{"enum":["hook","concept","walkthrough","takeaway"]},
-          "narration":{"type":"string","minLength":10,"maxLength":900},
-          "visual":{"$ref":"#/definitions/visual"}
+          "segment": {
+            "enum": [
+              "hook",
+              "concept",
+              "walkthrough",
+              "takeaway"
+            ]
+          },
+          "narration": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 900
+          },
+          "visual": {
+            "$ref": "#/definitions/visual"
+          }
         }
+      }
+    },
+    "pronunciations": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Terms a text-to-speech voice might mispronounce. Exactly one of ipa (US English IPA) or spell (letter-by-letter reading).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "term"
+        ],
+        "properties": {
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "ipa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "spell": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "ipa"
+            ]
+          },
+          {
+            "required": [
+              "spell"
+            ]
+          }
+        ]
       }
     }
   },
   "definitions": {
     "visual": {
       "oneOf": [
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"title_card"},
-          "params":{"type":"object","additionalProperties":false,"required":["text"],"properties":{
-            "text":{"type":"string","minLength":1,"maxLength":180}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"equation"},
-          "params":{"type":"object","additionalProperties":false,"required":["expression"],"properties":{
-            "expression":{"type":"string","minLength":1,"maxLength":120},
-            "label":{"type":"string","maxLength":100}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"byte_row"},
-          "params":{"type":"object","additionalProperties":false,"required":["bytes","startAddress"],"properties":{
-            "bytes":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string","pattern":"^[0-9A-Fa-f]{2}$"}},
-            "startAddress":{"type":"integer","minimum":0,"maximum":4294967287},
-            "highlight":{"type":"integer","minimum":0,"maximum":7}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"code_block"},
-          "params":{"type":"object","additionalProperties":false,"required":["lines"],"properties":{
-            "lines":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"string","minLength":1,"maxLength":48}},
-            "highlight":{"type":"integer","minimum":0,"maximum":7}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"pipeline_grid"},
-          "params":{"type":"object","additionalProperties":false,"required":["instructions","stages","cycles"],"properties":{
-            "instructions":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"string","minLength":1,"maxLength":16}},
-            "stages":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string","minLength":1,"maxLength":8}},
-            "cycles":{"type":"integer","minimum":2,"maximum":8}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"cache_fsm"},
-          "params":{"type":"object","additionalProperties":false,"required":["activeState","transition"],"properties":{
-            "activeState":{"enum":["M","E","S","I"]},
-            "transition":{"enum":["M->S","E->M","S->M","S->I","I->S","I->E"]}
-          }}
-        }},
-        {"type":"object","additionalProperties":false,"required":["primitive","params"],"properties":{
-          "primitive":{"const":"vector_field"},
-          "params":{"type":"object","additionalProperties":false,"required":["matrix"],"properties":{
-            "matrix":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":-3,"maximum":3}},
-            "label":{"type":"string","maxLength":100}
-          }}
-        }}
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "title_card"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 180
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "equation"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "expression"
+              ],
+              "properties": {
+                "expression": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "byte_row"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "bytes",
+                "startAddress"
+              ],
+              "properties": {
+                "bytes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9A-Fa-f]{2}$"
+                  }
+                },
+                "startAddress": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967287
+                },
+                "highlight": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "code_block"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "lines"
+              ],
+              "properties": {
+                "lines": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48
+                  }
+                },
+                "highlight": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "pipeline_grid"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "instructions",
+                "stages",
+                "cycles"
+              ],
+              "properties": {
+                "instructions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16
+                  }
+                },
+                "stages": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8
+                  }
+                },
+                "cycles": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 8
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "cache_fsm"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "activeState",
+                "transition"
+              ],
+              "properties": {
+                "activeState": {
+                  "enum": [
+                    "M",
+                    "E",
+                    "S",
+                    "I"
+                  ]
+                },
+                "transition": {
+                  "enum": [
+                    "M->S",
+                    "E->M",
+                    "S->M",
+                    "S->I",
+                    "I->S",
+                    "I->E"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "vector_field"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "matrix"
+              ],
+              "properties": {
+                "matrix": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "number",
+                    "minimum": -3,
+                    "maximum": 3
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              }
+            }
+          }
+        }
       ]
     }
   }
