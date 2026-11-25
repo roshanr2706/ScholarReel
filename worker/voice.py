@@ -60,16 +60,18 @@ def _remote_audio(base, spoken, voice):
     return audio
 
 
-def synthesize(spec, voice, work_dir, stop):
+def synthesize(spec, voice, work_dir, stop, conn=None):
     import numpy as np
     import soundfile as sf
+    from .pronounce import for_spec, rewrite
     base = remote_url()
+    chosen = for_spec(spec, conn) if conn is not None else {}
     rows = []
     for beat_index, beat in enumerate(spec["beats"]):
         for sentence in sentences(beat["narration"]):
             if stop.is_set():
                 raise InterruptedError("Worker is stopping")
-            spoken = apply_say_table(sentence)
+            spoken = rewrite(apply_say_table(sentence), chosen)
             audio = _remote_audio(base, spoken, voice) if base else _local_audio(spoken, voice)
             audio_sec = len(audio) / SAMPLE_RATE
             if audio_sec <= 0:

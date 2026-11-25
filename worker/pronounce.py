@@ -186,3 +186,30 @@ def choose(terms: list[str], suggestions: dict[str, Pron], conn, fetch=_http_get
         elif not fresh_miss:
             conn.execute("INSERT OR REPLACE INTO pronunciations VALUES (?,?,?,?,?)", (key, None, None, "miss", now))
     return chosen
+
+
+def listed_terms(text: str) -> list[str]:
+    """Shared-list terms that appear as whole words in the text, as written there."""
+    found = []
+    for term in _SHARED.get("pronunciations", {}):
+        match = re.search(r"(?<![\w])" + re.escape(term) + r"(?![\w])", text, re.IGNORECASE)
+        if match:
+            found.append(match[0])
+    return found
+
+
+def for_spec(spec: dict, conn) -> dict[str, Pron]:
+    """Resolve pronunciations for a whole spec once. Best-effort: any failure means no overrides."""
+    try:
+        text = " ".join(beat["narration"] for beat in spec["beats"])
+        suggestions: dict[str, Pron] = {}
+        for entry in spec.get("pronunciations", []):
+            pron = _from_entry(entry, "deepseek")  # IPA that misaki can't represent is dropped here
+            if pron:
+                suggestions[entry["term"]] = pron
+        terms = risky_terms(text) + listed_terms(text) + [t for t in suggestions if re.search(
+            r"(?<![\w])" + re.escape(t) + r"(?![\w])", text, re.IGNORECASE)]
+        ensure_table(conn)
+        return choose(terms, suggestions, conn)
+    except Exception:
+        return {}

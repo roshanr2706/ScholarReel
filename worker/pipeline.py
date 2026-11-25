@@ -21,6 +21,7 @@ def export_source(spec, timings):
 
 def generate(job_input, video_id, data_dir, stage, stop, spec=None):
     from .script import make_script
+    from .queue import connect
     from .voice import synthesize
     data_dir = Path(data_dir).resolve()
     work = data_dir / "work" / video_id
@@ -30,7 +31,8 @@ def generate(job_input, video_id, data_dir, stage, stop, spec=None):
     spec = validate_spec(spec, job_input["courseCode"], job_input["hookStyle"]) if spec else make_script(job_input)
     (work / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
     stage("voicing")
-    timings = synthesize(spec, job_input["voice"], work, stop)
+    with connect(data_dir) as conn:
+        timings = synthesize(spec, job_input["voice"], work, stop, conn=conn)
     return render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop)
 
 

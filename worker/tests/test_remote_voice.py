@@ -70,6 +70,27 @@ class RemoteVoiceTests(unittest.TestCase):
         self.assertEqual(body["response_format"], "wav")
         self.assertEqual(body["input"], "M E S I keeps caches coherent.")
 
+    def test_pronunciations_rewrite_the_spoken_text(self):
+        import sqlite3
+        from worker import pronounce
+        spec = {"beats": [{"segment": "hook", "narration": "Endianness matters. Use htonl and TLB today."}],
+                "pronunciations": [{"term": "TLB", "spell": "T L B"}, {"term": "today", "ipa": "/ʘ/"}]}
+        conn = sqlite3.connect(":memory:")
+        with mock.patch.dict(os.environ, {"KOKORO_BASE_URL": self.base}),                 mock.patch.object(pronounce, "wiktionary_ipa", return_value=None),                 tempfile.TemporaryDirectory() as tmp:
+            rows = voice.synthesize(spec, "af_heart", Path(tmp), threading.Event(), conn=conn)
+        self.assertEqual([body["input"] for _, _, body in self.requests],
+                         ["[Endianness](/ˈɛndiənnəs/) matters.", "Use H to N L and T L B today."])
+        self.assertEqual(rows[0]["sentence"], "Endianness matters.")
+        self.assertEqual(rows[0]["say"], "[Endianness](/ˈɛndiənnəs/) matters.")
+
+    def test_pronunciation_errors_never_fail_the_voice(self):
+        spec = {"beats": [{"segment": "hook", "narration": "Endianness matters. Why does it matter?"}]}
+        broken = mock.Mock()
+        broken.execute.side_effect = RuntimeError("database is locked")
+        with mock.patch.dict(os.environ, {"KOKORO_BASE_URL": self.base}), tempfile.TemporaryDirectory() as tmp:
+            voice.synthesize(spec, "af_heart", Path(tmp), threading.Event(), conn=broken)
+        self.assertEqual(self.requests[0][2]["input"], "Endianness matters.")
+
     def test_unreachable_server_has_clear_error(self):
         spec = {"beats": [{"segment": "hook", "narration": "Hello there."}]}
         with mock.patch.dict(os.environ, {"KOKORO_BASE_URL": "http://127.0.0.1:1/v1", "KOKORO_TIMEOUT_SEC": "2"}), \
