@@ -43,6 +43,11 @@ export function beatIndexAt(video: Video, t: number): number {
   return -1
 }
 
+/** Plain-words view of a spoken string: `[term](/phonemes/)` becomes `term (phonemes)`. */
+export function describeSay(say: string): string {
+  return say.replace(/\[([^\]]+)\]\(\/([^/)]+)\/\)/g, '$1 ($2)')
+}
+
 export interface SayRow {
   segment: Segment
   beatIndex: number

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, X } from 'lucide-react'
 import type { Video } from '../types'
 import { useStore } from '../store'
-import { pacingHealthy, sayRows } from '../lib/engine'
+import { describeSay, pacingHealthy, sayRows } from '../lib/engine'
 import { hookInfo } from '../lib/labels'
 import { CourseTag } from './ui'
 import { apiUrl } from '../lib/api'
@@ -117,7 +117,7 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo }: { video: Video; o
                       <span className={pacingHealthy(r.pacing) ? 'text-[#25936a]' : 'text-rose'} title="Pacing">{r.pacing.toFixed(2)}x</span>
                     </div>
                     <p className="mt-1 text-[15px] text-ink">{r.sentence}</p>
-                    {changed && <p className="mt-1 text-xs font-semibold text-lilac-deep">Spoken as: “{r.say}”</p>}
+                    {changed && <p className="mt-1 text-xs font-semibold text-lilac-deep">Spoken as: “{describeSay(r.say)}”</p>}
                   </div>
                 )
               })}

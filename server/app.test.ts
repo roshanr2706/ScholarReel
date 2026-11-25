@@ -7,7 +7,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Database } from './db.js'
 import { createApp } from './app.js'
-import { applySayTable, orderByHook } from '../src/lib/engine.js'
+import { applySayTable, describeSay, orderByHook } from '../src/lib/engine.js'
 import type { Video } from '../src/types.js'
 
 const cleanup: (() => Promise<void>)[] = []
@@ -129,4 +129,9 @@ test('SAY uses shared substitutions; feed alternates hooks', () => {
   assert.deepEqual(orderByHook([reel('a'), reel('b'), reel('c', 'puzzle')]).map(v => v.id), ['a', 'c', 'b'])
   const ordered = orderByHook([reel('a', 'question'), reel('b', 'puzzle'), reel('c'), reel('d'), reel('e')])
   assert.ok(ordered.every((video, i) => i === 0 || video.hookStyle !== ordered[i - 1].hookStyle))
+})
+
+test('describeSay shows phoneme overrides in plain words', () => {
+  assert.equal(describeSay('Read [endianness](/ˈɛndiənnəs/) first.'), 'Read endianness (ˈɛndiənnəs) first.')
+  assert.equal(describeSay('Use H to N L.'), 'Use H to N L.')
 })
