@@ -32,6 +32,8 @@ Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. T
 
 `GET /healthz` checks the API/database. `GET /readyz` also requires a recent worker heartbeat and is used by Docker's health check. Generation configuration is reported separately from readiness.
 
+**Pronunciation.** Hard terms are spoken through Kokoro's inline phoneme overrides (`[endianness](/ˈɛndiənnəs/)`) or a spelled-out form (`htonl` → "H to N L"); on-screen text keeps the original spelling. For each reel, the worker checks the narration's acronyms, mixed-case and digit terms, and the terms DeepSeek flags. It picks the first match from: the `pronunciations` list in `shared/say-table.json`, earlier results saved in the `pronunciations` SQLite table, Wiktionary's US pronunciation (at most 1 request per second, 5 s timeout), then DeepSeek's suggestion. Misses are saved and retried after 7 days. Lookups never fail a job. To fix a wrong pronunciation for good, add it to the shared list. The Script tab shows the result under "Spoken as".
+
 ## Local development
 
 Node 24 is required for `node:sqlite`.
