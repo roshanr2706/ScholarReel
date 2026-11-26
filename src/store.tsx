@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Course, Job, JobInput, JobState, UploadInput, Video, Voice } from './types'
+import type { Course, Job, JobInput, JobState, PublicUser, ReelRequest, UploadInput, Video, Voice } from './types'
 import { request } from './lib/api'
+import { useAuth } from './components/AuthGate'
 
 interface State {
   videos: Video[]
@@ -12,6 +13,8 @@ interface State {
   voice: Voice
   generationEnabled: boolean
   generationReason?: string
+  user?: PublicUser
+  requests: ReelRequest[]
 }
 
 interface Store {
@@ -32,10 +35,12 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], voice: 'af_heart', generationEnabled: false }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], voice: 'af_heart', generationEnabled: false, requests: [] }
+const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const { signedOut } = useAuth()
   const [state, setState] = useState<State>(initial)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -60,13 +65,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     mounted.current = true
     const poll = async () => {
       try { await refresh(); if (mounted.current) setConnectionError('') }
-      catch (err) { if (mounted.current) setConnectionError(err instanceof Error ? err.message : 'Cannot reach the backend.') }
+      catch (err) {
+        if (isSignedOut(err)) { signedOut(); return }
+        if (mounted.current) setConnectionError(err instanceof Error ? err.message : 'Cannot reach the backend.')
+      }
       finally { if (mounted.current) setLoading(false) }
     }
     void poll()
     const timer = window.setInterval(() => void poll(), 2500)
     return () => { mounted.current = false; ++revision.current; clearInterval(timer) }
-  }, [refresh])
+  }, [refresh, signedOut])
 
   // Serialize actions so a rapid double toggle or settings change uses the latest persisted state.
   const mutate = useCallback((path: string, method = 'POST', body?: unknown | (() => unknown)) => {
@@ -79,12 +87,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         success = true
         if (mounted.current) setError('')
       } catch (err) {
+        if (isSignedOut(err)) { signedOut(); return }
         if (mounted.current) setError(err instanceof Error ? err.message : 'The request failed.')
       }
     })
     queue.current = task
     return task.then(() => success)
-  }, [refresh])
+  }, [refresh, signedOut])
 
   const store = useMemo<Store>(() => ({
     state, loading, error: error || connectionError, clearError: () => { setError(''); setConnectionError('') },

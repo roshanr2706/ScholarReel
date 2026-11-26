@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Check, Download, Mic, NotebookPen, Plus, Share, Sparkles, Trash2 } from 'lucide-react'
+import { Bookmark, BookOpen, Check, Download, LogOut, Mic, NotebookPen, Plus, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
+import { useAuth } from './AuthGate'
 import { normalizeCourseCode } from '../lib/engine'
 import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
@@ -12,6 +13,7 @@ export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
 
 export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void }) {
   const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice } = useStore()
+  const { user, signOut } = useAuth()
   const [newCourse, setNewCourse] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
@@ -43,6 +45,12 @@ export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; se
             <h1 className="font-display text-[28px] font-semibold leading-tight text-ink">My study shelf</h1>
             <p className="text-[15px] text-soft">Everything you’ve made and saved.</p>
           </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-paper px-4 py-2.5 ring-2 ring-line">
+          <p className="min-w-0 truncate text-sm text-soft">Signed in as <span className="font-bold text-ink">{user.username}</span></p>
+          <button type="button" onClick={() => void signOut()} className={btn('ghost', 'sm')}>
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2.5">

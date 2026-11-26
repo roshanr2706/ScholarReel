@@ -9,6 +9,7 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import App from './App'
 import { StoreProvider } from './store'
+import { AuthGate } from './components/AuthGate'
 
 // Production only: a service worker in dev serves stale modules.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -17,8 +18,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StoreProvider>
-      <App />
-    </StoreProvider>
+    <AuthGate>
+      <StoreProvider>
+        <App />
+      </StoreProvider>
+    </AuthGate>
   </StrictMode>,
 )

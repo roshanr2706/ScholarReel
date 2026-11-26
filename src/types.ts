@@ -48,6 +48,23 @@ export interface Video {
   }[]
 }
 
+/** The signed-in person, as the server describes them. */
+export interface PublicUser {
+  id: string
+  username: string
+  isAdmin: boolean
+  canGenerate: boolean
+}
+
+/** A reel someone asked the admin to make. */
+export interface ReelRequest {
+  id: string
+  title: string
+  state: 'pending' | 'approved' | 'declined'
+  reason?: string
+  createdAt: number
+}
+
 export interface Course {
   code: string
   title: string

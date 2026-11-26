@@ -1,5 +1,8 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ADMIN, closeFixtures, fixture } from './testkit.js'
 
 afterEach(closeFixtures)
@@ -109,7 +112,15 @@ test('cross-origin writes are still rejected when signed in', async () => {
   assert.equal((await call('/api/settings', 'PUT', { voice: 'am_adam' }, { Origin: 'https://evil.example' })).status, 403)
 })
 
-test('the signed-out app shell loads for link pages', async () => {
-  const { anon } = await fixture()
-  assert.notEqual((await anon('/link/abc')).status, 401)
+test('the signed-out app shell loads for link and sign-in pages', async () => {
+  const shell = mkdtempSync(join(tmpdir(), 'scholarreel-shell-'))
+  writeFileSync(join(shell, 'index.html'), '<!doctype html><title>ScholarReel</title>')
+  writeFileSync(join(shell, 'manifest.webmanifest'), '{}')
+  const { anon } = await fixture(undefined, undefined, shell)
+  for (const path of ['/', '/link/abc', '/manifest.webmanifest']) {
+    const response = await anon(path)
+    assert.equal(response.status, 200, path)
+  }
+  assert.match(await (await anon('/link/abc')).text(), /ScholarReel/)
+  rmSync(shell, { recursive: true, force: true })
 })

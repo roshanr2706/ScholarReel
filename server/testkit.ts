@@ -14,11 +14,11 @@ const cleanup: (() => Promise<void>)[] = []
 export async function closeFixtures() { for (const action of cleanup.splice(0)) await action() }
 
 /** A real server on a temp database. `call` is signed in as the admin; `anon` has no session. */
-export async function fixture(apiKey?: string, maxUploadBytes?: number) {
+export async function fixture(apiKey?: string, maxUploadBytes?: number, staticDir?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'scholarreel-'))
   const db = new Database(dir)
   const server: Server = await new Promise(resolve => {
-    const s = createApp(db, { apiKey, maxUploadBytes, admin: ADMIN, allowedOrigins: ['https://frontend.example'] })
+    const s = createApp(db, { apiKey, maxUploadBytes, staticDir, admin: ADMIN, allowedOrigins: ['https://frontend.example'] })
       .listen(0, '127.0.0.1', () => resolve(s))
   })
   cleanup.push(async () => { await new Promise<void>(resolve => server.close(() => resolve())); db.close(); rmSync(dir, { recursive: true, force: true }) })
