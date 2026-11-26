@@ -11,6 +11,20 @@ export class Database {
     this.sql = new DatabaseSync(join(dataDir, 'scholarreel.sqlite'))
     this.sql.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;')
     this.sql.exec(readFileSync(new URL('../shared/schema.sql', import.meta.url), 'utf8'))
+    this.migrate()
+  }
+  /** Columns added after the first release. Not tracked by user_version: the worker re-runs schema.sql, which resets it. */
+  private migrate() {
+    const add = (table: string, column: string, type: string) => {
+      const columns = this.sql.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name)
+      if (!columns.includes(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
+    add('videos', 'owner_id', 'TEXT')
+    add('videos', 'removed_at', 'INTEGER')
+    add('jobs', 'owner_id', 'TEXT')
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
+      CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
+      BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)
   }
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }

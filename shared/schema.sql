@@ -46,4 +46,28 @@ CREATE TABLE IF NOT EXISTS pronunciations (
   source TEXT NOT NULL CHECK (source IN ('wiktionary','deepseek','miss')),
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  plan TEXT NOT NULL DEFAULT 'standard',
+  limits TEXT NOT NULL DEFAULT '{"generationsPerDay":0}',
+  disabled INTEGER NOT NULL DEFAULT 0,
+  settings TEXT NOT NULL DEFAULT '{"myCourses":[],"voice":"af_heart"}',
+  created_at INTEGER NOT NULL,
+  last_active_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  renewed_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_reactions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('like','save')),
+  PRIMARY KEY (user_id, video_id, kind)
+);
 PRAGMA user_version = 1;

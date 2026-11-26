@@ -63,7 +63,7 @@ def finish(data_dir, job_id, owner, metadata):
         if not owned:
             raise InterruptedError("Job lease was lost")
         metadata["createdAt"] = now_ms()
-        db.execute("INSERT INTO videos VALUES (?,?,?,?,?)", (metadata["id"], metadata["courseCode"], "draft", json.dumps(metadata), metadata["createdAt"]))
+        db.execute("INSERT INTO videos (id,course_code,status,metadata,created_at) VALUES (?,?,?,?,?)", (metadata["id"], metadata["courseCode"], "draft", json.dumps(metadata), metadata["createdAt"]))
         db.execute("UPDATE jobs SET state='draft',video_id=?,title=?,updated_at=?,lease_owner=NULL,lease_until=NULL WHERE id=?",
                    (metadata["id"], metadata["title"], now_ms(), job_id))
         db.commit()
