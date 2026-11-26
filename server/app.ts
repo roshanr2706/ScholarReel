@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { Database } from './db.js'
 import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyle } from '../src/lib/engine.js'
 import { mountUploadRoutes } from './uploads.js'
+import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 
@@ -18,6 +19,9 @@ const courseCode = z.string().transform((s, ctx) => {
 const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
   rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
+
+const titleOf = (notes: string) =>
+  (notes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
 
 export interface AppOptions {
   apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number
@@ -47,7 +51,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
     myCourses: user.settings.myCourses, voice: user.settings.voice,
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'),
-    user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
+    requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
   app.get('/healthz', (_req, res) => { db.sql.prepare('SELECT 1').get(); res.json({ ok: true }) })
   app.get('/readyz', (_req, res) => {
@@ -107,15 +111,28 @@ export function createApp(db: Database, options: AppOptions = {}) {
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
       db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
-      const title = (input.rawNotes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
+      const title = titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })
     return db.job(id)
   }
   app.post('/api/jobs', (req, res) => {
     if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
+    if (!can(db, fresh(req), 'generate')) { res.status(403).json({ error: 'Your account sends requests instead. Use Request a reel.' }); return }
     res.status(202).json(enqueue(req.body, req.user!.id))
   })
+  app.post('/api/requests', (req, res) => {
+    const input = jobInput.parse(req.body)
+    const id = randomUUID(), now = Date.now()
+    db.transaction(() => {
+      const waiting = Number(db.sql.prepare("SELECT COUNT(*) n FROM requests WHERE owner_id=? AND state='pending'").get(req.user!.id)!.n)
+      if (waiting >= 5) throw Object.assign(new Error('You already have 5 requests waiting.'), { status: 429 })
+      db.sql.prepare("INSERT INTO requests (id,owner_id,input,title,state,created_at) VALUES (?,?,?,?,'pending',?)")
+        .run(id, req.user!.id, JSON.stringify(input), titleOf(input.rawNotes), now)
+    })
+    res.status(202).json(requestsOf(db, req.user!.id).find(r => r.id === id))
+  })
+  mountAdminRoutes(app, db, enqueue)
   const ownJob = (req: express.Request) => {
     const id = req.params.id as string
     return db.jobOwner(id) === req.user!.id || req.user!.isAdmin ? db.job(id) : undefined

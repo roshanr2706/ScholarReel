@@ -1,0 +1,91 @@
+import type { Express } from 'express'
+import { z } from 'zod'
+import type { Database } from './db.js'
+import type { Job } from '../src/types.js'
+import { endAllSessions, httpError, userById } from './auth.js'
+import { requireAdmin } from './auth-routes.js'
+
+export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
+
+export function requestsOf(db: Database, userId: string): ReelRequest[] {
+  return db.sql.prepare('SELECT id,title,state,reason,created_at FROM requests WHERE owner_id=? ORDER BY created_at DESC').all(userId)
+    .map(row => ({ id: row.id as string, title: row.title as string, state: row.state as ReelRequest['state'],
+      ...(row.reason ? { reason: row.reason as string } : {}), createdAt: Number(row.created_at) }))
+}
+
+/** Admin-only routes: people, requests and removed reels. Link makers live in auth-routes.ts. */
+export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: unknown, ownerId: string) => Job | undefined) {
+  const admin = requireAdmin(db)
+
+  app.get('/api/admin/users', admin, (_req, res) => {
+    const rows = db.sql.prepare(`SELECT u.id, u.username, u.is_admin, u.limits, u.disabled, u.created_at, u.last_active_at,
+      (SELECT COUNT(*) FROM videos v WHERE v.owner_id = u.id AND v.removed_at IS NULL) AS reels
+      FROM users u ORDER BY u.is_admin DESC, u.created_at`).all()
+    res.json(rows.map(row => ({ id: row.id, username: row.username, isAdmin: !!row.is_admin,
+      canGenerate: JSON.parse(row.limits as string).generationsPerDay !== 0, disabled: !!row.disabled,
+      createdAt: Number(row.created_at), lastActiveAt: row.last_active_at == null ? null : Number(row.last_active_at),
+      reelCount: Number(row.reels) })))
+  })
+
+  app.patch('/api/admin/users/:id', admin, (req, res) => {
+    const input = z.object({ canGenerate: z.boolean().optional(), disabled: z.boolean().optional() }).strict().parse(req.body)
+    const target = userById(db, req.params.id as string)
+    if (!target) { res.status(404).json({ error: 'User not found.' }); return }
+    if (target.isAdmin && (input.disabled === true || input.canGenerate === false))
+      throw httpError(400, "The admin account can't be disabled or lose generation.")
+    db.transaction(() => {
+      if (input.canGenerate !== undefined)
+        db.sql.prepare('UPDATE users SET limits=? WHERE id=?').run(JSON.stringify({ generationsPerDay: input.canGenerate ? null : 0 }), target.id)
+      if (input.disabled !== undefined) {
+        db.sql.prepare('UPDATE users SET disabled=? WHERE id=?').run(input.disabled ? 1 : 0, target.id)
+        if (input.disabled) endAllSessions(db, target.id)
+      }
+    })
+    res.json({ ok: true })
+  })
+
+  app.get('/api/admin/requests', admin, (req, res) => {
+    const state = z.enum(['pending', 'approved', 'declined']).default('pending').parse(req.query.state)
+    const rows = db.sql.prepare(`SELECT r.*, u.username FROM requests r JOIN users u ON u.id = r.owner_id
+      WHERE r.state=? ORDER BY r.created_at`).all(state)
+    res.json(rows.map(row => {
+      const input = JSON.parse(row.input as string)
+      return { id: row.id, title: row.title, state: row.state, username: row.username, courseCode: input.courseCode,
+        notesPreview: String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
+    }))
+  })
+
+  const pendingRequest = (id: string) => {
+    const row = db.sql.prepare('SELECT * FROM requests WHERE id=?').get(id)
+    if (!row) throw httpError(404, 'Request not found.')
+    if (row.state !== 'pending') throw httpError(409, 'This request was already handled.')
+    return row
+  }
+
+  app.post('/api/admin/requests/:id/approve', admin, (req, res) => {
+    const job = db.transaction(() => {
+      const row = pendingRequest(req.params.id as string)
+      const job = enqueue(JSON.parse(row.input as string), row.owner_id as string)!
+      db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id)
+      return job
+    })
+    res.json({ ok: true, job })
+  })
+
+  app.post('/api/admin/requests/:id/decline', admin, (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().max(200).default('') }).parse(req.body ?? {})
+    db.transaction(() => {
+      const row = pendingRequest(req.params.id as string)
+      db.sql.prepare("UPDATE requests SET state='declined', reason=?, decided_at=? WHERE id=?").run(reason || null, Date.now(), row.id)
+    })
+    res.json({ ok: true })
+  })
+
+  app.get('/api/admin/removed', admin, (req, res) => { res.json(db.removedVideos(req.user!)) })
+
+  app.post('/api/admin/videos/:id/restore', admin, (req, res) => {
+    const result = db.sql.prepare('UPDATE videos SET removed_at=NULL WHERE id=? AND removed_at IS NOT NULL').run(req.params.id)
+    if (!result.changes) { res.status(404).json({ error: 'No removed reel with that id.' }); return }
+    res.json({ ok: true })
+  })
+}

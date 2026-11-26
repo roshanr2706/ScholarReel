@@ -51,6 +51,10 @@ export class Database {
     if (!removed && row.status !== 'published' && row.owner_id !== viewer.id && !viewer.isAdmin) return
     return this.toVideo(row, viewer)
   }
+  removedVideos(viewer: User): Video[] {
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NOT NULL ORDER BY v.removed_at DESC`).all()
+      .map(row => this.toVideo(row, viewer))
+  }
   ownerOf(id: string): string | undefined {
     return this.sql.prepare('SELECT owner_id FROM videos WHERE id=?').get(id)?.owner_id as string | undefined
   }
@@ -90,9 +94,14 @@ export class Database {
   reactions(kind: 'like' | 'save'): string[] {
     return this.sql.prepare('SELECT video_id FROM reactions WHERE kind=?').all(kind).map(row => row.video_id as string)
   }
+  private depth = 0
+  /** BEGIN IMMEDIATE ... COMMIT. A nested call joins the outer transaction. */
   transaction<T>(action: () => T): T {
+    if (this.depth > 0) return action()
     this.sql.exec('BEGIN IMMEDIATE')
+    this.depth++
     try { const result = action(); this.sql.exec('COMMIT'); return result }
     catch (error) { this.sql.exec('ROLLBACK'); throw error }
+    finally { this.depth-- }
   }
 }
