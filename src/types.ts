@@ -24,6 +24,12 @@ export interface Video {
   beats: Beat[]
   status: 'published' | 'draft'
   likes: number
+  /** Who made the reel. */
+  authorId?: string
+  authorName?: string
+  /** True when the signed-in person made it. */
+  mine?: boolean
+  removedAt?: number
   createdAt: number
   origin?: 'generation' | 'upload'
   durationSec?: number

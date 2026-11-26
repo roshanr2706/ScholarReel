@@ -6,8 +6,8 @@ import { z } from 'zod'
 import { Database } from './db.js'
 import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyle } from '../src/lib/engine.js'
 import { mountUploadRoutes } from './uploads.js'
-import { ensureAdmin } from './auth.js'
-import { mountPublicAuthRoutes, mountSessionAuthRoutes, sessionGate } from './auth-routes.js'
+import { can, ensureAdmin, userById, type User } from './auth.js'
+import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
 const courseCode = z.string().transform((s, ctx) => {
@@ -44,8 +44,11 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.use(express.json({ limit: '256kb' }))
   const capabilities = () => ({ generationEnabled: Boolean(options.apiKey?.trim()),
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
-  const snapshot = () => ({ videos: db.videos(), jobs: db.jobs(), courses: db.courses(),
-    ...db.settings(), liked: db.reactions('like'), saved: db.reactions('save'), ...capabilities() })
+  const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
+    myCourses: user.settings.myCourses, voice: user.settings.voice,
+    liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'),
+    user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
+  const fresh = (req: express.Request) => userById(db, req.user!.id)!
   app.get('/healthz', (_req, res) => { db.sql.prepare('SELECT 1').get(); res.json({ ok: true }) })
   app.get('/readyz', (_req, res) => {
     const row = db.sql.prepare('SELECT heartbeat_at FROM worker_health WHERE id=1').get()
@@ -58,15 +61,16 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.use('/api', gate)
   app.use('/media', gate)
   mountSessionAuthRoutes(app, db, generationEnabled)
-  app.get('/api/state', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot()) })
-  app.get('/api/settings', (_req, res) => res.json({ ...db.settings(), courses: db.courses() }))
+  app.get('/api/state', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot(fresh(req))) })
+  app.get('/api/settings', (req, res) => res.json({ ...fresh(req).settings, courses: db.courses() }))
   app.put('/api/settings', (req, res) => {
     const input = settingsInput.parse(req.body)
-    const next = { ...db.settings(), ...input }
-    next.myCourses = [...new Set(next.myCourses)]
-    db.transaction(() => {
+    const next = db.transaction(() => {
+      const next = { ...fresh(req).settings, ...input }
+      next.myCourses = [...new Set(next.myCourses)]
       for (const code of next.myCourses) db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(code, code)
-      db.sql.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(next))
+      db.saveUserSettings(req.user!.id, next)
+      return next
     })
     res.json(next)
   })
@@ -74,24 +78,25 @@ export function createApp(db: Database, options: AppOptions = {}) {
     const input = z.object({ code: courseCode, title: z.string().trim().max(160).optional() }).parse(req.body)
     db.transaction(() => {
       db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=CASE WHEN excluded.title=excluded.code THEN courses.title ELSE excluded.title END').run(input.code, input.title || input.code)
-      const settings = db.settings()
+      const settings = fresh(req).settings
       settings.myCourses = [...new Set([...settings.myCourses, input.code])]
-      db.sql.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(settings))
+      db.saveUserSettings(req.user!.id, settings)
     })
-    res.status(201).json(snapshot())
+    res.status(201).json(snapshot(fresh(req)))
   })
   app.get('/api/feed', (req, res) => {
     const scope = z.enum(['mine', 'all']).default('all').parse(req.query.scope)
-    res.json(buildFeed(db.videos(), scope, db.settings().myCourses))
+    const user = fresh(req)
+    res.json(buildFeed(db.visibleVideos(user), scope, user.settings.myCourses))
   })
   app.get('/api/search', (req, res) => {
     const q = z.string().max(200).default('').parse(req.query.q)
     const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
-    res.json({ videos: searchVideos(db.videos(), q, null), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
+    res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
   })
-  app.get('/api/jobs', (_req, res) => res.json(db.jobs()))
-  mountUploadRoutes(app, db, options.maxUploadBytes)
-  const enqueue = (raw: unknown) => {
+  app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
+  mountUploadRoutes(app, db, options.maxUploadBytes, user => can(db, user, 'generate'))
+  const enqueue = (raw: unknown, ownerId: string) => {
     const input = jobInput.parse(raw)
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
@@ -103,57 +108,71 @@ export function createApp(db: Database, options: AppOptions = {}) {
       }
       db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
       const title = (input.rawNotes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
-      db.sql.prepare('INSERT INTO jobs (id,input,title,state,created_at,updated_at) VALUES (?,?,?,\'queued\',?,?)').run(id, JSON.stringify(input), title, now, now)
+      db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })
     return db.job(id)
   }
   app.post('/api/jobs', (req, res) => {
     if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
-    res.status(202).json(enqueue(req.body))
+    res.status(202).json(enqueue(req.body, req.user!.id))
   })
-  app.get('/api/jobs/:id', (req, res) => { const job = db.job(req.params.id); res.status(job ? 200 : 404).json(job ?? { error: 'Job not found.' }) })
+  const ownJob = (req: express.Request) => {
+    const id = req.params.id as string
+    return db.jobOwner(id) === req.user!.id || req.user!.isAdmin ? db.job(id) : undefined
+  }
+  app.get('/api/jobs/:id', (req, res) => { const job = ownJob(req); res.status(job ? 200 : 404).json(job ?? { error: 'Job not found.' }) })
   app.delete('/api/jobs/:id', (req, res) => {
-    const job = db.job(req.params.id)
+    const job = ownJob(req)
     if (!job) { res.status(404).json({ error: 'Job not found.' }); return }
     if (!['failed', 'draft'].includes(job.state)) { res.status(409).json({ error: 'A running job cannot be dismissed.' }); return }
     db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE id=?').run(job.id)
     res.sendStatus(204)
   })
-  app.get('/api/videos/:id', (req, res) => { const video = db.video(req.params.id); res.status(video ? 200 : 404).json(video ?? { error: 'Video not found.' }) })
+  const seen = (req: express.Request, opts?: { includeRemoved?: boolean }) => db.visibleVideo(req.user!, req.params.id as string, opts)
+  const mayChange = (req: express.Request) => db.ownerOf(req.params.id as string) === req.user!.id || req.user!.isAdmin
+  app.get('/api/videos/:id', (req, res) => {
+    const video = seen(req, { includeRemoved: true })
+    res.status(video ? 200 : 404).json(video ?? { error: 'Video not found.' })
+  })
   app.get('/api/videos/:id/source', (req, res) => {
-    if (!db.video(req.params.id)) { res.status(404).json({ error: 'Video not found.' }); return }
-    if (db.video(req.params.id)?.origin === 'upload') { res.status(404).json({ error: 'This uploaded video has no generated source export.' }); return }
+    const video = seen(req)
+    if (!video) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (video.origin === 'upload') { res.status(404).json({ error: 'This uploaded video has no generated source export.' }); return }
     res.type('text/plain').sendFile(resolve(db.dataDir, 'source', `${req.params.id}.py`))
   })
   app.post('/api/videos/:id/publish', (req, res) => {
-    const video = db.video(req.params.id)
+    const video = seen(req)
     if (!video) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (!mayChange(req)) { res.status(403).json({ error: 'You can only publish reels you made.' }); return }
     if (!existsSync(join(db.dataDir, 'media', `${video.id}.mp4`))) { res.status(409).json({ error: 'The rendered video is missing.' }); return }
     db.transaction(() => {
       db.sql.prepare("UPDATE videos SET status='published' WHERE id=?").run(video.id)
       db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(video.id)
     })
-    res.json(db.video(video.id))
+    res.json(seen(req))
   })
   app.delete('/api/videos/:id', (req, res) => {
-    // Files are retained for safe recovery; database deletion immediately removes access.
+    if (!seen(req)) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (!mayChange(req)) { res.status(403).json({ error: 'You can only remove reels you made.' }); return }
+    // Removing only hides the reel. Files and rows stay so the admin can restore it.
     db.transaction(() => {
-      db.sql.prepare('DELETE FROM jobs WHERE video_id=?').run(req.params.id)
-      db.sql.prepare('DELETE FROM videos WHERE id=?').run(req.params.id)
+      db.sql.prepare('UPDATE videos SET removed_at=? WHERE id=?').run(Date.now(), req.params.id)
+      db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(req.params.id)
     })
     res.sendStatus(204)
   })
   for (const kind of ['like', 'save'] as const) app.post(`/api/videos/:id/${kind}`, (req, res) => {
-    if (!db.video(req.params.id)) { res.status(404).json({ error: 'Video not found.' }); return }
+    if (!seen(req)) { res.status(404).json({ error: 'Video not found.' }); return }
+    const userId = req.user!.id
     db.transaction(() => {
-      const removed = db.sql.prepare('DELETE FROM reactions WHERE video_id=? AND kind=?').run(req.params.id, kind)
-      if (!removed.changes) db.sql.prepare('INSERT INTO reactions VALUES (?,?)').run(req.params.id, kind)
+      const removed = db.sql.prepare('DELETE FROM user_reactions WHERE user_id=? AND video_id=? AND kind=?').run(userId, req.params.id, kind)
+      if (!removed.changes) db.sql.prepare('INSERT INTO user_reactions VALUES (?,?,?)').run(userId, req.params.id, kind)
     })
-    res.json({ active: db.reactions(kind).includes(req.params.id) })
+    res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
   app.get('/media/:file', (req, res) => {
     const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)
-    if (!match || !db.video(match[1])) { res.sendStatus(404); return }
+    if (!match || !db.visibleVideo(req.user!, match[1])) { res.sendStatus(404); return }
     res.sendFile(resolve(db.dataDir, 'media', req.params.file), { acceptRanges: true, maxAge: '1h' })
   })
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }))

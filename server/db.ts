@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
+import type { User } from './auth.js'
 
 export interface Settings { myCourses: string[]; voice: Voice }
 export class Database {
@@ -29,6 +30,44 @@ export class Database {
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
+  private static VIDEO_SELECT = `SELECT v.metadata, v.status, v.owner_id, v.removed_at, u.username AS author
+    FROM videos v LEFT JOIN users u ON u.id = v.owner_id`
+  private toVideo(row: Record<string, unknown>, viewer?: User): Video {
+    return { ...JSON.parse(row.metadata as string), status: row.status, authorId: (row.owner_id as string) ?? '',
+      authorName: (row.author as string) ?? '', mine: !!viewer && row.owner_id === viewer.id,
+      ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}) }
+  }
+  /** Published reels that aren't removed, plus the viewer's own drafts. */
+  visibleVideos(viewer: User): Video[] {
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND (v.status='published' OR v.owner_id=?)
+      ORDER BY v.created_at DESC, v.id`).all(viewer.id).map(row => this.toVideo(row, viewer))
+  }
+  /** One reel if the viewer may see it. The admin also sees removed reels when includeRemoved is set. */
+  visibleVideo(viewer: User, id: string, opts: { includeRemoved?: boolean } = {}): Video | undefined {
+    const row = this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.id=?`).get(id)
+    if (!row) return
+    const removed = row.removed_at != null
+    if (removed && !(opts.includeRemoved && viewer.isAdmin)) return
+    if (!removed && row.status !== 'published' && row.owner_id !== viewer.id && !viewer.isAdmin) return
+    return this.toVideo(row, viewer)
+  }
+  ownerOf(id: string): string | undefined {
+    return this.sql.prepare('SELECT owner_id FROM videos WHERE id=?').get(id)?.owner_id as string | undefined
+  }
+  userJobs(userId: string): Job[] {
+    return this.sql.prepare('SELECT id FROM jobs WHERE dismissed=0 AND owner_id=? ORDER BY created_at DESC').all(userId)
+      .map(row => this.job(row.id as string)!)
+  }
+  jobOwner(id: string): string | undefined {
+    return this.sql.prepare('SELECT owner_id FROM jobs WHERE id=?').get(id)?.owner_id as string | undefined
+  }
+  reactionsOf(userId: string, kind: 'like' | 'save'): string[] {
+    return this.sql.prepare(`SELECT r.video_id FROM user_reactions r JOIN videos v ON v.id = r.video_id
+      WHERE r.user_id=? AND r.kind=? AND v.removed_at IS NULL`).all(userId, kind).map(row => row.video_id as string)
+  }
+  saveUserSettings(userId: string, settings: Settings) {
+    this.sql.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings), userId)
+  }
   video(id: string): Video | undefined {
     const row = this.sql.prepare('SELECT metadata,status FROM videos WHERE id=?').get(id)
     return row ? { ...JSON.parse(row.metadata as string), status: row.status } : undefined
