@@ -34,6 +34,14 @@ Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. T
 
 **Pronunciation.** Hard terms are spoken through Kokoro's inline phoneme overrides (`[endianness](/ˈɛndiənnəs/)`) or a spelled-out form (`htonl` → "H to N L"); on-screen text keeps the original spelling. For each reel, the worker checks the narration's acronyms, mixed-case and digit terms, and the terms DeepSeek flags. It picks the first match from: the `pronunciations` list in `shared/say-table.json`, earlier results saved in the `pronunciations` SQLite table, Wiktionary's US pronunciation (at most 1 request per second, 5 s timeout), then DeepSeek's suggestion. Misses are saved and retried after 7 days. Lookups never fail a job. To fix a wrong pronunciation for good, add it to the shared list. The Script tab shows the result under "Spoken as".
 
+**Accounts.** Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env`. In production the server won't start without them. On start it creates that admin account, or resets its password to the one in `.env`. The first time, every reel, like, save and setting from before accounts becomes the admin's. There is no open sign-up. The admin opens **Shelf → Admin tools** to:
+- create single-use invite links (valid for 7 days), and 24-hour password-reset links for anyone who forgets
+- turn **Can generate** on or off per person; people without it see **Request a reel**, which sends their notes to the admin's Requests list to approve or decline
+- disable an account, which signs it out everywhere
+- restore removed reels.
+
+Everyone has their own shelf, likes, saves, courses and voice, and can remove only their own reels. Removing only hides a reel; its files stay. Everything except the sign-in and link pages needs a session, video files included. Five failed sign-ins for a username or IP within 15 minutes lock it out for 15 minutes. Behind a reverse proxy on the LAN (for example Nginx Proxy Manager), the client IP and https come from `X-Forwarded-*`, and the session cookie is marked Secure over https.
+
 ## Local development
 
 Node 24 is required for `node:sqlite`.
