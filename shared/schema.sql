@@ -70,4 +70,17 @@ CREATE TABLE IF NOT EXISTS user_reactions (
   kind TEXT NOT NULL CHECK (kind IN ('like','save')),
   PRIMARY KEY (user_id, video_id, kind)
 );
+CREATE TABLE IF NOT EXISTS account_links (
+  token_hash TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('invite','reset')),
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  created_by TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS login_failures (
+  key TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures(key, at);
 PRAGMA user_version = 1;

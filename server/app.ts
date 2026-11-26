@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { Database } from './db.js'
 import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyle } from '../src/lib/engine.js'
 import { mountUploadRoutes } from './uploads.js'
+import { ensureAdmin } from './auth.js'
+import { mountPublicAuthRoutes, mountSessionAuthRoutes, sessionGate } from './auth-routes.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
 const courseCode = z.string().transform((s, ctx) => {
@@ -17,9 +19,17 @@ const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).
   rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
 
-export function createApp(db: Database, options: { apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number } = {}) {
+export interface AppOptions {
+  apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number
+  admin?: { username: string; password: string }
+}
+
+export function createApp(db: Database, options: AppOptions = {}) {
+  if (options.admin) ensureAdmin(db, options.admin.username, options.admin.password)
   const app = express()
   app.disable('x-powered-by')
+  // Nginx Proxy Manager on the LAN supplies the client IP and https.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal')
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const origin = req.get('origin')
@@ -42,6 +52,12 @@ export function createApp(db: Database, options: { apiKey?: string; allowedOrigi
     const workerReady = !!row && Date.now() - Number(row.heartbeat_at) < 60000
     res.status(workerReady ? 200 : 503).json({ ok: workerReady, workerReady, ...capabilities() })
   })
+  const generationEnabled = () => capabilities().generationEnabled
+  mountPublicAuthRoutes(app, db, generationEnabled)
+  const gate = sessionGate(db)
+  app.use('/api', gate)
+  app.use('/media', gate)
+  mountSessionAuthRoutes(app, db, generationEnabled)
   app.get('/api/state', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot()) })
   app.get('/api/settings', (_req, res) => res.json({ ...db.settings(), courses: db.courses() }))
   app.put('/api/settings', (req, res) => {

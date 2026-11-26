@@ -1,31 +1,13 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { Database } from './db.js'
-import { createApp } from './app.js'
+import { closeFixtures, fixture } from './testkit.js'
 import { applySayTable, describeSay, orderByHook } from '../src/lib/engine.js'
 import type { Video } from '../src/types.js'
 
-const cleanup: (() => Promise<void>)[] = []
-afterEach(async () => { for (const action of cleanup.splice(0)) await action() })
-async function fixture(apiKey?: string, maxUploadBytes?: number) {
-  const dir = mkdtempSync(join(tmpdir(), 'scholarreel-'))
-  const db = new Database(dir)
-  const server: Server = await new Promise(resolve => {
-    const server = createApp(db, { apiKey, maxUploadBytes, allowedOrigins: ['https://frontend.example'] }).listen(0, '127.0.0.1', () => resolve(server))
-  })
-  cleanup.push(async () => { await new Promise<void>(resolve => server.close(() => resolve())); db.close(); rmSync(dir, { recursive: true, force: true }) })
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  const call = (path: string, method = 'GET', body?: unknown, headers?: Record<string, string>) => fetch(url + path, {
-    method, headers: { 'Content-Type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-  const upload = (form: FormData) => fetch(url + '/api/videos/upload', { method: 'POST', body: form })
-  return { db, dir, call, upload }
-}
+afterEach(closeFixtures)
 const input = { courseCode: 'cpsc213', courseTitle: 'Systems', voice: 'af_heart', rawNotes: 'Memory stores bytes in a defined order. Explain how little endian storage works.' }
 const reel = (id: string, hookStyle: Video['hookStyle'] = 'problem'): Video => ({ id, courseCode: 'CPSC 213', series: 'Memory', title: 'Byte order',
   episode: 1, total: 1, hookStyle, topics: ['bytes'], beats: [], status: 'draft', likes: 0, createdAt: Date.now() })
