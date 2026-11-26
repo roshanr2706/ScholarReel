@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ADMIN, closeFixtures, fixture } from './testkit.js'
+import { ensureAdmin } from './auth.js'
 
 afterEach(closeFixtures)
 
@@ -43,7 +44,7 @@ test('login: one message for unknown or wrong, cookie flags, me and logout', asy
   assert.equal((await anon('/api/auth/me', 'GET', undefined, { Cookie: cookie })).status, 401)
 })
 
-test('five failures lock that username for 15 minutes, even with the right password', async () => {
+test('five failures lock that username from that IP for 15 minutes, even with the right password', async () => {
   const { login, db } = await fixture()
   for (let i = 0; i < 5; i++) assert.equal((await login(ADMIN.username, 'wrong-password')).status, 401)
   const locked = await login(ADMIN.username, ADMIN.password)
@@ -51,6 +52,24 @@ test('five failures lock that username for 15 minutes, even with the right passw
   assert.equal((await locked.json()).error, 'Too many attempts. Try again in 15 minutes.')
   db.sql.prepare('UPDATE login_failures SET at=at-?').run(16 * 60000)
   assert.equal((await login(ADMIN.username, ADMIN.password)).status, 200)
+})
+
+test('failures from one IP do not lock the username for other IPs', async () => {
+  const { login } = await fixture()
+  const attacker = { 'X-Forwarded-For': '203.0.113.9' }
+  for (let i = 0; i < 5; i++) assert.equal((await login(ADMIN.username, 'wrong-password', attacker)).status, 401)
+  assert.equal((await login(ADMIN.username, ADMIN.password, attacker)).status, 429)
+  assert.equal((await login(ADMIN.username, ADMIN.password, { 'X-Forwarded-For': '198.51.100.4' })).status, 200)
+})
+
+test('a new ADMIN_PASSWORD ends existing admin sessions; the same one keeps them', async () => {
+  const { login, cookieOf, anon, db } = await fixture()
+  const cookie = cookieOf(await login(ADMIN.username, ADMIN.password))!
+  const me = () => anon('/api/auth/me', 'GET', undefined, { Cookie: cookie })
+  ensureAdmin(db, ADMIN.username, ADMIN.password)
+  assert.equal((await me()).status, 200)
+  ensureAdmin(db, ADMIN.username, 'a-rotated-password')
+  assert.equal((await me()).status, 401)
 })
 
 test('invite links: admin only, single use, a taken username keeps the link usable', async () => {

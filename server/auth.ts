@@ -101,7 +101,11 @@ export function ensureAdmin(db: Database, username: string, password: string): U
         if (clash && clash.id !== existing.id) throw httpError(409, 'ADMIN_USERNAME is already used by another account.')
         db.sql.prepare('UPDATE users SET username=? WHERE id=?').run(username, existing.id)
       }
-      setPassword(db, existing.id, password)
+      const hash = passwordHashOf(db, existing.id)
+      if (!hash || !verifyPassword(password, hash)) {
+        setPassword(db, existing.id, password)
+        endAllSessions(db, existing.id) // a rotated password signs out every old session
+      }
       db.sql.prepare("UPDATE users SET limits='{\"generationsPerDay\":null}', disabled=0 WHERE id=?").run(existing.id)
       return userById(db, existing.id)!
     }

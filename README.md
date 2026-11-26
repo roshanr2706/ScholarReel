@@ -40,7 +40,7 @@ Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. T
 - disable an account, which signs it out everywhere
 - restore removed reels.
 
-Everyone has their own shelf, likes, saves, courses and voice, and can remove only their own reels. Removing only hides a reel; its files stay. Everything except the sign-in and link pages needs a session, video files included. Five failed sign-ins for a username or IP within 15 minutes lock it out for 15 minutes. Behind a reverse proxy on the LAN (for example Nginx Proxy Manager), the client IP and https come from `X-Forwarded-*`, and the session cookie is marked Secure over https.
+Everyone has their own shelf, likes, saves, courses and voice, and can remove only their own reels. Removing only hides a reel; its files stay. Everything except the sign-in and link pages needs a session, video files included. Five failed sign-ins within 15 minutes lock that username from that IP, or the IP itself, for 15 minutes; others can still sign in. Changing `ADMIN_PASSWORD` signs the admin out everywhere. Behind a reverse proxy on the LAN (for example Nginx Proxy Manager), the client IP and https come from `X-Forwarded-*`, and the session cookie is marked Secure over https.
 
 ## Local development
 

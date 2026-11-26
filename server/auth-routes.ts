@@ -66,7 +66,8 @@ export function mountPublicAuthRoutes(app: Express, db: Database, generationEnab
 
   app.post('/api/auth/login', (req, res) => {
     const { username, password } = credentials.parse(req.body)
-    const keys = [`u:${username.toLowerCase()}`, `ip:${req.ip}`]
+    // The username counter is per IP, so strangers can't lock someone out by guessing their name.
+    const keys = [`u:${username.toLowerCase()}|${req.ip}`, `ip:${req.ip}`]
     if (keys.some(key => recentFailures(key) >= MAX_FAILURES)) {
       res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' }); return
     }
