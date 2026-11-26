@@ -28,6 +28,8 @@ interface Store {
   addCourse: (code: string, title?: string) => Promise<boolean>
   setVoice: (v: Voice) => Promise<boolean>
   createJob: (input: JobInput) => Promise<boolean>
+  createRequest: (input: JobInput) => Promise<boolean>
+  refresh: () => Promise<void>
   dismissJob: (id: string) => Promise<boolean>
   publish: (id: string) => Promise<boolean>
   deleteVideo: (id: string) => Promise<boolean>
@@ -98,6 +100,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store = useMemo<Store>(() => ({
     state, loading, error: error || connectionError, clearError: () => { setError(''); setConnectionError('') },
     createJob: input => mutate('/api/jobs', 'POST', input),
+    createRequest: input => mutate('/api/requests', 'POST', input),
+    refresh: () => refresh().catch(() => {}),
     uploadVideo: (file, input) => {
       const body = new FormData()
       for (const [key, value] of Object.entries(input)) if (value !== undefined) body.append(key, String(value))

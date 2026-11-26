@@ -11,7 +11,7 @@ import { VoicePicker } from './VoicePicker'
 import { Card, PageTitle, SectionTitle, Segmented, TONES, btn, field, label } from './ui'
 
 export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: string; onViewDrafts: () => void }) {
-  const { state, createJob } = useStore()
+  const { state, createJob, createRequest } = useStore()
   const [course, setCourse] = useState(prefillCourse)
   const [notes, setNotes] = useState('')
   const [fileNote, setFileNote] = useState('')
@@ -29,6 +29,8 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
   useEffect(() => setVoice(state.voice), [state.voice])
 
   const drafts = state.videos.filter((v) => v.status === 'draft').length
+  // People without the generation switch send a request to the admin instead.
+  const requestOnly = !state.user?.canGenerate
 
   const onFile = async (file: File | undefined) => {
     if (!file) return
@@ -55,7 +57,7 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
     setError('')
     setSent(false)
     setSubmitting(true)
-    const created = await createJob({
+    const created = await (requestOnly ? createRequest : createJob)({
       courseCode: code,
       courseTitle: state.courses.find((c) => c.code === code)?.title ?? '',
       rawNotes: notes,
@@ -73,18 +75,19 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
   return (
     <div className="paper h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl px-4 pb-32 pt-5">
-        <PageTitle title="Make a reel" subtitle="Turn your notes into a short, narrated explainer video." />
+        <PageTitle title={requestOnly ? 'Request a reel' : 'Make a reel'}
+          subtitle={requestOnly ? 'Send your notes to the admin, and they’ll make the reel for you.' : 'Turn your notes into a short, narrated explainer video.'} />
 
-        <div className="mt-4">
+        {!requestOnly && <div className="mt-4">
           <Segmented label="How to add a video" value={mode} onChange={setMode} options={[
             { id: 'notes', label: <span className="inline-flex items-center gap-1.5"><Sparkles className="h-4 w-4" /> From my notes</span> },
             { id: 'upload', label: <span className="inline-flex items-center gap-1.5"><Film className="h-4 w-4" /> Upload a video</span> },
           ]} />
-        </div>
+        </div>}
 
         {mode === 'notes' && (
           <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-4">
-            {!state.generationEnabled && (
+            {!requestOnly && !state.generationEnabled && (
               <p className="rounded-2xl bg-butter-soft px-4 py-3 text-sm font-semibold text-[#8a5d05]">
                 {state.generationReason || 'Connecting to the video maker…'} You can still upload a finished video.
               </p>
@@ -153,15 +156,19 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
             </Card>
 
             {error && <p role="alert" className="rounded-2xl bg-rose-soft px-4 py-3 text-sm font-semibold text-rose">{error}</p>}
-            {sent && <p role="status" className="rounded-2xl bg-mint-soft px-4 py-3 text-sm font-semibold text-[#25936a]">On it! Your reel is being made. You can keep studying, and it lands in your drafts when it’s ready.</p>}
+            {sent && <p role="status" className="rounded-2xl bg-mint-soft px-4 py-3 text-sm font-semibold text-[#25936a]">{requestOnly
+              ? 'Request sent! You can follow it on your shelf.'
+              : 'On it! Your reel is being made. You can keep studying, and it lands in your drafts when it’s ready.'}</p>}
 
-            <button type="submit" disabled={submitting || reading || !state.generationEnabled} className={btn('primary', 'lg')}>
-              <Sparkles className="h-5 w-5" /> {submitting ? 'Sending…' : 'Make my reel'}
+            <button type="submit" disabled={submitting || reading || (!requestOnly && !state.generationEnabled)} className={btn('primary', 'lg')}>
+              <Sparkles className="h-5 w-5" /> {submitting ? 'Sending…' : requestOnly ? 'Send request' : 'Make my reel'}
             </button>
-            <p className="text-center text-xs font-semibold text-faint">Takes a few minutes. You’ll check it before anyone sees it.</p>
+            <p className="text-center text-xs font-semibold text-faint">{requestOnly
+              ? 'The admin reviews requests. Your draft will appear on your shelf.'
+              : 'Takes a few minutes. You’ll check it before anyone sees it.'}</p>
           </form>
         )}
-        {mode === 'upload' && <UploadVideo prefillCourse={prefillCourse} />}
+        {mode === 'upload' && !requestOnly && <UploadVideo prefillCourse={prefillCourse} />}
 
         <div className="mt-6 space-y-3">
           <JobList />
