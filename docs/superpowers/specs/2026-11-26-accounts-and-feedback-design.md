@@ -49,6 +49,7 @@ ScholarReel is about to go on the public internet at `https://scholarreel.artemi
 
 ### Generation switch and requests
 - The admin turns "Can generate" on or off per account. With it, Create works as it does today.
+- **Built for plans later, shown as a switch now.** Free accounts will later be limited, for example to watching plus one generation a day. So the account stores *what it may do*, not a bare yes/no. For example, a `plan` name plus limits such as `generationsPerDay` (none = unlimited, 0 = cannot generate), and every generation records who started it and when, so a daily count is one query. All permission checks go through one server function (`can(user, "generate")`) that reads those limits. Today the admin UI shows only a **Can generate** yes/no, which sets the limit to unlimited or 0. Nothing about plans, quotas or upgrades appears anywhere in the UI.
 - Without it, Create turns into **Request a reel**. The notes go to the admin's **Requests** queue, and nothing runs yet. The admin approves the request, which starts the normal job (the requester is the author), or declines it with a short reason that the requester sees on their shelf.
 - When the draft is ready, the requester reviews and publishes it, as today.
 
@@ -80,4 +81,4 @@ ScholarReel is about to go on the public internet at `https://scholarreel.artemi
 Table layout and migrations; API shapes; exact UI layout, within the existing cute-study-app style; the preview prompt and how it answers "which beats"; rate-limit storage; how saves follow versions. Accounts ship first as their own plan, then feedback and regeneration as a second plan built on them.
 
 ## Later
-Open sign-up with admin approval; per-user generation quotas; emailed resets; following people.
+Account plans and quotas (for example free = watch plus 1 generation a day), using the limits and the per-generation records above; open sign-up with admin approval; per-user generation quotas; emailed resets; following people.
