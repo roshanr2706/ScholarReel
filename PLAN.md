@@ -88,7 +88,7 @@ Scene spec shape:
 }
 ```
 
-- **Primitives (v1):** `byte_row`, `code_block`, `pipeline_grid`, `cache_fsm`, `vector_field`, plus `title_card` and `equation` as general fallbacks. `protein_allostery` waits for the biology work.
+- **Primitives (v1):** `byte_row`, `code_block`, `pipeline_grid`, `cache_fsm`, `vector_field`, plus `title_card` and `equation` as general fallbacks. The bio, chem and physics primitives are designed in `docs/superpowers/specs/2026-11-26-stem-primitives-design.md`; batch 1 (`plot`, `flow`, `reaction`, `free_body`, `punnett`, `term_card`, `compare`, worked `equation`) is built.
 - The LLM only chooses a primitive and fills its parameters. A fixed, hand-written `worker/render_spec.py` draws validated data with Manim. Nothing the model writes is executed.
 
 ### 3.2 Checks before spending render time
