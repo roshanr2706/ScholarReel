@@ -126,3 +126,13 @@ test('threshold setting', async () => {
   assert.equal((await call('/api/admin/settings', 'PUT', { feedbackThreshold: 51 })).status, 400)
   assert.equal((await maya.call('/api/admin/settings', 'PUT', { feedbackThreshold: 4 })).status, 403)
 })
+
+test('dismiss is only for mispronounced reports', async () => {
+  const { db, dir, call, userCaller } = await fixture()
+  const sam = await userCaller('sam'), maya = await userCaller('maya')
+  addReel(db, dir, 'pub', sam.user.id, 'published')
+  const wrong = await (await maya.call('/api/videos/pub/reports', 'POST', { kind: 'wrong_fact', sentenceIndex: 0, note: 'Nope.' })).json()
+  const r = await call(`/api/admin/reports/${wrong.id}/close`, 'POST', {})
+  assert.equal(r.status, 404)
+  assert.equal(db.sql.prepare('SELECT state FROM reports WHERE id=?').get(wrong.id)!.state, 'open')
+})
