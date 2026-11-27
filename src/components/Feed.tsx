@@ -140,7 +140,7 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
           </button>
           {video.status === 'draft' ? (
             <>
-              <span className="rounded-full bg-butter px-3 py-2 font-extrabold text-white">Draft{video.version ? ` · version ${video.version}` : ''} · only you can see this</span>
+              <span className="rounded-full bg-butter px-3 py-2 font-extrabold text-white">Draft</span>
               <button onClick={() => onPublish(video.id)} className={btn('primary', 'sm')}>
                 <Send className="h-4 w-4" /> Post
               </button>
