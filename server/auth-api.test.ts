@@ -70,6 +70,8 @@ test('a new ADMIN_PASSWORD ends existing admin sessions; the same one keeps them
   assert.equal((await me()).status, 200)
   ensureAdmin(db, ADMIN.username, 'a-rotated-password')
   assert.equal((await me()).status, 401)
+  assert.equal((await login(ADMIN.username, ADMIN.password)).status, 401)
+  assert.equal((await login(ADMIN.username, 'a-rotated-password')).status, 200)
 })
 
 test('invite links: admin only, single use, a taken username keeps the link usable', async () => {
