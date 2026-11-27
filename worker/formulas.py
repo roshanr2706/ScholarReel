@@ -52,7 +52,7 @@ def solve(formula_id, given):
         symbol = item["symbol"]
         if symbol not in symbols:
             raise ValueError(f"equation: {formula_id} has no symbol {symbol}")
-        if item["unit"] != symbols[symbol]:
+        if str(item["unit"]).replace("²", "^2").replace("³", "^3") != symbols[symbol]:
             raise ValueError(f"equation: {symbol} must be in {symbols[symbol]}, got {item['unit']}")
         values[symbol] = float(item["value"])
     missing = [symbol for symbol in symbols if symbol not in values]

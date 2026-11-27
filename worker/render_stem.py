@@ -119,7 +119,8 @@ def draw_plot(p):
     for value in (y["min"], mid(y), y["max"]):
         group.add(text(fmt(value), 18, look().muted).next_to(point(x["min"], value), LEFT, buff=0.15))
     group.add(text(_axis_label(x), 22, look().muted).next_to(axes, DOWN, buff=0.6))
-    group.add(text(_axis_label(y), 22, look().muted).next_to(axes, UP, buff=0.25).align_to(axes, LEFT))
+    y_title = text(_axis_label(y), 22, look().muted)
+    group.add(y_title)
     for index, curve in enumerate(p["curves"]):
         color = look().curves[index]
         if curve["family"] == "points":
@@ -161,6 +162,9 @@ def draw_plot(p):
                 group.add(Polygon(*outline, stroke_width=0, fill_color=look().curves[marker.get("curve", 0)], fill_opacity=0.3))
                 if label:
                     group.add(text(label, 18, look().ink).move_to(Polygon(*outline).get_center()))
+    # The y title goes above everything already drawn over the top of the axes (vertical-marker labels, curve labels).
+    above = [m for m in group if m is not y_title and m.get_bottom()[1] >= axes.get_top()[1] - 1e-6]
+    y_title.next_to(VGroup(axes, *above), UP, buff=0.2).align_to(axes, LEFT)
     return group
 
 

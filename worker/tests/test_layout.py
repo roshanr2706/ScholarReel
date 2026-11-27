@@ -47,6 +47,16 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"beat 0: text .* is too small once the visual fits"):
             check_layout(one_beat({"primitive": "code_block", "params": {"lines": lines}}), "night")
 
+    def test_vline_label_clears_the_y_axis_title(self):  # a DeepSeek ramp reel failed every look on this plot
+        from worker.layout import check_layout
+        visual = {"primitive": "plot", "params": {
+            "x": {"label": "Ramp angle", "unit": "degrees", "min": 0, "max": 60},
+            "y": {"label": "Acceleration", "unit": "m/s^2", "min": 0, "max": 8},
+            "curves": [{"family": "linear", "coef": {"m": 0.132, "b": 0}, "label": "a at 30°"}],
+            "markers": [{"kind": "vline", "x": 30, "label": "30°"}, {"kind": "point", "x": 30, "y": 3.2, "label": "3.2 m/s^2"}]}}
+        for name in ("night", "bold"):
+            check_layout(one_beat(visual), name)
+
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])

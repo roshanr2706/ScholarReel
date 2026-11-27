@@ -40,6 +40,12 @@ class SolveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "equation: unknown formula"):
             solve("nope", [])
 
+    def test_superscript_units_match(self):  # DeepSeek wrote "m/s²" and lost a retry to it
+        self.assertEqual(solve("newton_second", [{"symbol": "m", "value": 5, "unit": "kg"},
+                                                 {"symbol": "a", "value": 3.2, "unit": "m/s²"}]), ("F", 16.0, "N"))
+        with self.assertRaisesRegex(ValueError, "a must be in m/s\\^2"):
+            solve("newton_second", [{"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3, "unit": "m/s³"}])
+
     def test_overflow_becomes_a_validation_error(self):
         with self.assertRaisesRegex(ValueError, "equation: KE is too large to compute"):
             solve("kinetic_energy", [g("m", 4, "kg"), g("v", 1e200, "m/s")])
