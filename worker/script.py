@@ -31,7 +31,8 @@ def make_script(job_input, client=None):
                                                    "visual": shape_example(menu_for(code, title))}]}
     messages = [{"role": "system", "content": (
         "Write a self-contained 45–80 second STEM visual explainer as JSON matching the schema below. "
-        "Use 125–175 spoken words in 4–8 beats, in hook, concept, walkthrough, takeaway order. "
+        "Use 125–175 spoken words in 4–8 beats (about 20–30 words per beat; count them, longer scripts are rejected), "
+        "in hook, concept, walkthrough, takeaway order. "
         "Be accurate, concrete and clear. Use the requested opening hook. Every visual must illustrate its narration. "
         f"{PRIMITIVE_RULES}"
         "Never mention course codes, lectures, slides, exams, midterms or professor names in any output string. "

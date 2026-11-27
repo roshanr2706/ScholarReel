@@ -105,6 +105,9 @@ class RegressionTests(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("byte_row: highlight is outside the data", message)
         self.assertIn("Estimated duration", message)
+        words = sum(len(beat["narration"].split()) for beat in spec["beats"])
+        # Told only the range, DeepSeek cut 8 of 201 words; say how many to cut.
+        self.assertIn(f"has {words} spoken words; cut about {words - 150} words", message)
 
     def test_existing_cs_specs_unchanged(self):
         validate_spec(json.loads(EXAMPLE.read_text(encoding="utf-8")), "CPSC 213", "puzzle")

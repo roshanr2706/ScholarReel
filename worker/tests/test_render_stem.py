@@ -111,6 +111,27 @@ class RenderStemTests(unittest.TestCase):
         finally:
             use_look(None)
 
+    def test_section_names_are_not_drawn(self):  # "HOOK" / "TAKEAWAY" badges made every reel look like a demo
+        from worker.render_spec import play_beat
+
+        class StubScene:
+            def __init__(self):
+                self.shown = []
+
+            def add(self, *mobjects):
+                self.shown += mobjects
+
+            def remove(self, *mobjects):
+                pass
+
+        scene = StubScene()
+        beat = {"segment": "hook", "narration": "Why does ice float?",
+                "visual": {"primitive": "title_card", "params": {"text": "Ice"}}}
+        rows = [{"sentence": "Why does ice float?", "durationSec": 1.0, "words": []}]
+        drawn = play_beat(scene, beat, rows, lambda animations, seconds: [scene.add(a.mobject) for a in animations])
+        texts = [str(getattr(m, "original_text", "")) for item in [*scene.shown, *drawn] for m in item.get_family()]
+        self.assertFalse([t for t in texts if t.strip().upper() == "HOOK"], texts)
+
     def test_caption_has_one_glyph_per_letter(self):  # review: fi/fl ligatures shifted the karaoke highlight
         from worker.looks import LOOKS, use_look
         from worker.render_spec import _caption_words, caption_mobject

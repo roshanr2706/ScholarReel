@@ -109,8 +109,9 @@ def validate_spec(spec, course_code=None, hook_style=None):
     clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
     estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC
     if not 45 <= estimate <= 80:
-        problems.append(f"Estimated duration {estimate:.1f}s is outside 45–80s; the narration has {words} spoken words, "
-                        "aim for 125–175")
+        change = f"cut about {words - 150} words" if estimate > 80 else f"add about {150 - words} words"
+        problems.append(f"Estimated duration {estimate:.1f}s is outside 45–80s; the narration has {words} spoken words; "
+                        f"{change} to reach about 150 (125–175)")
     if problems:
         raise ValueError("; ".join(problems))
     return spec

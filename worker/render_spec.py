@@ -168,7 +168,6 @@ def play_beat(scene, beat, rows, advance):
             events.append((min(frames(t), total - 1), 1, "part", mobject))
     events.sort(key=lambda event: (event[0], event[1]))
 
-    badge = text(beat["segment"].upper(), 19, item.accent, True).move_to(DOWN * 3.3)
     state = {"caption": None, "words": [], "lit": None, "row": None}
 
     def show_caption(index):
@@ -191,7 +190,6 @@ def play_beat(scene, beat, rows, advance):
         state["lit"] = target
 
     show_caption(0)
-    scene.add(badge)
     # One animation per object: a wrapper group would stay in the scene after its children are removed.
     advance([_entrance(body), *(_entrance(mobject) for mobject in early)], intro / config.frame_rate)
     clock = intro
@@ -209,7 +207,7 @@ def play_beat(scene, beat, rows, advance):
             clock += fade
     if total > clock:
         advance([], (total - clock) / config.frame_rate)
-    return [body, badge, state["caption"], *early, *(mobject for _, mobject, _ in parts)]
+    return [body, state["caption"], *early, *(mobject for _, mobject, _ in parts)]
 
 
 def header(spec):
