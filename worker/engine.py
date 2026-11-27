@@ -41,6 +41,19 @@ def _valid_pronunciation(entry):
     return True
 
 
+def validate_visual(visual):
+    """One visual against the schema's visual definition, then its semantic check."""
+    from jsonschema import Draft7Validator
+    from .checks import check_visual
+    schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
+    validator = Draft7Validator({"$ref": "#/definitions/visual", "definitions": schema["definitions"]})
+    errors = list(validator.iter_errors(visual))
+    if errors:
+        best = max(errors, key=lambda e: len(e.path))
+        raise ValueError(f"{visual.get('primitive', 'visual')}: {'/'.join(map(str, best.path))}: {best.message}")
+    check_visual(visual)
+
+
 def validate_spec(spec, course_code=None, hook_style=None):
     from jsonschema import Draft7Validator
     schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
@@ -69,10 +82,9 @@ def validate_spec(spec, course_code=None, hook_style=None):
         raise ValueError(f"Generic-content rule violated: {match[0]}")
     if course_code and re.sub(r"\s+", "", course_code).lower() in re.sub(r"\s+", "", content).lower():
         raise ValueError("Course code must not appear in content")
-    for beat in spec["beats"]:
-        primitive, params = beat["visual"]["primitive"], beat["visual"]["params"]
-        if "highlight" in params and params["highlight"] >= len(params.get("bytes", params.get("lines", []))):
-            raise ValueError(f"{primitive}: highlight is outside the data")
+    from .checks import check_beat
+    for index, beat in enumerate(spec["beats"]):
+        check_beat(index, beat)
     words = sum(len(apply_say_table(beat["narration"]).split()) for beat in spec["beats"])
     clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
     estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC

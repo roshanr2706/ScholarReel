@@ -1,0 +1,92 @@
+import json
+from pathlib import Path
+import unittest
+from worker.checks import CHECKS, check_beat, check_narration_formulas, register
+from worker.engine import validate_spec, validate_visual
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+
+
+@register("fake_force")
+def _fake_force(params):
+    return {"label": "net force", "value": 6.0, "unit": "N", "inputs": [10.0, 4.0]}
+
+
+@register("fake_ratio")
+def _fake_ratio(params):
+    return {"label": "phenotype ratio", "value": (3, 1), "unit": None, "inputs": []}
+
+
+def beat(narration, claimed=None, primitive="fake_force"):
+    params = {} if claimed is None else {"claimed": claimed}
+    return {"segment": "walkthrough", "narration": narration, "visual": {"primitive": primitive, "params": params}}
+
+
+class ClaimTests(unittest.TestCase):
+    def test_claim_mismatch(self):
+        with self.assertRaisesRegex(ValueError, r"beat 2: fake_force claimed net force 5 N, computed 6 N"):
+            check_beat(2, beat("The net force is five newtons.", claimed=5))
+
+    def test_narration_must_state_claim(self):
+        with self.assertRaisesRegex(ValueError, r"beat 0: narration never states the computed net force \(6 N\)"):
+            check_beat(0, beat("The forces do not cancel.", claimed=6))
+
+    def test_number_words_count(self):
+        check_beat(0, beat("So the net force is six newtons.", claimed=6))
+
+    def test_conflicting_value_fails(self):
+        with self.assertRaisesRegex(ValueError, r"beat 0: narration says net force is 8 N, but the visual computes 6 N"):
+            check_beat(0, beat("It is 6 newtons, or really 8 newtons.", claimed=6))
+
+    def test_inputs_with_same_unit_are_not_conflicts(self):
+        check_beat(0, beat("Gravity pulls 10 newtons, friction 4 newtons, leaving 6 newtons net.", claimed=6))
+
+    def test_no_claim_no_narration_check(self):
+        check_beat(0, beat("Some forces act here."))
+
+    def test_ratio_claims(self):
+        check_beat(0, beat("Expect three to one.", claimed="3:1", primitive="fake_ratio"))
+        with self.assertRaisesRegex(ValueError, r"beat 1: fake_ratio claimed phenotype ratio 1:1, computed 3:1"):
+            check_beat(1, beat("Expect 1:1.", claimed="1:1", primitive="fake_ratio"))
+        with self.assertRaisesRegex(ValueError, r"narration never states the computed phenotype ratio \(3:1\)"):
+            check_beat(0, beat("Expect a split.", claimed="3:1", primitive="fake_ratio"))
+        with self.assertRaisesRegex(ValueError, r"narration says phenotype ratio is 1:1, but the visual computes 3:1"):
+            check_beat(0, beat("It's 3:1, not 1:1.", claimed="3:1", primitive="fake_ratio"))
+        check_beat(0, beat("Genotypes go 1:2:1, but phenotypes go 3:1.", claimed="3:1", primitive="fake_ratio"))
+
+    def test_say_table_runs_before_reading_numbers(self):
+        check_beat(0, beat("So six newtons is the net force.", claimed=6))
+
+
+class NarrationFormulaTests(unittest.TestCase):
+    def test_formula_tokens_in_narration(self):
+        with self.assertRaisesRegex(ValueError, r"beat 1: say formulas in words in narration \(found 'CO2'\)"):
+            check_narration_formulas(1, "Plants take in CO2.")
+        check_narration_formulas(1, "The F1 generation makes ATP at pH 7 using NADH and vitamin B12.")
+
+    def test_check_beat_runs_formula_rule_without_a_check(self):
+        with self.assertRaisesRegex(ValueError, "found 'H2O'"):
+            check_beat(0, {"segment": "hook", "narration": "Why does H2O expand?",
+                           "visual": {"primitive": "title_card", "params": {"text": "Ice"}}})
+
+
+class RegressionTests(unittest.TestCase):
+    def test_existing_cs_specs_unchanged(self):
+        validate_spec(json.loads(EXAMPLE.read_text(encoding="utf-8")), "CPSC 213", "puzzle")
+        for primitive in ("byte_row", "code_block"):
+            self.assertIn(primitive, CHECKS)
+        bad = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        bad["beats"][0]["visual"]["params"]["highlight"] = 7
+        with self.assertRaisesRegex(ValueError, "byte_row: highlight is outside the data"):
+            validate_spec(bad)
+
+    def test_validate_visual(self):
+        validate_visual({"primitive": "title_card", "params": {"text": "Hi"}})
+        with self.assertRaisesRegex(ValueError, "code_block: highlight is outside the data"):
+            validate_visual({"primitive": "code_block", "params": {"lines": ["a"], "highlight": 3}})
+        with self.assertRaises(ValueError):
+            validate_visual({"primitive": "title_card", "params": {}})
+
+
+if __name__ == "__main__":
+    unittest.main()

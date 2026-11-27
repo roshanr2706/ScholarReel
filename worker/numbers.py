@@ -147,7 +147,7 @@ def quantities(text):
 def ratios(text):
     """Integer ratios written '9:3:3:1' or 'three to one'."""
     text = normalize_numbers(text)
-    pattern = re.compile(r"(?<![\w.])\d+(?:\s*(?::|\bto\b)\s*\d+)+(?![\w.]|:\d)")
+    pattern = re.compile(r"(?<![\w.])\d+(?:\s*(?::|\bto\b)\s*\d+)+(?!\w|\.\d|:\d)")
     return [tuple(int(n) for n in re.findall(r"\d+", m[0])) for m in pattern.finditer(text)]
 
 

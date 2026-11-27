@@ -1,0 +1,105 @@
+"""Per-primitive semantic checks, plus the claim and narration checks every primitive shares.
+
+A check takes a visual's params, raises ValueError("<primitive>: ...") when they are wrong, and returns a
+Derived dict when the visual shows a result the narration could state (or None when it shows none).
+"""
+import re
+from typing import Callable, TypedDict
+from .chem import looks_like_formula
+from .numbers import fmt, matches, normalize_numbers, quantities, ratios
+
+
+class Derived(TypedDict):
+    label: str
+    value: float | tuple
+    unit: str | None
+    inputs: list
+
+
+CHECKS: dict[str, Callable[[dict], Derived | None]] = {}
+
+
+def register(name):
+    def wrap(fn):
+        CHECKS[name] = fn
+        return fn
+    return wrap
+
+
+def _show(value, unit=None):
+    text = ":".join(map(str, value)) if isinstance(value, tuple) else fmt(value)
+    return f"{text} {unit}" if unit else text
+
+
+def _parse_claim(claimed, value):
+    if isinstance(value, tuple):
+        if not isinstance(claimed, str) or not re.fullmatch(r"\d+(:\d+)+", claimed):
+            raise ValueError(f"claimed must be a ratio like 3:1, got {claimed!r}")
+        return tuple(int(n) for n in claimed.split(":"))
+    if isinstance(claimed, bool) or not isinstance(claimed, (int, float)):
+        raise ValueError(f"claimed must be a number, got {claimed!r}")
+    return float(claimed)
+
+
+def _same(a, b):
+    return a == b if isinstance(b, tuple) else matches(a, b)
+
+
+def check_narration_formulas(index, narration):
+    for token in re.findall(r"[A-Za-z0-9]+", narration):
+        if looks_like_formula(token):
+            raise ValueError(f"beat {index}: say formulas in words in narration (found '{token}')")
+
+
+def _check_claim_in_narration(index, narration, derived):
+    from .engine import apply_say_table
+    label, value, unit = derived["label"], derived["value"], derived["unit"]
+    spoken = normalize_numbers(apply_say_table(narration))
+    if isinstance(value, tuple):
+        said = [r for r in ratios(spoken) if len(r) == len(value)]
+        conflicts = [r for r in said if r != value]
+    else:
+        said = [n for n, u in quantities(spoken) if unit is None or u == unit]
+        conflicts = [] if unit is None else [n for n in said if not matches(n, value)
+                                             and not any(matches(n, given) for given in derived.get("inputs", []))]
+    if not any(_same(n, value) for n in said):
+        raise ValueError(f"beat {index}: narration never states the computed {label} ({_show(value, unit)})")
+    if conflicts:
+        raise ValueError(f"beat {index}: narration says {label} is {_show(conflicts[0], unit)}, "
+                         f"but the visual computes {_show(value, unit)}")
+
+
+def check_visual(visual):
+    """Run a visual's semantic check: the Derived result or None."""
+    check = CHECKS.get(visual["primitive"])
+    return check(visual["params"]) if check else None
+
+
+def check_beat(index, beat):
+    check_narration_formulas(index, beat["narration"])
+    visual = beat["visual"]
+    params = visual["params"]
+    derived = check_visual(visual)
+    if "claimed" not in params:
+        return
+    if derived is None:
+        raise ValueError(f"beat {index}: {visual['primitive']} shows no result to claim")
+    try:
+        claimed = _parse_claim(params["claimed"], derived["value"])
+    except ValueError as error:
+        raise ValueError(f"beat {index}: {visual['primitive']}: {error}") from None
+    if not _same(claimed, derived["value"]):
+        raise ValueError(f"beat {index}: {visual['primitive']} claimed {derived['label']} {_show(claimed, derived['unit'])}, "
+                         f"computed {_show(derived['value'], derived['unit'])}")
+    _check_claim_in_narration(index, beat["narration"], derived)
+
+
+def _highlight(name, key):
+    def check(params):
+        if "highlight" in params and params["highlight"] >= len(params[key]):
+            raise ValueError(f"{name}: highlight is outside the data")
+    return check
+
+
+register("byte_row")(_highlight("byte_row", "bytes"))
+register("code_block")(_highlight("code_block", "lines"))
