@@ -1,0 +1,46 @@
+import importlib.util
+import unittest
+from worker.prompting import EXAMPLES
+
+HAS_MANIM = importlib.util.find_spec("manim") is not None
+
+
+@unittest.skipUnless(HAS_MANIM, "manim not installed")
+class RenderStemTests(unittest.TestCase):
+    def test_every_example_draws_without_tex(self):
+        from manim import VGroup, SingleStringMathTex
+        from worker.render_spec import primitive
+        for name, example in EXAMPLES.items():
+            with self.subTest(name):
+                body = primitive(example["visual"])
+                self.assertIsInstance(body, VGroup)
+                self.assertGreater(body.width, 0)
+                self.assertFalse(any(isinstance(m, SingleStringMathTex) for m in body.get_family()))
+
+    def test_formula_has_subscript_below_baseline(self):
+        from worker.render_stem import formula
+        group = formula("H2O")
+        self.assertEqual(len(group), 3)
+        self.assertLess(group[1].get_bottom()[1], group[0].get_bottom()[1])
+        self.assertLess(group[1].height, group[0].height)
+
+    def test_charge_is_superscript(self):
+        from worker.render_stem import formula
+        group = formula("SO4^2-")  # glyphs: S O 4 2 -
+        self.assertEqual(len(group), 5)
+        self.assertGreater(group[3].get_top()[1], group[0].get_top()[1])
+        self.assertLess(group[2].get_bottom()[1], group[0].get_bottom()[1])
+
+    def test_unit_text_superscript(self):
+        from worker.render_stem import unit_text
+        group = unit_text("m/s^2")  # glyphs: m / s 2
+        self.assertEqual(len(group), 4)
+        self.assertGreater(group[3].get_top()[1], group[2].get_top()[1])
+
+    def test_markup_is_escaped(self):
+        from worker.render_stem import rich
+        self.assertEqual(len(rich([("a<b&c", "base")])), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

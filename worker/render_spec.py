@@ -77,6 +77,9 @@ def primitive(visual):
         field = ArrowVectorField(lambda pos: np.array([a * pos[0] + b * pos[1], c * pos[0] + d * pos[1], 0]),
                                  x_range=[-3, 3, 1], y_range=[-2, 2, 1], colors=[ACCENT])
         return VGroup(field, text(p.get("label", ""), 24, MUTED).next_to(field, DOWN))
+    from .render_stem import STEM_DRAW
+    if name in STEM_DRAW:
+        return STEM_DRAW[name](p)
     raise ValueError(f"Unknown primitive: {name}")
 
 

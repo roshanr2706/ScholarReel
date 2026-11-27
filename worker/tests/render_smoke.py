@@ -1,22 +1,21 @@
 """Fast render exercising all primitives, separate from the full narration pipeline."""
+import json
+from pathlib import Path
 from manim import Scene, FadeIn
 from worker.render_spec import primitive
 
-VISUALS = [
-    {"primitive": "title_card", "params": {"text": "A visual explanation"}},
-    {"primitive": "equation", "params": {"expression": "∇f · u", "label": "Slope in a direction"}},
-    {"primitive": "byte_row", "params": {"bytes": ["01", "02", "03", "04"], "startAddress": 256, "highlight": 2}},
-    {"primitive": "code_block", "params": {"lines": ["irmovq $10, %rax", "rrmovq %rax, %rbx"], "highlight": 1}},
-    {"primitive": "pipeline_grid", "params": {"instructions": ["irmovq", "rrmovq", "addq"], "stages": ["F", "D", "E", "M", "W"], "cycles": 7}},
-    {"primitive": "cache_fsm", "params": {"activeState": "M", "transition": "S->M"}},
-    {"primitive": "vector_field", "params": {"matrix": [1, 0, 0, 1], "label": "Outward gradient"}},
-]
+EXAMPLES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "primitive-examples.json").read_text(encoding="utf-8"))
+VISUALS = [example["visual"] for example in EXAMPLES.values()]
 
 
 class PrimitiveSmoke(Scene):
     def construct(self):
         for visual in VISUALS:
             body = primitive(visual)
+            if body.width > 7.8:
+                body.scale_to_fit_width(7.8)
+            if body.height > 6:
+                body.scale_to_fit_height(6)
             self.play(FadeIn(body), run_time=0.5)
             self.wait(0.5)
             self.remove(body)
