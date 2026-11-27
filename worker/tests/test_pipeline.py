@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 from worker.engine import apply_say_table, check_sync, validate_spec
 from worker.pipeline import export_source
 from worker.queue import claim, connect, finish, heartbeat, now_ms, release, transition
@@ -12,6 +13,27 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
 
 
 class PipelineTests(unittest.TestCase):
+    def test_regenerate_sets_version(self):
+        from worker import pipeline
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "work" / "src").mkdir(parents=True)
+            (Path(tmp) / "work" / "src" / "spec.json").write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+            with connect(tmp) as db:
+                db.execute("INSERT INTO courses VALUES ('CPSC 213','Systems')")
+                db.execute("INSERT INTO videos (id,course_code,status,metadata,created_at) VALUES ('src','CPSC 213','published',?,0)",
+                           (json.dumps({"id": "src", "version": 1}),))
+            job = {"kind": "regenerate", "sourceVideoId": "src", "courseCode": "CPSC 213", "voice": "af_heart",
+                   "hookStyle": "problem", "title": "Byte order", "fixes": [{"action": "fix", "change": "x", "beats": [1], "reports": []}]}
+            seen = {}
+            def fake_generate(job_input, video_id, data_dir, stage, stop, spec=None):
+                seen["spec"] = spec
+                return {"id": video_id, "title": "Byte order"}
+            with mock.patch("worker.fix.rewrite_spec", return_value={"rewritten": True}) as rewrite,                     mock.patch.object(pipeline, "generate", side_effect=fake_generate):
+                metadata = pipeline.regenerate(job, "new", tmp, lambda stage: None, None)
+            rewrite.assert_called_once()
+            self.assertEqual(seen["spec"], {"rewritten": True})
+            self.assertEqual((metadata["version"], metadata["replaces"]), (2, "src"))
+
     def test_spec_and_unsafe_params(self):
         spec = json.loads(EXAMPLE.read_text())
         validate_spec(spec, "CPSC 213", "puzzle")

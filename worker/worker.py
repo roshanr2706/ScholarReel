@@ -5,7 +5,7 @@ from pathlib import Path
 import signal
 import threading
 import uuid
-from .pipeline import generate
+from .pipeline import generate, regenerate
 from .import_video import import_video
 from .queue import claim, finish, heartbeat, release, transition
 
@@ -39,7 +39,7 @@ def main():
             try:
                 logging.info("Processing job %s", job["id"])
                 job_input = json.loads(job["input"])
-                pipeline = import_video if job_input.get("kind") == "upload" else generate
+                pipeline = {"upload": import_video, "regenerate": regenerate}.get(job_input.get("kind"), generate)
                 metadata = pipeline(job_input, job["id"], data_dir,
                     lambda stage: transition(data_dir, job["id"], owner, stage), stop)
                 finish(data_dir, job["id"], owner, metadata)

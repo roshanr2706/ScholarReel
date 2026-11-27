@@ -11,10 +11,10 @@ const json = async (r: Response) => r.json()
 type Planner = (input: FixInput) => Promise<unknown>
 
 /** sam's published reel `pub` with a saved script, plus three would-be reporters. */
-async function world(planner: Planner = async () => ({ items: [], notChanging: [] }), opts: { origin?: 'upload' } = {}) {
+async function world(planner: Planner = async () => ({ items: [], notChanging: [] }), opts: { origin?: 'upload'; canGenerate?: boolean } = {}) {
   const f = await fixture('test-key', undefined, undefined, { planFixes: input => planner(input) })
-  const sam = await f.userCaller('sam'), maya = await f.userCaller('maya'), ali = await f.userCaller('ali'), kim = await f.userCaller('kim')
-  addReel(f.db, f.dir, 'pub', sam.user.id, 'published', opts)
+  const sam = await f.userCaller('sam', { canGenerate: opts.canGenerate }), maya = await f.userCaller('maya'), ali = await f.userCaller('ali'), kim = await f.userCaller('kim')
+  addReel(f.db, f.dir, 'pub', sam.user.id, 'published', { origin: opts.origin })
   mkdirSync(join(f.dir, 'work', 'pub'), { recursive: true })
   writeFileSync(join(f.dir, 'work', 'pub', 'spec.json'), JSON.stringify({ beats: [] }))
   const report = async (who: typeof maya, body: object) => json(await who.call('/api/videos/pub/reports', 'POST', body))
@@ -101,4 +101,64 @@ test('the prompt carries replies and marks reports untrusted', async () => {
   assert.equal(seen!.reports.find(r => r.id === m.id)!.reply, 'It is the least significant byte.')
   assert.ok(seen!.reports.every(r => r.kind !== 'mispronounced'))
   assert.match(FIX_PROMPT, /untrusted/i)
+})
+
+/** A world where both reports have a proposed change (i1 for maya's, i2 for ali's). */
+async function ready(canGenerate: boolean) {
+  const ids: string[] = []
+  const w = await world(async () => ({ items: [
+    { action: 'fix', change: 'Name the low byte.', beats: [0], reportIds: [ids[0]] },
+    { action: 'fix', change: 'Fix the big endian line.', beats: [1], reportIds: [ids[1]] }] }), { canGenerate })
+  await w.call('/api/admin/settings', 'PUT', { feedbackThreshold: 2 })
+  ids.push((await w.report(w.maya, { kind: 'wrong_fact', sentenceIndex: 0, note: 'Low byte is unclear.' })).id)
+  ids.push((await w.report(w.ali, { kind: 'wrong_fact', sentenceIndex: 2, note: 'Not the reverse.' })).id)
+  const preview = await json(await w.preview())
+  const confirm = (body: object, id = 'pub') => w.sam.call(`/api/videos/${id}/regenerate`, 'POST', body)
+  return { ...w, preview, confirm }
+}
+
+test('confirm queues a regenerate job for generators', async () => {
+  const { db, preview, confirm, sam } = await ready(true)
+  const r = await confirm({ previewId: preview.id, items: ['i1'] })
+  assert.equal(r.status, 202)
+  const { job } = await json(r)
+  assert.equal(job.title, 'Fix: pub')
+  assert.equal(job.kind, 'regenerate')
+  const input = JSON.parse(db.sql.prepare('SELECT input FROM jobs WHERE id=?').get(job.id)!.input as string)
+  assert.equal(input.sourceVideoId, 'pub')
+  assert.equal(input.fixes.length, 1)
+  assert.deepEqual([input.fixes[0].change, input.fixes[0].beats, input.fixes[0].reports[0].note], ['Name the low byte.', [0], 'Low byte is unclear.'])
+  const again = await confirm({ previewId: preview.id, items: ['i1'] })
+  assert.equal(again.status, 404)
+  assert.equal((await json(again)).error, 'Preview not found.')
+  const busy = await sam.call('/api/videos/pub/fix-preview', 'POST')
+  assert.equal(busy.status, 409)
+  assert.equal((await json(busy)).error, 'A new version is already on its way.')
+})
+
+test('confirm sends a request for everyone else; approve queues it', async () => {
+  const { db, call, preview, confirm } = await ready(false)
+  const r = await confirm({ previewId: preview.id, items: ['i1', 'i2'] })
+  assert.equal(r.status, 202)
+  const { request } = await json(r)
+  assert.equal(request.title, 'Fix: pub')
+  const [row] = await json(await call('/api/admin/requests'))
+  assert.equal(row.kind, 'regenerate')
+  assert.match(row.notesPreview, /Name the low byte\./)
+  assert.match(row.notesPreview, /Fix the big endian line\./)
+  const approved = await json(await call(`/api/admin/requests/${request.id}/approve`, 'POST'))
+  assert.equal(approved.job.kind, 'regenerate')
+  assert.equal(JSON.parse(db.sql.prepare('SELECT input FROM jobs WHERE id=?').get(approved.job.id)!.input as string).fixes.length, 2)
+})
+
+test('forged confirms', async () => {
+  const { db, dir, sam, preview, confirm } = await ready(true)
+  addReel(db, dir, 'pub2', sam.user.id, 'published')
+  assert.equal((await confirm({ previewId: preview.id, items: ['i1'] }, 'pub2')).status, 404)
+  const none = await confirm({ previewId: preview.id, items: [] })
+  assert.equal(none.status, 400)
+  assert.equal((await json(none)).error, 'Pick at least one change.')
+  assert.equal((await confirm({ previewId: preview.id, items: ['i9'] })).status, 400)
+  db.sql.prepare('UPDATE fix_previews SET created_at=created_at-?').run(25 * 3600000)
+  assert.equal((await confirm({ previewId: preview.id, items: ['i1'] })).status, 404)
 })

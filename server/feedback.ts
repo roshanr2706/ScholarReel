@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { User } from './auth.js'
-import { toPreview, type FixInput, type PlanFixes } from './fix-preview.js'
+import { toPreview, type FixInput, type FixPreview, type PlanFixes } from './fix-preview.js'
 import { z } from 'zod'
 import type { Database } from './db.js'
-import type { ReportView, Video } from '../src/types.js'
+import type { Job, ReportView, Video } from '../src/types.js'
+import { requestsOf } from './admin.js'
+import { userById } from './auth.js'
 
 export const REPORT_KINDS = ['wrong_fact', 'confusing', 'mispronounced', 'visual'] as const
 
@@ -84,7 +86,12 @@ const reportInput = z.object({
 
 const fail = (res: Response, status: number, error: string) => { res.status(status).json({ error }) }
 
-export interface FeedbackOptions { planFixes?: PlanFixes; generation: () => { generationEnabled: boolean; generationReason?: string } }
+export interface FeedbackOptions {
+  planFixes?: PlanFixes
+  generation: () => { generationEnabled: boolean; generationReason?: string }
+  enqueue: (input: unknown, ownerId: string) => Job | undefined
+  mayGenerate: (user: User) => boolean
+}
 
 export function mountFeedbackRoutes(app: Express, db: Database, options: FeedbackOptions) {
   db.canRegenerate = (videoId, viewer) => regenBlock(db, videoId, viewer) === null
@@ -159,6 +166,40 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     db.sql.prepare('INSERT INTO fix_previews (id,video_id,user_id,result,created_at) VALUES (?,?,?,?,?)')
       .run(id, video.id, req.user!.id, JSON.stringify(result), Date.now())
     res.json({ id, ...result })
+  })
+
+  app.post('/api/videos/:id/regenerate', (req, res) => {
+    const video = seen(req)
+    if (!video) return fail(res, 404, 'Video not found.')
+    const body = z.object({ previewId: z.string(), items: z.array(z.string()).max(50) }).parse(req.body)
+    const row = db.sql.prepare('SELECT result FROM fix_previews WHERE id=? AND video_id=? AND user_id=? AND used_at IS NULL AND created_at>?')
+      .get(body.previewId, video.id, req.user!.id, Date.now() - DAY_MS)
+    if (!row) return fail(res, 404, 'Preview not found.')
+    if (!body.items.length) return fail(res, 400, 'Pick at least one change.')
+    const preview = JSON.parse(row.result as string) as Omit<FixPreview, 'id'>
+    const picked = body.items.map(id => preview.items.find(item => item.id === id))
+    if (picked.some(item => !item)) return fail(res, 400, 'That change is not in the preview.')
+    const block = regenBlock(db, video.id, req.user!)
+    if (block) return fail(res, block.status, block.error)
+    const reports = new Map(fixInputOf(db, video).reports.map(r => [r.id, r]))
+    const sourceJob = db.sql.prepare('SELECT input FROM jobs WHERE video_id=? ORDER BY created_at LIMIT 1').get(video.id)
+    const user = userById(db, req.user!.id)!
+    const input = { kind: 'regenerate', sourceVideoId: video.id, courseCode: video.courseCode, courseTitle: '',
+      voice: sourceJob ? JSON.parse(sourceJob.input as string).voice : user.settings.voice, hookStyle: video.hookStyle, title: video.title,
+      fixes: picked.map(item => ({ action: item!.action, change: item!.change, beats: item!.beats,
+        reports: item!.reportIds.flatMap(id => { const r = reports.get(id); return r ? [{ kind: r.kind, sentence: r.sentence, note: r.note, reply: r.reply }] : [] }) })) }
+    const direct = options.generation().generationEnabled && options.mayGenerate(user)
+    const result = db.transaction(() => {
+      db.sql.prepare('UPDATE fix_previews SET used_at=? WHERE id=?').run(Date.now(), body.previewId)
+      if (direct) return { job: options.enqueue(input, user.id) }
+      const waiting = Number(db.sql.prepare("SELECT COUNT(*) n FROM requests WHERE owner_id=? AND state='pending'").get(user.id)!.n)
+      if (waiting >= 5) throw Object.assign(new Error('You already have 5 requests waiting.'), { status: 429 })
+      const id = randomUUID()
+      db.sql.prepare("INSERT INTO requests (id,owner_id,input,title,state,created_at) VALUES (?,?,?,?,'pending',?)")
+        .run(id, user.id, JSON.stringify(input), `Fix: ${video.title}`, Date.now())
+      return { request: requestsOf(db, user.id).find(r => r.id === id) }
+    })
+    res.status(202).json(result)
   })
 
   app.post('/api/videos/:id/dislike', (req, res) => {

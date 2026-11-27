@@ -51,8 +51,11 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
       WHERE r.state=? ORDER BY r.created_at`).all(state)
     res.json(rows.map(row => {
       const input = JSON.parse(row.input as string)
+      const regen = input.kind === 'regenerate'
       return { id: row.id, title: row.title, state: row.state, username: row.username, courseCode: input.courseCode,
-        notesPreview: String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
+        kind: regen ? 'regenerate' : 'new',
+        notesPreview: regen ? (input.fixes as { action: string; change: string }[]).map(f => `${f.action === 'fix' ? 'Fix' : 'Clarify'}: ${f.change}`).join('\n')
+          : String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
     }))
   })
 

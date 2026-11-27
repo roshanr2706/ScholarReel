@@ -20,6 +20,13 @@ const courseCode = z.string().transform((s, ctx) => {
 })
 const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
   rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
+const fixReport = z.object({ kind: z.string(), sentence: z.string().optional(), note: z.string(), reply: z.string().optional() })
+/** A "regenerate with fixes" job: the worker rewrites only these beats of the source reel's script. */
+export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoId: z.string().min(1), courseCode, courseTitle: z.string().default(''),
+  voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']), title: z.string().min(1).max(200),
+  fixes: z.array(z.object({ action: z.enum(['fix', 'clarify']), change: z.string().min(1).max(200),
+    beats: z.array(z.number().int().min(0)).min(1), reports: z.array(fixReport) })).min(1).max(20) })
+export type RegenInput = z.infer<typeof regenInput>
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
 
 const titleOf = (notes: string) =>
@@ -105,7 +112,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
   mountUploadRoutes(app, db, options.maxUploadBytes, user => can(db, user, 'generate'))
   const enqueue = (raw: unknown, ownerId: string) => {
-    const input = jobInput.parse(raw)
+    const regen = (raw as { kind?: string })?.kind === 'regenerate'
+    const input: z.infer<typeof jobInput> | RegenInput = regen ? regenInput.parse(raw) : jobInput.parse(raw)
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
@@ -115,7 +123,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
       db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
-      const title = titleOf(input.rawNotes)
+      const title = 'fixes' in input ? `Fix: ${input.title}` : titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })
     return db.job(id)
@@ -194,7 +202,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
   const key = options.apiKey?.trim()
-  mountFeedbackRoutes(app, db, { generation: capabilities,
+  mountFeedbackRoutes(app, db, { generation: capabilities, enqueue, mayGenerate: user => can(db, user, 'generate'),
     planFixes: options.planFixes ?? (key ? deepseekPlanner({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : undefined) })
   app.get('/media/:file', (req, res) => {
     const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)

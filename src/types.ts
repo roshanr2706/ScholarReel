@@ -96,7 +96,7 @@ export type JobState = 'queued' | 'scripting' | 'voicing' | 'rendering' | 'muxin
 
 export interface Job {
   id: string
-  kind?: 'generation' | 'upload'
+  kind?: 'generation' | 'upload' | 'regenerate'
   courseCode: string
   title: string
   voice: Voice

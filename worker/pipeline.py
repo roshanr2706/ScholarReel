@@ -36,6 +36,25 @@ def generate(job_input, video_id, data_dir, stage, stop, spec=None):
     return render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop)
 
 
+def regenerate(job_input, video_id, data_dir, stage, stop):
+    """A new version of an existing reel: rewrite only the confirmed beats, then voice and render as usual."""
+    from . import fix
+    from .queue import connect
+    data_dir = Path(data_dir).resolve()
+    source = job_input["sourceVideoId"]
+    spec_path = data_dir / "work" / source / "spec.json"
+    if not spec_path.exists():
+        raise ValueError("The original reel's script is missing, so it can't be fixed.")
+    stage("scripting")
+    spec = fix.rewrite_spec(json.loads(spec_path.read_text(encoding="utf-8")), job_input["fixes"])
+    with connect(data_dir) as db:
+        row = db.execute("SELECT metadata FROM videos WHERE id=?", (source,)).fetchone()
+    previous = (json.loads(row["metadata"]).get("version") or 1) if row else 1
+    metadata = generate(job_input, video_id, data_dir, stage, stop, spec=spec)
+    metadata.update(version=previous + 1, replaces=source)
+    return metadata
+
+
 def render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop):
     data_dir = Path(data_dir).resolve()
     work = data_dir / "work" / video_id

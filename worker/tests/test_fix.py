@@ -1,0 +1,72 @@
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from worker.fix import rewrite_spec
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+
+
+class StubClient:
+    """Returns canned JSON replies in order and records the messages it was sent."""
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.sent = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        self.sent.append(copy.deepcopy(kwargs["messages"]))
+        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(reply)))])
+
+
+FIXES = [{"action": "clarify", "change": "Say which byte is the low one.", "beats": [1],
+          "reports": [{"kind": "confusing", "sentence": "Little endian storage puts the least significant byte first.",
+                       "note": "Which byte is low?", "reply": "Low means least significant."}]}]
+
+
+class RewriteTests(unittest.TestCase):
+    def setUp(self):
+        self.spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        beat = self.spec["beats"][1]
+        self.new_narration = beat["narration"].replace("least significant byte first.", "least significant byte, the low one, first.")
+        self.good = {"beats": [{"index": 1, "narration": self.new_narration, "visual": beat["visual"]}]}
+
+    def test_only_listed_beats_change(self):
+        result = rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(result["beats"][1]["narration"], self.new_narration)
+        self.assertEqual(result["beats"][1]["segment"], self.spec["beats"][1]["segment"])
+        for index in (0, 2, 3):
+            self.assertEqual(result["beats"][index], self.spec["beats"][index])
+        for key in ("series", "episode", "total", "title", "hookStyle", "topics"):
+            self.assertEqual(result[key], self.spec[key])
+
+    def test_extra_or_missing_beats_retry_then_fail(self):
+        wrong = {"beats": [{"index": 0, "narration": "Changed.", "visual": self.spec["beats"][0]["visual"]}]}
+        client = StubClient([wrong])
+        with self.assertRaises(ValueError):
+            rewrite_spec(self.spec, FIXES, client=client)
+        self.assertEqual(len(client.sent), 3)
+
+    def test_retry_recovers(self):
+        wrong = {"beats": []}
+        result = rewrite_spec(self.spec, FIXES, client=StubClient([wrong, self.good]))
+        self.assertEqual(result["beats"][1]["narration"], self.new_narration)
+
+    def test_out_of_range_beats_fail_before_calling(self):
+        client = StubClient([self.good])
+        with self.assertRaises(ValueError):
+            rewrite_spec(self.spec, [{**FIXES[0], "beats": [9]}], client=client)
+        self.assertEqual(client.sent, [])
+
+    def test_prompt_marks_reports_untrusted(self):
+        client = StubClient([self.good])
+        rewrite_spec(self.spec, FIXES, client=client)
+        system, user = client.sent[0][0]["content"], client.sent[0][1]["content"]
+        self.assertRegex(system, "(?i)untrusted")
+        self.assertIn("Low means least significant.", user)
+
+
+if __name__ == "__main__":
+    unittest.main()
