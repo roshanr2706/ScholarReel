@@ -107,7 +107,8 @@ Scene spec shape:
 - `check_sync` stays as a safety net: fail the job if any beat's animation-to-audio ratio leaves 0.9x–1.4x or drift exceeds 0.2 s.
 
 ### 3.5 Render and mux
-- Manim renders the silent video from the spec and timings; ffmpeg concatenates the WAVs, muxes, and writes a poster frame.
+- Manim renders each beat as its own silent clip from the spec and timings. Clips whose beat is unchanged come from the beat cache, so a fix re-renders only the beats it rewrote. ffmpeg joins the clips, draws the progress bar, concatenates the WAVs, muxes, and writes a poster frame. Rendering was about 51 of a reel's 69 seconds. On the development PC, a 58-second example took 71 s to render in full and 26 s with one beat changed.
+- Before rendering, `worker/layout.py` builds every beat's objects in the reel's look and rejects overlapping labels, text too small to read, and captions too long to fit. DeepSeek gets that error and retries, like any validation error.
 - The deterministic `source/<id>.py` export embeds the spec and measured timings and imports the fixed worker renderer. Re-render it from this project's root with `python -m manim source/<id>.py Reel` and the worker dependencies installed.
 
 ### 3.6 Review

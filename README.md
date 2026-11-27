@@ -26,7 +26,11 @@ Recreating or updating the container preserves both. `docker compose down -v` re
 
 The image includes the English spaCy language package. The first voice job downloads Kokoro weights and voice data. It needs outbound network access and takes longer. Subsequent jobs reuse the model in memory and the downloads on disk. CPU rendering at 1080×1920, 30 fps is intentionally serial. Allow several GB of memory and disk; latency depends on the scene and host. This image uses plain Unicode/Pango equations instead of TeX, so it does not install a TeX distribution.
 
-**Remote voice.** Set `KOKORO_BASE_URL` to an OpenAI-compatible Kokoro server (for example Kokoro-FastAPI on a GPU machine: `http://<gpu-host>:8880/v1`) and the worker sends each sentence to `POST /audio/speech` with `response_format: "wav"` instead of loading Kokoro locally. `KOKORO_API_KEY` is sent as a bearer token if set; `KOKORO_MODEL` defaults to `kokoro`. Returned audio is resampled to 24 kHz mono, and the same timing checks apply. The voice server must offer the `af_heart` and `am_adam` voices. Leave `KOKORO_BASE_URL` empty to keep CPU synthesis. If the server can't be reached, the job fails with that reason.
+**Remote voice.** Set `KOKORO_BASE_URL` to an OpenAI-compatible Kokoro server (for example Kokoro-FastAPI on a GPU machine: `http://<gpu-host>:8880/v1`) and the worker sends each sentence to `POST /audio/speech` with `response_format: "wav"` instead of loading Kokoro locally. `KOKORO_API_KEY` is sent as a bearer token if set; `KOKORO_MODEL` defaults to `kokoro`. Returned audio is resampled to 24 kHz mono, and the same timing checks apply. The voice server must offer the `af_heart` and `am_adam` voices. Leave `KOKORO_BASE_URL` empty to keep CPU synthesis. If the server can't be reached, the job fails with that reason. When the server also offers Kokoro-FastAPI's `POST /dev/captioned_speech`, the worker uses it instead to get a time for every spoken word. Those times drive karaoke captions and reveal a visual's parts on the word that names them. A server without that endpoint still works, with evenly spaced reveals and plain captions.
+
+**Looks.** Every reel uses one of four looks: `night`, `paper`, `chalk` or `bold`. The look sets its colours, fonts, caption style and transition. It is picked from the series name, so every episode of a series matches. The model never chooses it.
+
+**Render cache.** Each beat renders as its own clip, and the clips are joined with the progress bar drawn by ffmpeg. Clips are cached in `/data/cache/beats`, keyed by everything that decides how a beat looks: the render code, Manim version, look, header, visual, sentences and timings. Sentence audio is cached in `/data/cache/audio`. "Regenerate with fixes" re-renders only the beats that changed. Beat clips unused for 30 days are deleted, and that cache is capped at 2 GB.
 
 Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. The Add Video form explains why generation is disabled, and `POST /api/jobs` returns 503. Set `DEEPSEEK_MODEL` to a model available to your account; the model name is configurable. Secrets are runtime environment variables, never frontend build variables.
 
@@ -95,8 +99,8 @@ npm run build
 npm run typecheck:server
 npm test
 python -m unittest discover -s worker/tests -v
-# Exercise every primitive in the real renderer:
-docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/primitive-smoke worker/tests/render_smoke.py PrimitiveSmoke
+# Exercise every primitive in the real renderer, in every look:
+docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/primitive-smoke worker/tests/render_smoke.py PrimitiveSmokeNight PrimitiveSmokePaper PrimitiveSmokeChalk PrimitiveSmokeBold
 docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/timeline-smoke worker/tests/timeline_smoke.py TimelineSmoke
 ```
 
