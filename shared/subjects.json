@@ -30,6 +30,7 @@
         "title_card",
         "equation",
         "plot",
+        "flow",
         "compare",
         "term_card"
       ]
@@ -50,6 +51,7 @@
         "title_card",
         "equation",
         "plot",
+        "flow",
         "compare",
         "term_card"
       ]
@@ -72,6 +74,7 @@
         "title_card",
         "equation",
         "plot",
+        "flow",
         "compare",
         "term_card",
         "vector_field"
@@ -93,6 +96,7 @@
         "title_card",
         "equation",
         "plot",
+        "flow",
         "compare",
         "term_card",
         "vector_field"
@@ -117,6 +121,7 @@
         "title_card",
         "equation",
         "plot",
+        "flow",
         "compare",
         "term_card",
         "byte_row",

@@ -197,5 +197,68 @@
         ]
       }
     }
+  },
+  "flow": {
+    "hint": "Boxes joined by arrows. layout chain = one path through every node; cycle = one loop through every node; branch = one root, each other node has one parent; tiers = every node has a tier 0–3 (0 at the bottom, e.g. producers in a food web).",
+    "visual": {
+      "primitive": "flow",
+      "params": {
+        "layout": "cycle",
+        "nodes": [
+          {
+            "id": "acetyl",
+            "label": "Acetyl-CoA joins"
+          },
+          {
+            "id": "citrate",
+            "label": "Citrate"
+          },
+          {
+            "id": "isocitrate",
+            "label": "Isocitrate"
+          },
+          {
+            "id": "akg",
+            "label": "α-Ketoglutarate"
+          },
+          {
+            "id": "succinate",
+            "label": "Succinate"
+          },
+          {
+            "id": "oaa",
+            "label": "Oxaloacetate"
+          }
+        ],
+        "edges": [
+          {
+            "from": "acetyl",
+            "to": "citrate"
+          },
+          {
+            "from": "citrate",
+            "to": "isocitrate"
+          },
+          {
+            "from": "isocitrate",
+            "to": "akg",
+            "label": "CO2 out"
+          },
+          {
+            "from": "akg",
+            "to": "succinate",
+            "label": "CO2 out"
+          },
+          {
+            "from": "succinate",
+            "to": "oaa"
+          },
+          {
+            "from": "oaa",
+            "to": "acetyl"
+          }
+        ]
+      }
+    }
   }
 }

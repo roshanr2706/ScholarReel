@@ -126,3 +126,9 @@ def _compare(params):
 def _plot(params):
     from .curves import check_plot
     check_plot(params)
+
+
+@register("flow")
+def _flow(params):
+    from .flowgraph import check_flow
+    check_flow(params)

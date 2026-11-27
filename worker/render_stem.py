@@ -2,7 +2,8 @@
 from html import escape
 import re
 import math
-from manim import (DOWN, LEFT, RIGHT, UP, Axes, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
+import numpy as np
+from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Axes, RoundedRectangle, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
                    WHITE)
 from .chem import formula_segments
 from .numbers import fmt
@@ -163,4 +164,51 @@ def draw_plot(p):
                 group.add(Polygon(*outline, stroke_width=0, fill_color=CURVE_COLORS[marker.get("curve", 0)], fill_opacity=0.3))
                 if label:
                     group.add(text(label, 18, WHITE).move_to(Polygon(*outline).get_center()))
+    return group
+
+
+@draw("flow")
+def draw_flow(p):
+    from .flowgraph import layout
+    spots = layout(p)
+    count = len(p["nodes"])
+    width = 2.4 if p["layout"] in ("chain", "cycle") else min(2.4, 6.6 / max(
+        sum(1 for q in spots.values() if abs(q[1] - y) < 1e-9) for _, y in spots.values()))
+    height = 0.5 if p["layout"] == "chain" and count > 6 else 0.62
+    boxes = {}
+    group = VGroup()
+    for node in p["nodes"]:
+        x, y = spots[node["id"]]
+        label = text(node["label"], 22, WHITE, width=width - 0.2)
+        if label.height > height - 0.12:
+            label.scale_to_fit_height(height - 0.12)
+        box = RoundedRectangle(width=width, height=height, corner_radius=0.12, color=ACCENT, stroke_width=3)
+        box.move_to([x, y, 0])
+        label.move_to(box)
+        boxes[node["id"]] = box
+        group.add(box, label)
+    for edge in p["edges"]:
+        start, end = boxes[edge["from"]], boxes[edge["to"]]
+        # Trim the arrow to the box edges along its direction.
+        direction = end.get_center() - start.get_center()
+        length = (direction[0] ** 2 + direction[1] ** 2) ** 0.5
+        if length < 1e-6:
+            continue
+        unit = direction / length
+        def exit(box, sign):
+            half_w, half_h = box.width / 2, box.height / 2
+            tx = half_w / abs(unit[0]) if abs(unit[0]) > 1e-9 else float("inf")
+            ty = half_h / abs(unit[1]) if abs(unit[1]) > 1e-9 else float("inf")
+            return box.get_center() + sign * unit * (min(tx, ty) + 0.06)
+        a, b = exit(start, 1), exit(end, -1)
+        if ((b - a) @ unit) <= 0.15:
+            continue
+        arrow = Arrow(a, b, buff=0, color=MUTED, stroke_width=3, tip_length=0.18, max_tip_length_to_length_ratio=0.3)
+        group.add(arrow)
+        if edge.get("label"):
+            normal = np.array([-unit[1], unit[0], 0.0])
+            middle = (a + b) / 2
+            if normal[0] * middle[0] + normal[1] * middle[1] < 0:  # put the label on the outside of the diagram
+                normal = -normal
+            group.add(text(edge["label"], 18, MUTED).next_to(middle, normal, buff=0.1))
     return group
