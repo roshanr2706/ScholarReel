@@ -154,5 +154,48 @@
         ]
       }
     }
+  },
+  "plot": {
+    "hint": "A graph on labeled axes. Curves come only from the listed families with numeric coef (linear m,b; quadratic a,b,c; power a,n; exponential a,k = a·e^(kx); logistic K,r,x0; sine A,k,phase,offset; inverse a; gaussian a,mu,sigma; michaelis_menten vmax,km) or measured points with an optional best-fit line. Markers: point, vline, hline or shaded area.",
+    "visual": {
+      "primitive": "plot",
+      "params": {
+        "x": {
+          "label": "Time",
+          "unit": "days",
+          "min": 0,
+          "max": 20
+        },
+        "y": {
+          "label": "Population",
+          "unit": "",
+          "min": 0,
+          "max": 1100
+        },
+        "curves": [
+          {
+            "family": "logistic",
+            "coef": {
+              "K": 1000,
+              "r": 0.6,
+              "x0": 10
+            },
+            "label": "Yeast"
+          }
+        ],
+        "markers": [
+          {
+            "kind": "vline",
+            "x": 10,
+            "label": "Fastest growth"
+          },
+          {
+            "kind": "hline",
+            "y": 1000,
+            "label": "Carrying capacity"
+          }
+        ]
+      }
+    }
   }
 }

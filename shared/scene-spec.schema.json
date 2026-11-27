@@ -554,6 +554,215 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "plot"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y",
+                "curves"
+              ],
+              "properties": {
+                "x": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "min",
+                    "max"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 10
+                    },
+                    "min": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "max": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "scale": {
+                      "enum": [
+                        "linear",
+                        "log"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "min",
+                    "max"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 10
+                    },
+                    "min": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "max": {
+                      "type": "number",
+                      "minimum": -1000000.0,
+                      "maximum": 1000000.0
+                    },
+                    "scale": {
+                      "enum": [
+                        "linear",
+                        "log"
+                      ]
+                    }
+                  }
+                },
+                "curves": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "family"
+                    ],
+                    "properties": {
+                      "family": {
+                        "enum": [
+                          "linear",
+                          "quadratic",
+                          "power",
+                          "exponential",
+                          "logistic",
+                          "sine",
+                          "inverse",
+                          "gaussian",
+                          "michaelis_menten",
+                          "points"
+                        ]
+                      },
+                      "coef": {
+                        "type": "object",
+                        "maxProperties": 4,
+                        "additionalProperties": {
+                          "type": "number",
+                          "minimum": -1000000.0,
+                          "maximum": 1000000.0
+                        }
+                      },
+                      "points": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 12,
+                        "items": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "number",
+                            "minimum": -1000000.0,
+                            "maximum": 1000000.0
+                          }
+                        }
+                      },
+                      "fit": {
+                        "type": "boolean"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      }
+                    }
+                  }
+                },
+                "markers": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "point",
+                          "vline",
+                          "hline",
+                          "area"
+                        ]
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": -1000000.0,
+                        "maximum": 1000000.0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -1000000.0,
+                        "maximum": 1000000.0
+                      },
+                      "from": {
+                        "type": "number",
+                        "minimum": -1000000.0,
+                        "maximum": 1000000.0
+                      },
+                      "to": {
+                        "type": "number",
+                        "minimum": -1000000.0,
+                        "maximum": 1000000.0
+                      },
+                      "curve": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }

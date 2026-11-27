@@ -120,3 +120,9 @@ def _compare(params):
     for index, row in enumerate(params["rows"]):
         if len(row["cells"]) != columns:
             raise ValueError(f"compare: row {index} has {len(row['cells'])} cells for {columns} columns")
+
+
+@register("plot")
+def _plot(params):
+    from .curves import check_plot
+    check_plot(params)

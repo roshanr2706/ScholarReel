@@ -1,10 +1,14 @@
 """Drawing for the STEM primitives. Science results are recomputed with the same pure modules the checks use."""
 from html import escape
 import re
-from manim import DOWN, LEFT, RIGHT, UP, Line, MarkupText, VGroup, WHITE
+import math
+from manim import (DOWN, LEFT, RIGHT, UP, Axes, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
+                   WHITE)
 from .chem import formula_segments
 from .numbers import fmt
 from .render_spec import ACCENT, MUTED, SERIF, text
+
+CURVE_COLORS = [ACCENT, "#34D399", "#FBBF24"]
 
 STEM_DRAW = {}
 
@@ -85,3 +89,78 @@ def draw_equation(p):
     items += [text(step, 26, WHITE) for step in p.get("steps", [])]
     items.append(quantity_line(symbol, value, unit, 40, ACCENT))
     return VGroup(*items).arrange(DOWN, buff=0.35)
+
+
+def _axis_label(axis):
+    return f"{axis['label']} ({axis['unit']})" if axis.get("unit") else axis["label"]
+
+
+@draw("plot")
+def draw_plot(p):
+    from .curves import sample, value_at
+    x, y = p["x"], p["y"]
+    log_x, log_y = x.get("scale") == "log", y.get("scale") == "log"
+    fx = (lambda v: math.log10(v)) if log_x else (lambda v: v)
+    fy = (lambda v: math.log10(v)) if log_y else (lambda v: v)
+    x0, x1, y0, y1 = fx(x["min"]), fx(x["max"]), fy(y["min"]), fy(y["max"])
+    axes = Axes(x_range=[x0, x1, (x1 - x0) / 4], y_range=[y0, y1, (y1 - y0) / 4], x_length=6.4, y_length=4.4, tips=False,
+                axis_config={"include_numbers": False, "color": MUTED, "stroke_width": 2})
+    point = lambda vx, vy: axes.c2p(fx(vx), fy(vy))
+    inside_y = lambda v: y["min"] <= v <= y["max"] and (not log_y or v > 0)
+    group = VGroup(axes)
+    mid = lambda a: math.sqrt(a["min"] * a["max"]) if a.get("scale") == "log" else (a["min"] + a["max"]) / 2
+    for value in (x["min"], mid(x), x["max"]):
+        group.add(text(fmt(value), 18, MUTED).next_to(point(value, y["min"]), DOWN, buff=0.15))
+    for value in (y["min"], mid(y), y["max"]):
+        group.add(text(fmt(value), 18, MUTED).next_to(point(x["min"], value), LEFT, buff=0.15))
+    group.add(text(_axis_label(x), 22, MUTED).next_to(axes, DOWN, buff=0.6))
+    group.add(text(_axis_label(y), 22, MUTED).next_to(axes, UP, buff=0.25).align_to(axes, LEFT))
+    for index, curve in enumerate(p["curves"]):
+        color = CURVE_COLORS[index]
+        if curve["family"] == "points":
+            for px, py in curve["points"]:
+                group.add(Dot(point(px, py), radius=0.06, color=color))
+            if not curve.get("fit"):
+                continue
+            curve = {**curve, "fit": True}
+        runs, run = [], []
+        for vx, vy in sample(curve, x["min"], x["max"], 240, log_x):
+            if inside_y(vy):
+                run.append(point(vx, vy))
+            elif run:
+                runs.append(run)
+                run = []
+        runs.append(run)
+        last = None
+        for run in runs:
+            if len(run) > 1:
+                group.add(VMobject(color=color, stroke_width=5).set_points_as_corners(run))
+                last = run[-1]
+        if curve.get("label") and last is not None:
+            group.add(text(curve["label"], 20, color).next_to(last, UP + LEFT, buff=0.1))
+    for marker in p.get("markers", []):
+        kind, label = marker["kind"], marker.get("label")
+        if kind in ("vline", "hline"):
+            start, end = ((point(marker["x"], y["min"]), point(marker["x"], y["max"])) if kind == "vline"
+                          else (point(x["min"], marker["y"]), point(x["max"], marker["y"])))
+            group.add(DashedLine(start, end, color=WHITE, stroke_width=2))
+            if label:
+                group.add(text(label, 18, WHITE).next_to(end, UP if kind == "vline" else DOWN + LEFT, buff=0.1))
+        elif kind == "point":
+            curve = p["curves"][marker.get("curve", 0)]
+            vy = value_at(curve, marker["x"])
+            if math.isfinite(vy) and inside_y(vy):
+                group.add(Dot(point(marker["x"], vy), radius=0.09, color=WHITE))
+                if label:
+                    group.add(text(label, 18, WHITE).next_to(point(marker["x"], vy), UP + RIGHT, buff=0.1))
+        elif kind == "area":
+            curve = p["curves"][marker.get("curve", 0)]
+            base = min(max(0, y["min"]), y["max"]) if not log_y else y["min"]
+            span = [q for q in sample(curve, marker["from"], marker["to"], 80, log_x) if math.isfinite(q[1])]
+            tops = [point(vx, min(max(vy, y["min"]), y["max"])) for vx, vy in span]
+            if len(tops) > 1:
+                outline = [point(span[0][0], base)] + tops + [point(span[-1][0], base)]
+                group.add(Polygon(*outline, stroke_width=0, fill_color=CURVE_COLORS[marker.get("curve", 0)], fill_opacity=0.3))
+                if label:
+                    group.add(text(label, 18, WHITE).move_to(Polygon(*outline).get_center()))
+    return group

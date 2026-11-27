@@ -29,6 +29,7 @@
       "primitives": [
         "title_card",
         "equation",
+        "plot",
         "compare",
         "term_card"
       ]
@@ -48,6 +49,7 @@
       "primitives": [
         "title_card",
         "equation",
+        "plot",
         "compare",
         "term_card"
       ]
@@ -69,6 +71,7 @@
       "primitives": [
         "title_card",
         "equation",
+        "plot",
         "compare",
         "term_card",
         "vector_field"
@@ -89,6 +92,7 @@
       "primitives": [
         "title_card",
         "equation",
+        "plot",
         "compare",
         "term_card",
         "vector_field"
@@ -112,6 +116,7 @@
       "primitives": [
         "title_card",
         "equation",
+        "plot",
         "compare",
         "term_card",
         "byte_row",
