@@ -182,7 +182,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
       // is marked addressed, and likes and saves move across. Dislikes stay with the old version.
       if (old && db.sql.prepare('UPDATE videos SET replaced_by=? WHERE id=? AND owner_id=? AND replaced_by IS NULL')
         .run(video.id, old, db.ownerOf(video.id) ?? '').changes) {
-        db.sql.prepare("UPDATE reports SET state='addressed', addressed_in=? WHERE video_id=? AND state IN ('open','closed')").run(video.id, old)
+        // Mispronunciations stay open: a re-render doesn't fix them, the admin's Sounds list does.
+        db.sql.prepare("UPDATE reports SET state='addressed', addressed_in=? WHERE video_id=? AND state IN ('open','closed') AND kind<>'mispronounced'").run(video.id, old)
         db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(video.id, old)
         db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(old)
       }
@@ -196,6 +197,15 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       db.sql.prepare('UPDATE videos SET removed_at=? WHERE id=?').run(Date.now(), req.params.id)
       db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(req.params.id)
+      // Removing a new version brings back the one it replaced, with its likes, saves and reports.
+      const old = db.sql.prepare('SELECT id FROM videos WHERE replaced_by=?').get(req.params.id) as { id: string } | undefined
+      if (old) {
+        db.sql.prepare('UPDATE videos SET replaced_by=NULL WHERE id=?').run(old.id)
+        db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(old.id, req.params.id)
+        db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(req.params.id)
+        db.sql.prepare("UPDATE reports SET state=CASE WHEN reply IS NULL THEN 'open' ELSE 'closed' END, addressed_in=NULL WHERE video_id=? AND addressed_in=?")
+          .run(old.id, req.params.id)
+      }
     })
     res.sendStatus(204)
   })

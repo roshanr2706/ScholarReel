@@ -213,3 +213,24 @@ test('replacedBy follows a chain', async () => {
   assert.equal((await json(await kim.call('/api/videos/new'))).replacedBy, 'v3')
   assert.deepEqual((await json(await kim.call('/api/state'))).liked, ['v3'])
 })
+
+test('removing the new version brings the old one back', async () => {
+  const { sam, kim, maya } = await versions()
+  await sam.call('/api/videos/new/publish', 'POST')
+  assert.equal((await sam.call('/api/videos/new', 'DELETE')).status, 204)
+  const s = await json(await kim.call('/api/state'))
+  assert.ok(s.videos.some((v: { id: string }) => v.id === 'pub'))
+  assert.deepEqual([s.liked, s.saved], [['pub'], ['pub']])
+  assert.equal((await json(await kim.call('/api/videos/pub'))).replacedBy, undefined)
+  const reports = await json(await maya.call('/api/videos/pub/reports'))
+  assert.deepEqual(reports.map((r: { state: string }) => r.state), ['open'])
+  assert.equal((await json(await sam.call('/api/videos/pub/fix-preview', 'POST'))).error, 'Needs reports from 3 people.')
+})
+
+test('publishing a new version leaves mispronounced reports for the admin', async () => {
+  const { sam, report, ali } = await versions()
+  await report(ali, { kind: 'mispronounced', sentenceIndex: 1, note: 'endian' })
+  await sam.call('/api/videos/new/publish', 'POST')
+  const reports = await json(await ali.call('/api/videos/pub/reports'))
+  assert.deepEqual(reports.map((r: { kind: string; state: string }) => [r.kind, r.state]).sort(), [['mispronounced', 'open'], ['visual', 'addressed']])
+})
