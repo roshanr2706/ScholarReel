@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Check, Download, Mic, NotebookPen, Plus, Share, Sparkles, Trash2 } from 'lucide-react'
+import { Bookmark, BookOpen, Check, Download, Inbox, LogOut, Mic, NotebookPen, Plus, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
+import { useAuth } from './AuthGate'
 import { normalizeCourseCode } from '../lib/engine'
 import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
@@ -10,8 +11,9 @@ import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTon
 
 export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
 
-export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void }) {
+export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void; onAdmin: () => void }) {
   const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice } = useStore()
+  const { user, signOut } = useAuth()
   const [newCourse, setNewCourse] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
@@ -44,6 +46,17 @@ export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; se
             <p className="text-[15px] text-soft">Everything you’ve made and saved.</p>
           </div>
         </div>
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-paper px-4 py-2.5 ring-2 ring-line">
+          <p className="min-w-0 truncate text-sm text-soft">Signed in as <span className="font-bold text-ink">{user.username}</span></p>
+          <button type="button" onClick={() => void signOut()} className={`${btn('ghost', 'sm')} shrink-0`}>
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
+        </div>
+        {user.isAdmin && (
+          <button type="button" onClick={onAdmin} className={`${btn('soft', 'md')} mt-2 w-full`}>
+            <Shield className="h-4 w-4" /> Admin tools
+          </button>
+        )}
 
         <div className="mt-4 grid grid-cols-3 gap-2.5">
           <Stat icon={Sparkles} tone="lilac" value={published.length} label="reels posted" />
@@ -58,9 +71,10 @@ export function Profile({ tab, setTab, onOpen, onCreate }: { tab: ProfileTab; se
         <div className="mt-3">
           {tab === 'drafts' && (
             <div className="space-y-4">
+              <RequestList />
               <JobList />
               {drafts.length === 0 ? (
-                <EmptyState title="No drafts right now" action={<button onClick={onCreate} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>}>
+                <EmptyState title="No drafts right now" action={<button onClick={onCreate} className={btn('primary')}><Sparkles className="h-4 w-4" /> {state.user?.canGenerate ? 'Make a reel' : 'Request a reel'}</button>}>
                   New reels wait here so you can watch them before posting.
                 </EmptyState>
               ) : (
@@ -172,6 +186,34 @@ function InstallCard() {
       ) : (
         <p className="-mt-1 text-sm text-soft">Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home screen</b>. (Some browsers only offer this over HTTPS.)</p>
       )}
+    </Card>
+  )
+}
+
+const REQUEST_STATUS = {
+  pending: { text: 'Waiting for the admin', className: 'bg-butter-soft text-[#8a5d05]' },
+  approved: { text: 'Approved: being made', className: 'bg-mint-soft text-[#25936a]' },
+  declined: { text: 'Declined', className: 'bg-rose-soft text-rose' },
+} as const
+
+/** Reel requests this person sent. Approved ones also appear as jobs, then as drafts. */
+function RequestList() {
+  const { state } = useStore()
+  const recent = state.requests.filter(r => r.state !== 'approved' || Date.now() - r.createdAt < 86400000)
+  if (!recent.length) return null
+  return (
+    <Card>
+      <SectionTitle icon={Inbox} tone="sky">Requests</SectionTitle>
+      <ul className="space-y-2.5">
+        {recent.map(r => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-bold text-ink">{r.title}</span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${REQUEST_STATUS[r.state].className}`}>
+              {REQUEST_STATUS[r.state].text}{r.state === 'declined' && r.reason ? `: ${r.reason}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }

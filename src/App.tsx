@@ -6,10 +6,11 @@ import { useOnline } from './lib/pwa'
 import { Feed } from './components/Feed'
 import { Search } from './components/Search'
 import { AddVideo } from './components/AddVideo'
+import { Admin } from './components/Admin'
 import { Profile, type ProfileTab } from './components/Profile'
 import { Buddy } from './components/ui'
 
-type Tab = 'search' | 'add' | 'fyp' | 'profile'
+type Tab = 'search' | 'add' | 'fyp' | 'profile' | 'admin'
 
 const NAV: { id: Tab; label: string; icon: typeof Play }[] = [
   { id: 'fyp', label: 'Watch', icon: Play },
@@ -102,8 +103,9 @@ export default function App() {
           <AddVideo prefillCourse={prefillCourse} onViewDrafts={() => { setProfileTab('drafts'); setTab('profile') }} />
         )}
         {!loading && tab === 'profile' && (
-          <Profile tab={profileTab} setTab={setProfileTab} onOpen={openVideo} onCreate={() => setTab('add')} />
+          <Profile tab={profileTab} setTab={setProfileTab} onOpen={openVideo} onCreate={() => setTab('add')} onAdmin={() => setTab('admin')} />
         )}
+        {!loading && tab === 'admin' && state.user?.isAdmin && <Admin onBack={() => setTab('profile')} />}
       </main>
 
       <nav aria-label="Main"

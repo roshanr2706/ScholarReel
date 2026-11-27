@@ -24,6 +24,12 @@ export interface Video {
   beats: Beat[]
   status: 'published' | 'draft'
   likes: number
+  /** Who made the reel. */
+  authorId?: string
+  authorName?: string
+  /** True when the signed-in person made it. */
+  mine?: boolean
+  removedAt?: number
   createdAt: number
   origin?: 'generation' | 'upload'
   durationSec?: number
@@ -40,6 +46,23 @@ export interface Video {
     audioDurationSec: number
     pacing: number
   }[]
+}
+
+/** The signed-in person, as the server describes them. */
+export interface PublicUser {
+  id: string
+  username: string
+  isAdmin: boolean
+  canGenerate: boolean
+}
+
+/** A reel someone asked the admin to make. */
+export interface ReelRequest {
+  id: string
+  title: string
+  state: 'pending' | 'approved' | 'declined'
+  reason?: string
+  createdAt: number
 }
 
 export interface Course {

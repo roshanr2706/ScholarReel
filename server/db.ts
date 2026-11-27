@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
+import type { User } from './auth.js'
 
 export interface Settings { myCourses: string[]; voice: Voice }
 export class Database {
@@ -11,10 +12,66 @@ export class Database {
     this.sql = new DatabaseSync(join(dataDir, 'scholarreel.sqlite'))
     this.sql.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;')
     this.sql.exec(readFileSync(new URL('../shared/schema.sql', import.meta.url), 'utf8'))
+    this.migrate()
+  }
+  /** Columns added after the first release. Not tracked by user_version: the worker re-runs schema.sql, which resets it. */
+  private migrate() {
+    const add = (table: string, column: string, type: string) => {
+      const columns = this.sql.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name)
+      if (!columns.includes(column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
+    add('videos', 'owner_id', 'TEXT')
+    add('videos', 'removed_at', 'INTEGER')
+    add('jobs', 'owner_id', 'TEXT')
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
+      CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
+      BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)
   }
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
+  private static VIDEO_SELECT = `SELECT v.metadata, v.status, v.owner_id, v.removed_at, u.username AS author
+    FROM videos v LEFT JOIN users u ON u.id = v.owner_id`
+  private toVideo(row: Record<string, unknown>, viewer?: User): Video {
+    return { ...JSON.parse(row.metadata as string), status: row.status, authorId: (row.owner_id as string) ?? '',
+      authorName: (row.author as string) ?? '', mine: !!viewer && row.owner_id === viewer.id,
+      ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}) }
+  }
+  /** Published reels that aren't removed, plus the viewer's own drafts. */
+  visibleVideos(viewer: User): Video[] {
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND (v.status='published' OR v.owner_id=?)
+      ORDER BY v.created_at DESC, v.id`).all(viewer.id).map(row => this.toVideo(row, viewer))
+  }
+  /** One reel if the viewer may see it. The admin also sees removed reels when includeRemoved is set. */
+  visibleVideo(viewer: User, id: string, opts: { includeRemoved?: boolean } = {}): Video | undefined {
+    const row = this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.id=?`).get(id)
+    if (!row) return
+    const removed = row.removed_at != null
+    if (removed && !(opts.includeRemoved && viewer.isAdmin)) return
+    if (!removed && row.status !== 'published' && row.owner_id !== viewer.id && !viewer.isAdmin) return
+    return this.toVideo(row, viewer)
+  }
+  removedVideos(viewer: User): Video[] {
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NOT NULL ORDER BY v.removed_at DESC`).all()
+      .map(row => this.toVideo(row, viewer))
+  }
+  ownerOf(id: string): string | undefined {
+    return this.sql.prepare('SELECT owner_id FROM videos WHERE id=?').get(id)?.owner_id as string | undefined
+  }
+  userJobs(userId: string): Job[] {
+    return this.sql.prepare('SELECT id FROM jobs WHERE dismissed=0 AND owner_id=? ORDER BY created_at DESC').all(userId)
+      .map(row => this.job(row.id as string)!)
+  }
+  jobOwner(id: string): string | undefined {
+    return this.sql.prepare('SELECT owner_id FROM jobs WHERE id=?').get(id)?.owner_id as string | undefined
+  }
+  reactionsOf(userId: string, kind: 'like' | 'save'): string[] {
+    return this.sql.prepare(`SELECT r.video_id FROM user_reactions r JOIN videos v ON v.id = r.video_id
+      WHERE r.user_id=? AND r.kind=? AND v.removed_at IS NULL`).all(userId, kind).map(row => row.video_id as string)
+  }
+  saveUserSettings(userId: string, settings: Settings) {
+    this.sql.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings), userId)
+  }
   video(id: string): Video | undefined {
     const row = this.sql.prepare('SELECT metadata,status FROM videos WHERE id=?').get(id)
     return row ? { ...JSON.parse(row.metadata as string), status: row.status } : undefined
@@ -37,9 +94,14 @@ export class Database {
   reactions(kind: 'like' | 'save'): string[] {
     return this.sql.prepare('SELECT video_id FROM reactions WHERE kind=?').all(kind).map(row => row.video_id as string)
   }
+  private depth = 0
+  /** BEGIN IMMEDIATE ... COMMIT. A nested call joins the outer transaction. */
   transaction<T>(action: () => T): T {
+    if (this.depth > 0) return action()
     this.sql.exec('BEGIN IMMEDIATE')
+    this.depth++
     try { const result = action(); this.sql.exec('COMMIT'); return result }
     catch (error) { this.sql.exec('ROLLBACK'); throw error }
+    finally { this.depth-- }
   }
 }

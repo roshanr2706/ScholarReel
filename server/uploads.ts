@@ -5,6 +5,7 @@ import { unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Database } from './db.js'
+import { userById, type User } from './auth.js'
 import { HOOKS, normalizeCourseCode } from '../src/lib/engine.js'
 
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
@@ -22,7 +23,8 @@ const metadata = z.object({
   hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).default('question'),
 }).refine(input => input.episode <= input.total, { message: 'Episode cannot exceed the series total.' })
 
-export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPLOAD_BYTES) {
+export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPLOAD_BYTES,
+  mayUpload: (user: User) => boolean = () => false) {
   const upload = multer({
     storage: multer.diskStorage({
       destination: join(db.dataDir, 'uploads'),
@@ -36,6 +38,7 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
   }).single('video')
 
   app.post('/api/videos/upload', (req, res, next) => {
+    if (!mayUpload(req.user!)) { res.status(403).json({ error: "Your account can't upload videos yet. Ask the admin." }); return }
     upload(req, res, error => {
       if (error) {
         if (error instanceof multer.MulterError) {
@@ -57,9 +60,10 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
           const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
           if (pending >= 20) throw Object.assign(new Error('The processing queue is full. Try again after a job finishes.'), { status: 429 })
           db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
-          const jobInput = { ...input, kind: 'upload', voice: db.settings().voice, uploadFile: req.file!.filename }
-          db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at) VALUES (?,?,?,'queued',?,?)")
-            .run(id, JSON.stringify(jobInput), input.title, now, now)
+          const owner = userById(db, req.user!.id)!
+          const jobInput = { ...input, kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
+          db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)")
+            .run(id, JSON.stringify(jobInput), input.title, now, now, owner.id)
         })
         queued = true
         res.status(202).json(db.job(id))
