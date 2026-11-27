@@ -111,6 +111,19 @@ class RenderStemTests(unittest.TestCase):
         finally:
             use_look(None)
 
+    def test_caption_has_one_glyph_per_letter(self):  # review: fi/fl ligatures shifted the karaoke highlight
+        from worker.looks import LOOKS, use_look
+        from worker.render_spec import _caption_words, caption_mobject
+        sentence = "The first field flows fine, efficiently. It wraps onto a second line of the caption here."
+        try:
+            for name in LOOKS:
+                use_look(name)
+                caption, _ = caption_mobject(sentence)
+                words = _caption_words(caption, sentence)
+                self.assertEqual([len(w) for w in words], [len(w) for w in sentence.split()], name)
+        finally:
+            use_look(None)
+
     def test_formula_has_subscript_below_baseline(self):
         from worker.render_stem import formula
         group = formula("H2O")

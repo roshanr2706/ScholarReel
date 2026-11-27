@@ -78,6 +78,11 @@ def prune(cache_dir, max_age_days=30, max_bytes=2 * 1024 ** 3, now=None):
     return removed
 
 
+def video_graph(narration, look, fade=1.5):
+    """The whole -filter_complex for the joined clips: progress bar, then a fade into the look's background."""
+    return f"{progress_filter(narration, look)},fade=t=out:st={narration:g}:d={fade:g}:color=0x{look.bg.lstrip('#')}[v]"
+
+
 def progress_filter(duration, look):
     """ffmpeg filter fragment drawing the progress bar over [0:v]. A strip slides in from the left; the part still left
     of the track is painted over with the background. drawbox can't do this: its width can't depend on t."""

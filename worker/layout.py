@@ -29,12 +29,16 @@ def _name(mobject):
     return " ".join(re.sub(r"<[^>]+>", "", str(raw)).split())
 
 
-def check_layout(spec, look_name=None):
+def check_layout(spec, look_name=None, beats=None):
+    """beats: indexes to check (default all). A fix rewrite checks only the beats it changed, since the model
+    can't change the others."""
     from .looks import use_look
     from .engine import sentences
     from .render_spec import caption_mobject, fit_body, primitive
     use_look(look_name or spec.get("look"))
     for index, beat in enumerate(spec["beats"]):
+        if beats is not None and index not in beats:
+            continue
         body = primitive(beat["visual"])
         fit_body(body)
         texts = _texts(body)

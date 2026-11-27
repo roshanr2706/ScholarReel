@@ -86,9 +86,14 @@ def _captioned(base, spoken, voice):
     if base in _NO_CAPTIONS:
         return None
     root = base[:-3] if base.endswith("/v1") else base
-    data = _post(base, f"{root}/dev/captioned_speech",
-                 {"model": os.environ.get("KOKORO_MODEL", "kokoro"), "input": spoken, "voice": voice,
-                  "response_format": "pcm", "stream": False, "speed": 1.0}, missing_ok=True)
+    try:
+        data = _post(base, f"{root}/dev/captioned_speech",
+                     {"model": os.environ.get("KOKORO_MODEL", "kokoro"), "input": spoken, "voice": voice,
+                      "response_format": "pcm", "stream": False, "speed": 1.0}, missing_ok=True)
+    except RuntimeError as error:
+        # A server error or timeout on the /dev endpoint: voice this sentence the plain way, try captions again next.
+        print(f"captioned speech failed, using plain speech for this sentence: {error}", flush=True)
+        return None
     try:
         reply = json.loads(data) if data is not None else None
         pcm = base64.b64decode(reply["audio"]) if reply else None

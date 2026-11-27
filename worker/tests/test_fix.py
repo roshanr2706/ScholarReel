@@ -56,6 +56,11 @@ class RewriteTests(unittest.TestCase):
         for key in ("series", "episode", "total", "title", "hookStyle", "topics"):
             self.assertEqual(result[key], self.spec[key])
 
+    def test_layout_is_checked_only_on_rewritten_beats(self):  # review: an untouched old beat could fail every retry
+        from worker import fix
+        rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(fix.check_layout.call_args.kwargs.get("beats"), [1])
+
     def test_rewrite_keeps_the_reels_look(self):
         from worker import fix
         self.spec["look"] = "chalk"

@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 from worker import beatcache
-from worker.beatcache import beat_key, cached, progress_filter, prune, render_version, store
+from worker.beatcache import beat_key, cached, progress_filter, prune, render_version, store, video_graph
 from worker.looks import LOOKS
 
 MEMORY = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
@@ -92,6 +92,11 @@ class StoreTests(unittest.TestCase):
 
 
 class FilterTests(unittest.TestCase):
+    def test_fade_goes_to_the_looks_background(self):  # review: paper reels faded cream to black
+        graph = video_graph(56.8, LOOKS["paper"])
+        self.assertIn("fade=t=out:st=56.8:d=1.5:color=0xF5F1E8[v]", graph)
+        self.assertTrue(graph.startswith(progress_filter(56.8, LOOKS["paper"])))
+
     def test_progress_filter(self):
         text = progress_filter(60, LOOKS["night"])
         self.assertIn("x='min(84,84-912+912*t/60)'", text)

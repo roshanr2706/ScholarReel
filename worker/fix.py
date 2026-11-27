@@ -51,7 +51,7 @@ def rewrite_spec(spec, fixes, client=None, course=None):
             if look:
                 merged["look"] = look  # validate_spec drops model-written looks; this one is ours
             from .looks import pick_look
-            check_layout(merged, look or pick_look(merged["series"]))
+            check_layout(merged, look or pick_look(merged["series"]), beats=wanted)
             return merged
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)

@@ -67,7 +67,9 @@ def regenerate(job_input, video_id, data_dir, stage, stop):
     if not spec_path.exists():
         raise ValueError("The original reel's script is missing, so it can't be fixed.")
     stage("scripting")
-    spec = fix.rewrite_spec(json.loads(spec_path.read_text(encoding="utf-8")), job_input["fixes"],
+    original = json.loads(spec_path.read_text(encoding="utf-8"))
+    original.setdefault("look", "night")  # reels saved before looks existed were rendered in night
+    spec = fix.rewrite_spec(original, job_input["fixes"],
                            course=(job_input.get("courseCode"), job_input.get("courseTitle", "")))
     with connect(data_dir) as db:
         row = db.execute("SELECT metadata FROM videos WHERE id=?", (source,)).fetchone()
@@ -82,7 +84,7 @@ def render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop):
     work = data_dir / "work" / video_id
     duration = check_sync(timings)
     (work / "timings.json").write_text(json.dumps(timings, indent=2), encoding="utf-8")
-    from .beatcache import beat_key, cached, progress_filter, prune, render_version, store
+    from .beatcache import beat_key, cached, prune, render_version, store, video_graph
     from .looks import use_look
     order = list(dict.fromkeys(row["beatIndex"] for row in timings))
     source = data_dir / "source" / f"{video_id}.py"
@@ -114,8 +116,7 @@ def render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop):
     (work / "audio.txt").write_text("".join(f"file '{row['file']}'\n" for row in timings), encoding="utf-8")
     target = data_dir / "media" / f"{video_id}.mp4"
     pending = work / "final.mp4"
-    narration = duration - FADE_SEC
-    graph = f"{progress_filter(narration, use_look(spec.get('look')))},fade=t=out:st={narration}:d={FADE_SEC}[v]"
+    graph = video_graph(duration - FADE_SEC, use_look(spec.get("look")))
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "1", "-i", str(work / "clips.txt"),
          "-f", "concat", "-safe", "1", "-i", str(work / "audio.txt"), "-filter_complex", graph,
          "-map", "[v]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",

@@ -37,6 +37,10 @@ class RemoteVoiceTests(unittest.TestCase):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 tests.requests.append((self.path, self.headers.get("Authorization"), body))
                 if self.path == "/dev/captioned_speech":
+                    if tests.captions == "broken":
+                        self.send_response(500)
+                        self.end_headers()
+                        return
                     if tests.captions is None:
                         self.send_response(404)
                         self.end_headers()
@@ -132,6 +136,15 @@ class RemoteVoiceTests(unittest.TestCase):
         self.assertAlmostEqual(rows[0]["audioDurationSec"], 25.0, places=2)
         # The missing endpoint is remembered: only the first sentence tries it.
         self.assertEqual([r[0] for r in self.requests].count("/dev/captioned_speech"), 1)
+
+    def test_captioned_server_error_falls_back_for_that_sentence(self):  # review: a 500 used to fail the reel
+        self.captions = "broken"
+        spec = {"beats": [{"segment": "hook", "narration": "Hello there. Bye now."}]}
+        with mock.patch.dict(os.environ, {"KOKORO_BASE_URL": self.base}), tempfile.TemporaryDirectory() as tmp:
+            rows = voice.synthesize(spec, "af_heart", Path(tmp), threading.Event())
+        self.assertEqual([row["words"] for row in rows], [[], []])
+        # A server error is not "no endpoint": the next sentence tries captions again.
+        self.assertEqual([r[0] for r in self.requests].count("/dev/captioned_speech"), 2)
 
     def test_audio_cache_hit_skips_the_server(self):
         self.captions = [{"word": "Hello", "start_time": 0.05, "end_time": 0.4}]

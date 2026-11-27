@@ -31,6 +31,7 @@ class PipelineTests(unittest.TestCase):
             with mock.patch("worker.fix.rewrite_spec", return_value={"rewritten": True}) as rewrite,                     mock.patch.object(pipeline, "generate", side_effect=fake_generate):
                 metadata = pipeline.regenerate(job, "new", tmp, lambda stage: None, None)
             rewrite.assert_called_once()
+            self.assertEqual(rewrite.call_args[0][0]["look"], "night")  # old reels were rendered in night
             self.assertEqual(seen["spec"], {"rewritten": True})
             self.assertEqual((metadata["version"], metadata["replaces"]), (2, "src"))
 

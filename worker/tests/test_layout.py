@@ -47,6 +47,15 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"beat 0: text .* is too small once the visual fits"):
             check_layout(one_beat({"primitive": "code_block", "params": {"lines": lines}}), "night")
 
+    def test_only_listed_beats_are_checked(self):
+        from worker.layout import check_layout
+        spec = one_beat(EXAMPLES["term_card"]["visual"])
+        spec["beats"].append({"segment": "concept", "narration": " ".join(["the membrane lets water through"] * 12) + ".",
+                              "visual": EXAMPLES["term_card"]["visual"]})
+        check_layout(spec, "night", beats=[0])
+        with self.assertRaisesRegex(ValueError, "beat 1: the sentence"):
+            check_layout(spec, "night", beats=[1])
+
     def test_long_sentence_fails_caption(self):
         from worker.layout import check_layout
         sentence = " ".join(["the membrane lets water through"] * 12) + "."

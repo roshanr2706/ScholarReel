@@ -12,11 +12,11 @@ config.frame_width = 9
 config.frame_height = 16
 
 
-def text(value, size=32, color=None, mono=False, width=7.5):
+def text(value, size=32, color=None, mono=False, width=7.5, ligatures=True):
     color = color or look().ink
     wrapped = "\n".join(textwrap.wrap(value, 34 if not mono else 30, replace_whitespace=False))
     obj = Text(wrapped, font=look().mono if mono else look().body_font, font_size=size, color=color,
-               disable_ligatures=mono, line_spacing=0.8, weight="NORMAL" if mono else look().weight)
+               disable_ligatures=mono or not ligatures, line_spacing=0.8, weight="NORMAL" if mono else look().weight)
     if obj.width > width:
         obj.scale_to_fit_width(width)
     return obj
@@ -103,7 +103,8 @@ def fit_body(body):
 
 def caption_mobject(sentence):
     """The caption for one sentence and the scale it needed to fit (1 when it fits at full size)."""
-    caption = text(sentence, look().caption_size, width=float("inf"))
+    # No ligatures: karaoke finds each word's glyphs by counting letters, and "fi" must stay two glyphs.
+    caption = text(sentence, look().caption_size, width=float("inf"), ligatures=False)
     scale = min(1.0, 7.5 / caption.width, CAPTION_H / caption.height)
     if scale < 1:
         caption.scale(scale)
@@ -111,11 +112,24 @@ def caption_mobject(sentence):
 
 
 def _caption_words(caption, sentence):
-    """Glyph slices of each caption word. Text drops whitespace from its glyphs, so count characters per word."""
+    """Glyph slices of each caption word, or [] if glyphs can't be matched to letters (then no word is lit).
+
+    Text keeps one placeholder glyph per space and newline when ligatures are off (as captions are), and drops
+    whitespace otherwise; either way each letter is one glyph, so walk the wrapped text character by character."""
+    import re
+    shown = str(getattr(caption, "original_text", sentence))
+    letters = len(re.sub(r"\s", "", shown))
+    keeps_space = len(caption) == len(shown)
+    if not keeps_space and len(caption) != letters:
+        return []
     slices, at = [], 0
-    for word in sentence.split():
-        slices.append(caption[at:at + len(word)])
-        at += len(word)
+    for match in re.finditer(r"\S+|\s+", shown):
+        size = len(match[0])
+        if match[0].isspace():
+            at += size if keeps_space else 0
+            continue
+        slices.append(caption[at:at + size])
+        at += size
     return slices
 
 
