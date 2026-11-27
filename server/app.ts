@@ -8,6 +8,7 @@ import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyl
 import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
+import { mountFeedbackRoutes } from './feedback.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
@@ -50,7 +51,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
     myCourses: user.settings.myCourses, voice: user.settings.voice,
-    liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'),
+    liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
   app.get('/healthz', (_req, res) => { db.sql.prepare('SELECT 1').get(); res.json({ ok: true }) })
@@ -184,9 +185,12 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       const removed = db.sql.prepare('DELETE FROM user_reactions WHERE user_id=? AND video_id=? AND kind=?').run(userId, req.params.id, kind)
       if (!removed.changes) db.sql.prepare('INSERT INTO user_reactions VALUES (?,?,?)').run(userId, req.params.id, kind)
+      // A person either likes or dislikes a reel, never both.
+      if (!removed.changes && kind === 'like') db.sql.prepare('DELETE FROM dislikes WHERE user_id=? AND video_id=?').run(userId, req.params.id)
     })
     res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
+  mountFeedbackRoutes(app, db)
   app.get('/media/:file', (req, res) => {
     const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)
     if (!match || !db.visibleVideo(req.user!, match[1])) { res.sendStatus(404); return }

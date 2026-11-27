@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Server } from 'node:http'
@@ -6,6 +6,24 @@ import type { AddressInfo } from 'node:net'
 import { Database } from './db.js'
 import { createApp } from './app.js'
 import { createUser } from './auth.js'
+
+const SAY = (beatIndex: number, sentence: string) =>
+  ({ segment: 'concept', beatIndex, sentence, say: sentence, durationSec: 3, audioDurationSec: 3, pacing: 1 })
+export const DEFAULT_SAY_ROWS = [SAY(0, 'Bytes have an order.'), SAY(0, 'Little endian stores the low byte first.'), SAY(1, 'Big endian is the reverse.')]
+
+/** Inserts a reel row (and a tiny media file) owned by `owner`. */
+export function addReel(db: Database, dir: string, id: string, owner: string, status: 'draft' | 'published',
+  opts: { origin?: 'upload'; meta?: Record<string, unknown> } = {}) {
+  db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run('CPSC 213', 'Systems')
+  const meta = { id, courseCode: 'CPSC 213', series: 'Memory', episode: 1, total: 1, title: id, hookStyle: 'problem',
+    topics: [], beats: [{ segment: 'concept', narration: 'Bytes have an order. Little endian stores the low byte first.', primitive: 'byte_row', durationSec: 6, pacing: 1 },
+      { segment: 'takeaway', narration: 'Big endian is the reverse.', primitive: 'byte_row', durationSec: 3, pacing: 1 }],
+    likes: 0, createdAt: Date.now(), mediaUrl: `/media/${id}.mp4`,
+    ...(opts.origin ? { origin: opts.origin } : { sayRows: DEFAULT_SAY_ROWS }), ...opts.meta }
+  db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id) VALUES (?,?,?,?,?,?)')
+    .run(id, 'CPSC 213', status, JSON.stringify(meta), meta.createdAt, owner)
+  writeFileSync(join(dir, 'media', `${id}.mp4`), Buffer.alloc(10, 1))
+}
 
 export const ADMIN = { username: 'root', password: 'root-password-1' }
 export type Caller = (path: string, method?: string, body?: unknown, headers?: Record<string, string>) => Promise<Response>

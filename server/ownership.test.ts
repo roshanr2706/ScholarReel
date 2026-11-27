@@ -3,18 +3,10 @@ import assert from 'node:assert/strict'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Database } from './db.js'
-import { closeFixtures, fixture } from './testkit.js'
+import { addReel, closeFixtures, fixture } from './testkit.js'
 
 afterEach(closeFixtures)
 
-function addReel(db: Database, dir: string, id: string, owner: string, status: 'draft' | 'published') {
-  db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run('CPSC 213', 'Systems')
-  const meta = { id, courseCode: 'CPSC 213', series: 'Memory', episode: 1, total: 1, title: id, hookStyle: 'problem',
-    topics: [], beats: [], likes: 0, createdAt: Date.now(), mediaUrl: `/media/${id}.mp4` }
-  db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id) VALUES (?,?,?,?,?,?)')
-    .run(id, 'CPSC 213', status, JSON.stringify(meta), meta.createdAt, owner)
-  writeFileSync(join(dir, 'media', `${id}.mp4`), Buffer.alloc(10, 1))
-}
 const state = async (call: (p: string) => Promise<Response>) => (await call('/api/state')).json()
 
 test('likes, saves, courses and voice belong to each person', async () => {

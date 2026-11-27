@@ -30,6 +30,8 @@ export interface Video {
   /** True when the signed-in person made it. */
   mine?: boolean
   removedAt?: number
+  /** Only for the author and the admin. */
+  feedback?: { likes: number; dislikes: number; reporters: number; threshold: number; canRegenerate: boolean }
   createdAt: number
   origin?: 'generation' | 'upload'
   durationSec?: number
@@ -62,6 +64,26 @@ export interface ReelRequest {
   title: string
   state: 'pending' | 'approved' | 'declined'
   reason?: string
+  createdAt: number
+}
+
+export type ReportKind = 'wrong_fact' | 'confusing' | 'mispronounced' | 'visual'
+
+/** A viewer's report of a problem, shown publicly under the reel. */
+export interface ReportView {
+  id: string
+  kind: ReportKind
+  sentence?: string
+  sentenceIndex?: number
+  atSec?: number
+  note: string
+  username: string
+  mine: boolean
+  reply?: string
+  replyBy?: string
+  state: 'open' | 'closed' | 'addressed'
+  addressedIn?: string
+  addressedVersion?: number
   createdAt: number
 }
 
