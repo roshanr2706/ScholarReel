@@ -166,3 +166,14 @@ def _reaction(params):
 def _free_body(params):
     from .mechanics import check_free_body
     return check_free_body(params)
+
+
+@register("punnett")
+def _punnett(params):
+    from .genetics import cross
+    result = cross(params["parent1"], params["parent2"], params.get("dominance", "complete"), params.get("xLinked", False))
+    if len(result.ratio) < 2:
+        if "claimed" in params:
+            raise ValueError("punnett: every offspring has the same phenotype, so there's no ratio to claim")
+        return None
+    return {"label": "phenotype ratio", "value": result.ratio, "unit": None, "inputs": []}

@@ -33,7 +33,8 @@
         "flow",
         "compare",
         "term_card",
-        "reaction"
+        "reaction",
+        "punnett"
       ]
     },
     "chemistry": {

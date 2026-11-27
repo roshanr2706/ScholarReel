@@ -44,6 +44,25 @@ class RenderStemTests(unittest.TestCase):
         self.assertLess(left, dividers[0].get_x())
         self.assertLess(dividers[0].get_x(), right)
 
+    def test_punnett_variants_draw(self):
+        from worker.render_spec import primitive
+        for params in ({"parent1": "AaBb", "parent2": "AaBb"}, {"parent1": "XAXa", "parent2": "XaY", "xLinked": True},
+                       {"parent1": "Aa", "parent2": "Aa", "dominance": "incomplete", "traits": {"dominant": "red", "recessive": "white", "blend": "pink"}}):
+            with self.subTest(params):
+                self.assertGreater(primitive({"primitive": "punnett", "params": params}).width, 0)
+
+    def test_free_body_and_flow_variants_draw(self):
+        from worker.render_spec import primitive
+        flat = {"object": "box", "forces": [{"name": "gravity", "magnitude": 10, "angleDeg": 270},
+                                             {"name": "normal", "magnitude": 10, "angleDeg": 90}], "showNet": True}
+        self.assertGreater(primitive({"primitive": "free_body", "params": flat}).width, 0)
+        nodes = [{"id": f"n{i}", "label": f"Step {i}", "tier": i % 3} for i in range(6)]
+        for layout, edges in (("chain", [(i, i + 1) for i in range(5)]), ("branch", [(0, i) for i in range(1, 6)]),
+                              ("tiers", [(0, 1), (1, 2)])):
+            params = {"layout": layout, "nodes": nodes, "edges": [{"from": f"n{a}", "to": f"n{b}"} for a, b in edges]}
+            with self.subTest(layout):
+                self.assertGreater(primitive({"primitive": "flow", "params": params}).width, 0)
+
     def test_markup_is_escaped(self):
         from worker.render_stem import rich
         self.assertEqual(len(rich([("a<b&c", "base")])), 5)

@@ -312,3 +312,44 @@ def draw_free_body(p):
             net.add_tip(tip_length=0.2)
             group.add(net, text(f"net {fmt(magnitude)} N", 22, ACCENT).next_to(tip, unit, buff=0.12))
     return group
+
+
+def _allele_segments(label):
+    """'XAXa' -> X with superscript A, X with superscript a; autosomal labels stay plain."""
+    if not label.startswith("X"):
+        return [(label, "base")]
+    segments = []
+    for match in re.finditer(r"X([A-Za-z])|Y", label):
+        segments += [("X", "base"), (match[1], "sup")] if match[1] else [("Y", "base")]
+    return segments
+
+
+def _phenotype_names(p, labels):
+    traits = p.get("traits") or {}
+    names = {"dominant": traits.get("dominant"), "recessive": traits.get("recessive")}
+    if p.get("dominance", "complete") != "complete" and len(labels) == 3 and traits:
+        names = dict(zip(labels, [traits.get("dominant"), traits.get("blend"), traits.get("recessive")]))
+    return [names.get(label) or label for label in labels]
+
+
+@draw("punnett")
+def draw_punnett(p):
+    from .genetics import cross, dominant_look
+    result = cross(p["parent1"], p["parent2"], p.get("dominance", "complete"), p.get("xLinked", False))
+    size = 1.45 if len(result.cols) == 2 else 1.25
+    font = 34 if len(result.cols) == 2 else 24
+    group = VGroup()
+    for i, row in enumerate(result.grid):
+        for j, cell in enumerate(row):
+            box = Square(size, color=ACCENT if dominant_look(cell) else "#334155", stroke_width=4 if dominant_look(cell) else 2)
+            box.move_to([j * size, -i * size, 0])
+            group.add(box, rich(_allele_segments(cell), font).move_to(box))
+    for j, gamete in enumerate(result.cols):
+        group.add(rich(_allele_segments(gamete), font, MUTED).move_to([j * size, size * 0.85, 0]))
+    for i, gamete in enumerate(result.rows):
+        group.add(rich(_allele_segments(gamete), font, MUTED).move_to([-size * 0.9, -i * size, 0]))
+    parents = rich(_allele_segments(p["parent1"]) + [("  ×  ", "base")] + _allele_segments(p["parent2"]), 30, WHITE)
+    ratio = " : ".join(map(str, result.ratio))
+    names = " : ".join(_phenotype_names(p, result.labels))
+    summary = VGroup(text(ratio, 34, ACCENT), text(names, 22, MUTED)).arrange(DOWN, buff=0.15)
+    return VGroup(parents, group, summary).arrange(DOWN, buff=0.45)

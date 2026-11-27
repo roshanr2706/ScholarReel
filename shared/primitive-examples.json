@@ -327,5 +327,20 @@
         "claimed": 14.5
       }
     }
+  },
+  "punnett": {
+    "hint": "A Punnett square the renderer fills in from the parents (Aa or AaBb; X-linked: parent1 female like XAXa, parent2 male like XaY). It computes the phenotype ratio; set claimed to that ratio, like 3:1, when the narration states it.",
+    "visual": {
+      "primitive": "punnett",
+      "params": {
+        "parent1": "Aa",
+        "parent2": "Aa",
+        "traits": {
+          "dominant": "purple",
+          "recessive": "white"
+        },
+        "claimed": "3:1"
+      }
+    }
   }
 }

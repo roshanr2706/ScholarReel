@@ -1055,6 +1055,74 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "punnett"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "parent1",
+                "parent2"
+              ],
+              "properties": {
+                "parent1": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 6
+                },
+                "parent2": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 6
+                },
+                "dominance": {
+                  "enum": [
+                    "complete",
+                    "incomplete",
+                    "codominant"
+                  ]
+                },
+                "xLinked": {
+                  "type": "boolean"
+                },
+                "traits": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "dominant": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16
+                    },
+                    "recessive": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16
+                    },
+                    "blend": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16
+                    }
+                  }
+                },
+                "claimed": {
+                  "type": "string",
+                  "pattern": "^\\d+(:\\d+){1,3}$"
+                }
+              }
+            }
+          }
         }
       ]
     }
