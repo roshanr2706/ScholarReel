@@ -130,4 +130,13 @@ CREATE TABLE IF NOT EXISTS pronunciation_fixes (
   created_by TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fix_previews (
+  id TEXT PRIMARY KEY,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  result TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS fix_previews_video ON fix_previews(video_id, created_at);
 PRAGMA user_version = 1;

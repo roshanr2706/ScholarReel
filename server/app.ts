@@ -9,6 +9,7 @@ import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
+import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
@@ -27,6 +28,8 @@ const titleOf = (notes: string) =>
 export interface AppOptions {
   apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number
   admin?: { username: string; password: string }
+  /** DeepSeek settings for the fix preview; tests pass planFixes instead. */
+  deepseekBaseUrl?: string; deepseekModel?: string; planFixes?: PlanFixes
 }
 
 export function createApp(db: Database, options: AppOptions = {}) {
@@ -190,7 +193,9 @@ export function createApp(db: Database, options: AppOptions = {}) {
     })
     res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
-  mountFeedbackRoutes(app, db)
+  const key = options.apiKey?.trim()
+  mountFeedbackRoutes(app, db, { generation: capabilities,
+    planFixes: options.planFixes ?? (key ? deepseekPlanner({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : undefined) })
   app.get('/media/:file', (req, res) => {
     const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)
     if (!match || !db.visibleVideo(req.user!, match[1])) { res.sendStatus(404); return }

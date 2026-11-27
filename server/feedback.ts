@@ -1,5 +1,9 @@
 import type { Express, Request, Response } from 'express'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { User } from './auth.js'
+import { toPreview, type FixInput, type PlanFixes } from './fix-preview.js'
 import { z } from 'zod'
 import type { Database } from './db.js'
 import type { ReportView, Video } from '../src/types.js'
@@ -17,6 +21,38 @@ export function reporterCount(db: Database, videoId: string): number {
   return Number(db.sql.prepare(`SELECT COUNT(DISTINCT p.user_id) n FROM reports p JOIN videos v ON v.id = p.video_id
     WHERE p.video_id=? AND p.kind != 'mispronounced' AND p.state IN ('open','closed') AND p.user_id IS NOT v.owner_id`)
     .get(videoId)!.n)
+}
+
+const DAY_MS = 24 * 3600 * 1000
+export const PREVIEWS_PER_DAY = 3
+
+/** Why this person can't regenerate this reel right now, or null when they can. */
+export function regenBlock(db: Database, videoId: string, viewer: User): { status: number; error: string } | null {
+  const row = db.sql.prepare('SELECT owner_id, replaced_by, metadata FROM videos WHERE id=? AND removed_at IS NULL').get(videoId)
+  if (!row) return { status: 404, error: 'Video not found.' }
+  if (row.owner_id !== viewer.id) return { status: 403, error: 'Only the author can do that.' }
+  if (JSON.parse(row.metadata as string).origin === 'upload') return { status: 409, error: "Uploaded videos can't be regenerated." }
+  if (row.replaced_by) return { status: 409, error: 'This reel already has a newer version.' }
+  const inFlight = db.sql.prepare(`SELECT 1 FROM jobs j LEFT JOIN videos v ON v.id = j.video_id
+      WHERE json_extract(j.input,'$.kind')='regenerate' AND json_extract(j.input,'$.sourceVideoId')=? AND j.state != 'failed'
+        AND (j.video_id IS NULL OR v.removed_at IS NULL)
+    UNION ALL SELECT 1 FROM requests WHERE state='pending' AND json_extract(input,'$.kind')='regenerate'
+        AND json_extract(input,'$.sourceVideoId')=? LIMIT 1`).get(videoId, videoId)
+  if (inFlight) return { status: 409, error: 'A new version is already on its way.' }
+  const threshold = db.feedbackThreshold()
+  if (reporterCount(db, videoId) < threshold) return { status: 409, error: `Needs reports from ${threshold} people.` }
+  if (!existsSync(join(db.dataDir, 'work', videoId, 'spec.json'))) return { status: 409, error: "This reel's script isn't available to fix." }
+  return null
+}
+
+/** What the preview reads: the script's beats and every report that counts (not mispronunciations). */
+export function fixInputOf(db: Database, video: Video): FixInput {
+  const reports = db.sql.prepare(`SELECT id, kind, sentence, beat_index, note, reply FROM reports
+    WHERE video_id=? AND kind != 'mispronounced' AND state IN ('open','closed') ORDER BY created_at`).all(video.id)
+  return { title: video.title, beats: video.beats.map((beat, index) => ({ index, narration: beat.narration })),
+    reports: reports.map(r => ({ id: r.id as string, kind: r.kind as string, note: r.note as string,
+      ...(r.sentence != null ? { sentence: r.sentence as string, beatIndex: Number(r.beat_index) } : {}),
+      ...(r.reply != null ? { reply: r.reply as string } : {}) })) }
 }
 
 const REPORT_SELECT = `SELECT p.*, u.username FROM reports p JOIN users u ON u.id = p.user_id`
@@ -48,7 +84,10 @@ const reportInput = z.object({
 
 const fail = (res: Response, status: number, error: string) => { res.status(status).json({ error }) }
 
-export function mountFeedbackRoutes(app: Express, db: Database) {
+export interface FeedbackOptions { planFixes?: PlanFixes; generation: () => { generationEnabled: boolean; generationReason?: string } }
+
+export function mountFeedbackRoutes(app: Express, db: Database, options: FeedbackOptions) {
+  db.canRegenerate = (videoId, viewer) => regenBlock(db, videoId, viewer) === null
   const seen = (req: Request) => db.visibleVideo(req.user!, req.params.id as string)
 
   app.get('/api/videos/:id/reports', (req, res) => {
@@ -101,6 +140,25 @@ export function mountFeedbackRoutes(app: Express, db: Database) {
     db.sql.prepare(`UPDATE reports SET reply=?, reply_by=?, closed_at=?, state=CASE WHEN state='open' THEN 'closed' ELSE state END
       WHERE id=?`).run(text, req.user!.username, Date.now(), req.params.id)
     res.json(reportById(db, req.params.id as string, req.user!.id))
+  })
+
+  app.post('/api/videos/:id/fix-preview', async (req, res) => {
+    const video = seen(req)
+    if (!video) return fail(res, 404, 'Video not found.')
+    const block = regenBlock(db, video.id, req.user!)
+    if (block) return fail(res, block.status, block.error)
+    const { generationEnabled, generationReason } = options.generation()
+    if (!generationEnabled || !options.planFixes) return fail(res, 503, generationReason || 'Generation is disabled.')
+    const recent = Number(db.sql.prepare('SELECT COUNT(*) n FROM fix_previews WHERE video_id=? AND created_at>?').get(video.id, Date.now() - DAY_MS)!.n)
+    if (recent >= PREVIEWS_PER_DAY) return fail(res, 429, `You've previewed fixes ${PREVIEWS_PER_DAY} times today. Try again tomorrow.`)
+    const input = fixInputOf(db, video)
+    let result
+    try { result = toPreview(await options.planFixes(input), input) }
+    catch { return fail(res, 502, "The fix preview didn't work. Try again.") }
+    const id = randomUUID()
+    db.sql.prepare('INSERT INTO fix_previews (id,video_id,user_id,result,created_at) VALUES (?,?,?,?,?)')
+      .run(id, video.id, req.user!.id, JSON.stringify(result), Date.now())
+    res.json({ id, ...result })
   })
 
   app.post('/api/videos/:id/dislike', (req, res) => {

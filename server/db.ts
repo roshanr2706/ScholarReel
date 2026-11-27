@@ -23,6 +23,7 @@ export class Database {
     add('videos', 'owner_id', 'TEXT')
     add('videos', 'removed_at', 'INTEGER')
     add('jobs', 'owner_id', 'TEXT')
+    add('videos', 'replaced_by', 'TEXT')
     this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
       CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
       BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)

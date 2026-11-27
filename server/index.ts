@@ -16,6 +16,7 @@ function adminFromEnv() {
 const admin = adminFromEnv()
 const db = new Database(resolve(process.env.DATA_DIR || 'data'))
 const app = createApp(db, { apiKey: process.env.DEEPSEEK_API_KEY, admin,
+  deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL, deepseekModel: process.env.DEEPSEEK_MODEL,
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean), staticDir: resolve('dist') })
 const server = app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('ScholarReel API listening'))
 server.requestTimeout = 30 * 60 * 1000 // Allow large MP4 transfers over slower connections.
