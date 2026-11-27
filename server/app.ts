@@ -177,6 +177,15 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       db.sql.prepare("UPDATE videos SET status='published' WHERE id=?").run(video.id)
       db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(video.id)
+      const old = (video as { replaces?: string }).replaces
+      // A new version takes over: the old one leaves feeds (its link still works), its open feedback
+      // is marked addressed, and likes and saves move across. Dislikes stay with the old version.
+      if (old && db.sql.prepare('UPDATE videos SET replaced_by=? WHERE id=? AND owner_id=? AND replaced_by IS NULL')
+        .run(video.id, old, db.ownerOf(video.id) ?? '').changes) {
+        db.sql.prepare("UPDATE reports SET state='addressed', addressed_in=? WHERE video_id=? AND state IN ('open','closed')").run(video.id, old)
+        db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(video.id, old)
+        db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(old)
+      }
     })
     res.json(seen(req))
   })

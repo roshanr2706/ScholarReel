@@ -57,7 +57,8 @@ export function fixInputOf(db: Database, video: Video): FixInput {
       ...(r.reply != null ? { reply: r.reply as string } : {}) })) }
 }
 
-const REPORT_SELECT = `SELECT p.*, u.username FROM reports p JOIN users u ON u.id = p.user_id`
+const REPORT_SELECT = `SELECT p.*, u.username, json_extract(av.metadata, '$.version') AS addressed_version FROM reports p
+  JOIN users u ON u.id = p.user_id LEFT JOIN videos av ON av.id = p.addressed_in`
 
 export function toReport(row: Record<string, unknown>, viewerId: string): ReportView {
   return {
@@ -66,7 +67,8 @@ export function toReport(row: Record<string, unknown>, viewerId: string): Report
     ...(row.at_sec != null ? { atSec: Number(row.at_sec) } : {}),
     note: row.note as string, username: row.username as string, mine: row.user_id === viewerId,
     ...(row.reply != null ? { reply: row.reply as string, replyBy: row.reply_by as string } : {}),
-    state: row.state as ReportView['state'], ...(row.addressed_in ? { addressedIn: row.addressed_in as string } : {}),
+    state: row.state as ReportView['state'],
+    ...(row.addressed_in ? { addressedIn: row.addressed_in as string, addressedVersion: Number(row.addressed_version) || 2 } : {}),
     createdAt: Number(row.created_at),
   }
 }

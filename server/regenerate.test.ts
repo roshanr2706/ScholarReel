@@ -162,3 +162,54 @@ test('forged confirms', async () => {
   db.sql.prepare('UPDATE fix_previews SET created_at=created_at-?').run(25 * 3600000)
   assert.equal((await confirm({ previewId: preview.id, items: ['i1'] })).status, 404)
 })
+
+/** sam's published `old` (version 1, with feedback) and an unposted `new` (version 2) that replaces it. */
+async function versions() {
+  const w = await world()
+  addReel(w.db, w.dir, 'new', w.sam.user.id, 'draft', { meta: { replaces: 'pub', version: 2 } })
+  await w.kim.call('/api/videos/pub/like', 'POST')
+  await w.kim.call('/api/videos/pub/save', 'POST')
+  await w.report(w.maya, { kind: 'visual', sentenceIndex: 0 })
+  return w
+}
+
+test('publishing a new version unlists the old and carries likes and saves', async () => {
+  const { sam, kim, maya, anon } = await versions()
+  assert.equal((await sam.call('/api/videos/new/publish', 'POST')).status, 200)
+  const s = await json(await kim.call('/api/state'))
+  const ids = s.videos.map((v: { id: string }) => v.id)
+  assert.ok(ids.includes('new') && !ids.includes('pub'))
+  assert.deepEqual([s.liked, s.saved], [['new'], ['new']])
+  const search = await json(await kim.call('/api/search?q=pub'))
+  assert.ok(!search.videos.some((v: { id: string }) => v.id === 'pub'))
+  const old = await kim.call('/api/videos/pub')
+  assert.equal(old.status, 200)
+  assert.equal((await json(old)).replacedBy, 'new')
+  assert.equal((await kim.call('/media/pub.mp4')).status, 200)
+  const reports = await json(await maya.call('/api/videos/pub/reports'))
+  assert.deepEqual(reports.map((r: { state: string; addressedIn: string; addressedVersion: number }) => [r.state, r.addressedIn, r.addressedVersion]), [['addressed', 'new', 2]])
+  assert.deepEqual(await json(await kim.call('/api/videos/new/reports')), [])
+  assert.equal((await json(await kim.call('/api/videos/new'))).version, 2)
+  const again = await sam.call('/api/videos/pub/fix-preview', 'POST')
+  assert.equal(again.status, 409)
+  assert.equal((await json(again)).error, 'This reel already has a newer version.')
+  void anon
+})
+
+test('reel links need a session', async () => {
+  const { sam, anon } = await versions()
+  await sam.call('/api/videos/new/publish', 'POST')
+  assert.equal((await anon('/api/videos/pub')).status, 401)
+  assert.equal((await anon('/media/pub.mp4')).status, 401)
+  assert.equal((await anon('/api/videos/pub/reports')).status, 401)
+})
+
+test('replacedBy follows a chain', async () => {
+  const { db, dir, sam, kim } = await versions()
+  await sam.call('/api/videos/new/publish', 'POST')
+  addReel(db, dir, 'v3', sam.user.id, 'draft', { meta: { replaces: 'new', version: 3 } })
+  await sam.call('/api/videos/v3/publish', 'POST')
+  assert.equal((await json(await kim.call('/api/videos/pub'))).replacedBy, 'v3')
+  assert.equal((await json(await kim.call('/api/videos/new'))).replacedBy, 'v3')
+  assert.deepEqual((await json(await kim.call('/api/state'))).liked, ['v3'])
+})

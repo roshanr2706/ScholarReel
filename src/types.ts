@@ -30,6 +30,11 @@ export interface Video {
   /** True when the signed-in person made it. */
   mine?: boolean
   removedAt?: number
+  /** Set by regeneration: this reel's version number and the reel it replaces. */
+  version?: number
+  replaces?: string
+  /** The newest version, when a newer one has been posted. */
+  replacedBy?: string
   /** Only for the author and the admin. */
   feedback?: { likes: number; dislikes: number; reporters: number; threshold: number; canRegenerate: boolean }
   createdAt: number

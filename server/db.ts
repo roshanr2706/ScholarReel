@@ -31,7 +31,7 @@ export class Database {
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
-  private static VIDEO_SELECT = `SELECT v.id, v.metadata, v.status, v.owner_id, v.removed_at, u.username AS author,
+  private static VIDEO_SELECT = `SELECT v.id, v.metadata, v.status, v.owner_id, v.removed_at, v.replaced_by, u.username AS author,
     (SELECT COUNT(*) FROM user_reactions r WHERE r.video_id = v.id AND r.kind = 'like') AS like_count,
     (SELECT COUNT(*) FROM dislikes d WHERE d.video_id = v.id) AS dislike_count,
     (SELECT COUNT(DISTINCT p.user_id) FROM reports p WHERE p.video_id = v.id AND p.kind != 'mispronounced'
@@ -47,14 +47,24 @@ export class Database {
     return { ...JSON.parse(row.metadata as string), status: row.status, authorId: (row.owner_id as string) ?? '',
       authorName: (row.author as string) ?? '', mine: !!viewer && row.owner_id === viewer.id,
       ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}),
+      ...(row.replaced_by ? { replacedBy: this.newestVersion(row.replaced_by as string) } : {}),
       // Counts reach only the author and the admin.
       ...(viewer && (viewer.isAdmin || row.owner_id === viewer.id) ? { feedback: {
         likes: Number(row.like_count), dislikes: Number(row.dislike_count), reporters: Number(row.reporter_count),
         threshold: this.feedbackThreshold(), canRegenerate: this.canRegenerate(row.id as string, viewer) } } : {}) }
   }
-  /** Published reels that aren't removed, plus the viewer's own drafts. */
+  /** Follows replaced_by links to the newest version. */
+  private newestVersion(id: string): string {
+    for (let hops = 0; hops < 50; hops++) {
+      const next = this.sql.prepare('SELECT replaced_by FROM videos WHERE id=?').get(id)?.replaced_by as string | null | undefined
+      if (!next) break
+      id = next
+    }
+    return id
+  }
+  /** Published reels that aren't removed or replaced by a newer version, plus the viewer's own drafts. */
   visibleVideos(viewer: User): Video[] {
-    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND (v.status='published' OR v.owner_id=?)
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND v.replaced_by IS NULL AND (v.status='published' OR v.owner_id=?)
       ORDER BY v.created_at DESC, v.id`).all(viewer.id).map(row => this.toVideo(row, viewer))
   }
   /** One reel if the viewer may see it. The admin also sees removed reels when includeRemoved is set. */
