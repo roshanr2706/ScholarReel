@@ -1,0 +1,36 @@
+{
+  "families": {
+    "biology": {
+      "prefixes": ["BIOL", "BIO", "BIOC", "MICB", "GENE", "ZOOL", "BOTA", "ECOL", "PHYL"],
+      "keywords": ["biology", "biological", "genetics", "cell", "cells", "ecology", "physiology", "microbiology", "biochemistry", "evolution", "anatomy", "molecular"],
+      "primitives": ["title_card", "equation"]
+    },
+    "chemistry": {
+      "prefixes": ["CHEM", "CHM"],
+      "keywords": ["chemistry", "chemical", "organic", "inorganic", "stoichiometry"],
+      "primitives": ["title_card", "equation"]
+    },
+    "physics": {
+      "prefixes": ["PHYS", "PHY", "ASTR"],
+      "keywords": ["physics", "mechanics", "electromagnetism", "thermodynamics", "astronomy", "optics"],
+      "primitives": ["title_card", "equation", "vector_field"]
+    },
+    "math": {
+      "prefixes": ["MATH", "STAT"],
+      "keywords": ["calculus", "algebra", "statistics", "mathematics", "geometry"],
+      "primitives": ["title_card", "equation", "vector_field"]
+    },
+    "cs": {
+      "prefixes": ["CPSC", "CS", "CSC", "COMP", "CMPT"],
+      "keywords": ["computer", "computing", "programming", "software", "systems"],
+      "primitives": ["title_card", "equation", "byte_row", "code_block", "pipeline_grid", "cache_fsm"]
+    },
+    "general": {
+      "prefixes": [],
+      "keywords": [],
+      "primitives": "all",
+      "exclude": ["byte_row", "code_block", "pipeline_grid", "cache_fsm"]
+    }
+  },
+  "fallback": "general"
+}

@@ -2,7 +2,7 @@
 import copy
 import json
 import os
-from .engine import SHARED, validate_spec
+from .engine import validate_spec
 
 REWRITE_PROMPT = (
     "You revise specific beats of an existing STEM visual explainer. You get the full current script as JSON, the beat "
@@ -11,15 +11,14 @@ REWRITE_PROMPT = (
     "For a 'fix', correct the facts in those beats. For a 'clarify', keep the facts and explain the point more clearly; "
     "viewers found it confusing, and the author's reply (when given) says what they meant. "
     "Keep every other beat's meaning intact and keep the overall length within 125–175 spoken words. "
-    "Each rewritten beat keeps its segment and has a narration and a visual that illustrates it, using only the schema's "
-    "fixed primitives with valid parameters. No code, markup, TeX, file paths or expressions to execute. "
+    "Each rewritten beat keeps its segment and has a narration and a visual that illustrates it. "
     "Never mention course codes, lectures, slides, exams, midterms or professor names. "
     'Return one JSON object only: {"beats":[{"index":int,"narration":string,"visual":{...}}]} containing exactly the '
     "requested indexes."
 )
 
 
-def rewrite_spec(spec, fixes, client=None):
+def rewrite_spec(spec, fixes, client=None, course=None):
     """A copy of spec where only the beats named by fixes change; validated like a fresh script."""
     wanted = sorted({index for fix in fixes for index in fix["beats"]})
     if not wanted or any(not isinstance(i, int) or i < 0 or i >= len(spec["beats"]) for i in wanted):
@@ -27,8 +26,11 @@ def rewrite_spec(spec, fixes, client=None):
     if client is None:
         from .script import deepseek_client
         client = deepseek_client()
-    schema = (SHARED / "scene-spec.schema.json").read_text(encoding="utf-8")
-    messages = [{"role": "system", "content": f"{REWRITE_PROMPT}\nSchema:\n{schema}"},
+    from .prompting import catalogue
+    from .script import PRIMITIVE_RULES
+    code, title = course if course else (None, "")
+    used = [beat["visual"]["primitive"] for beat in spec["beats"]]
+    messages = [{"role": "system", "content": f"{REWRITE_PROMPT}{PRIMITIVE_RULES}\n{catalogue(code, title, extra=used)}"},
                 {"role": "user", "content": json.dumps({"script": spec, "rewriteBeats": wanted, "fixes": fixes}, ensure_ascii=False)}]
     last_error = ""
     for _ in range(3):

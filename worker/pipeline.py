@@ -46,7 +46,8 @@ def regenerate(job_input, video_id, data_dir, stage, stop):
     if not spec_path.exists():
         raise ValueError("The original reel's script is missing, so it can't be fixed.")
     stage("scripting")
-    spec = fix.rewrite_spec(json.loads(spec_path.read_text(encoding="utf-8")), job_input["fixes"])
+    spec = fix.rewrite_spec(json.loads(spec_path.read_text(encoding="utf-8")), job_input["fixes"],
+                           course=(job_input.get("courseCode"), job_input.get("courseTitle", "")))
     with connect(data_dir) as db:
         row = db.execute("SELECT metadata FROM videos WHERE id=?", (source,)).fetchone()
     previous = (json.loads(row["metadata"]).get("version") or 1) if row else 1

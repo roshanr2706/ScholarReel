@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+import unittest
+from worker.fix import rewrite_spec
+from worker.prompting import catalogue, family_for, filtered_schema, menu, shape_example
+from worker.script import make_script
+from worker.tests.test_fix import FIXES, StubClient
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+CS_ONLY = {"byte_row", "code_block", "pipeline_grid", "cache_fsm"}
+
+
+class FamilyTests(unittest.TestCase):
+    def test_family_mapping(self):
+        self.assertEqual(family_for("BIOL 200"), "biology")
+        self.assertEqual(family_for("PHYS 157"), "physics")
+        self.assertEqual(family_for("chem 121"), "chemistry")
+        self.assertEqual(family_for("CPSC 213"), "cs")
+        self.assertEqual(family_for("XYZ 101", "Organic Chemistry"), "chemistry")
+        self.assertEqual(family_for("ARTS 1", "Drawing"), "general")
+        self.assertEqual(family_for("", ""), "general")
+
+    def test_prefix_beats_keyword_and_longest_prefix_wins(self):
+        self.assertEqual(family_for("BIOC 300", "Chemistry of life"), "biology")
+        self.assertEqual(family_for("CSC 110", ""), "cs")
+
+    def test_general_menu_is_everything_but_cs(self):
+        self.assertTrue(menu("general"))
+        self.assertFalse(CS_ONLY & set(menu("general")))
+        self.assertIn("vector_field", menu("general"))
+
+
+class PromptTests(unittest.TestCase):
+    def test_filtered_schema_only_has_menu(self):
+        visuals = filtered_schema(menu("physics"))["definitions"]["visual"]["oneOf"]
+        consts = [v["properties"]["primitive"]["const"] for v in visuals]
+        self.assertEqual(sorted(consts), sorted(menu("physics")))
+        self.assertNotIn("byte_row", catalogue("PHYS 157"))
+        self.assertIn('"vector_field"', catalogue("PHYS 157"))
+
+    def test_shape_example_skips_title_card(self):
+        self.assertEqual(shape_example(["title_card", "vector_field"])["primitive"], "vector_field")
+        self.assertEqual(shape_example(["title_card"])["primitive"], "title_card")
+
+    def test_script_prompt_uses_course_menu(self):
+        stub = StubClient([json.loads(EXAMPLE.read_text(encoding="utf-8"))])
+        make_script({"courseCode": "PHYS 157", "courseTitle": "Mechanics", "hookStyle": "puzzle", "rawNotes": "forces"}, client=stub)
+        system = stub.sent[0][0]["content"]
+        self.assertNotIn("byte_row", system)
+        self.assertIn("vector_field", system)
+        self.assertIn("claimed", system)
+        self.assertRegex(system, "(?i)formulas in words")
+
+    def test_rewrite_without_course_keeps_used_primitives(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        beat = spec["beats"][1]
+        good = {"beats": [{"index": 1, "narration": beat["narration"], "visual": beat["visual"]}]}
+        stub = StubClient([good])
+        rewrite_spec(spec, FIXES, client=stub)
+        prompt = stub.sent[0][0]["content"]
+        self.assertIn('"byte_row"', prompt)
+        self.assertNotIn('"cache_fsm"', prompt)
+
+    def test_rewrite_with_course_uses_its_menu_plus_used(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        beat = spec["beats"][1]
+        stub = StubClient([{"beats": [{"index": 1, "narration": beat["narration"], "visual": beat["visual"]}]}])
+        rewrite_spec(spec, FIXES, client=stub, course=("PHYS 157", "Mechanics"))
+        prompt = stub.sent[0][0]["content"]
+        self.assertIn('"vector_field"', prompt)
+        self.assertIn('"byte_row"', prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()
