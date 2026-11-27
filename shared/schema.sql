@@ -124,4 +124,10 @@ CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pronunciation_fixes (
+  term TEXT PRIMARY KEY,
+  say TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 PRAGMA user_version = 1;

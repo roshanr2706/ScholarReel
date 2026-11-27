@@ -105,8 +105,17 @@ _DDL = """CREATE TABLE IF NOT EXISTS pronunciations (
 )"""
 
 
+_FIX_DDL = """CREATE TABLE IF NOT EXISTS pronunciation_fixes (
+  term TEXT PRIMARY KEY,
+  say TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+)"""
+
+
 def ensure_table(conn) -> None:
     conn.execute(_DDL)
+    conn.execute(_FIX_DDL)
 
 
 def _http_get(url: str) -> str:
@@ -170,6 +179,11 @@ def choose(terms: list[str], suggestions: dict[str, Pron], conn, fetch=_http_get
         if key in seen:
             continue
         seen.add(key)
+        # The admin's fixes come first and are trusted as written.
+        fix = conn.execute("SELECT say FROM pronunciation_fixes WHERE term=?", (key,)).fetchone()
+        if fix:
+            chosen[term] = {"phonemes": None, "spell": fix[0], "source": "admin"}
+            continue
         if key in shared and (pron := _from_entry(shared[key], "list")):
             chosen[term] = pron
             continue
