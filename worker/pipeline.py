@@ -35,7 +35,7 @@ def generate(job_input, video_id, data_dir, stage, stop, spec=None):
     (work / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
     stage("voicing")
     with connect(data_dir) as conn:
-        timings = synthesize(spec, job_input["voice"], work, stop, conn=conn)
+        timings = synthesize(spec, job_input["voice"], work, stop, conn=conn, cache_dir=data_dir / "cache" / "audio")
     return render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop)
 
 
