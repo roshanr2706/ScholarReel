@@ -3,7 +3,7 @@ from html import escape
 import re
 import math
 import numpy as np
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Axes, RoundedRectangle, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
+from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Axes, Circle, RoundedRectangle, Square, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
                    WHITE)
 from .chem import formula_segments
 from .numbers import fmt
@@ -261,3 +261,54 @@ def draw_reaction(p):
         value = fmt(p["deltaH"]["value"]).replace("-", "−")
         items.append(text(f"ΔH = {value} {p['deltaH']['unit']}", 26, MUTED))
     return VGroup(*items).arrange(DOWN, buff=0.5)
+
+
+MIN_ARROW = 0.8  # long enough to clear the block; labels carry the exact magnitude
+FORCE_COLORS = {"gravity": "#FB7185", "normal": "#34D399", "friction": "#FBBF24", "tension": "#C084FC",
+                "applied": WHITE, "drag": "#FBBF24", "spring": "#C084FC"}
+
+
+def _direction(degrees):
+    radians = math.radians(degrees)
+    return np.array([math.cos(radians), math.sin(radians), 0.0])
+
+
+@draw("free_body")
+def draw_free_body(p):
+    from .mechanics import net_force
+    group = VGroup()
+    if p["object"] == "block_on_incline":
+        theta = math.radians(p["inclineDeg"])
+        run, rise = 5.6 * math.cos(theta), 5.6 * math.sin(theta)
+        bottom = np.array([-run / 2, -rise / 2, 0.0])
+        ramp = Polygon(bottom, bottom + [run, 0, 0], bottom + [run, rise, 0], color=MUTED, fill_color="#1E293B",
+                       fill_opacity=1, stroke_width=3)
+        along, normal = _direction(p["inclineDeg"]), _direction(90 + p["inclineDeg"])
+        centre = bottom + along * 2.8 + normal * 0.45
+        body = Square(0.9, color=ACCENT, fill_color="#0F172A", fill_opacity=1).rotate(theta).move_to(centre)
+        group.add(ramp, body)
+    else:
+        centre = np.array([0.0, 0.0, 0.0])
+        body = (Circle(0.5, color=ACCENT, fill_color="#0F172A", fill_opacity=1) if p["object"] == "ball"
+                else Square(1.0, color=ACCENT, fill_color="#0F172A", fill_opacity=1))
+        group.add(Line(LEFT * 2.8 + DOWN * 0.5, RIGHT * 2.8 + DOWN * 0.5, color=MUTED, stroke_width=3), body)
+    group.add(Dot(centre, radius=0.06, color=WHITE))
+    biggest = max(force["magnitude"] for force in p["forces"])
+    for force in p["forces"]:
+        unit = _direction(force["angleDeg"])
+        length = max(MIN_ARROW, 2.6 * force["magnitude"] / biggest)
+        color = FORCE_COLORS[force["name"]]
+        tip = centre + unit * length
+        group.add(Arrow(centre, tip, buff=0, color=color, stroke_width=5, tip_length=0.2, max_tip_length_to_length_ratio=0.4))
+        group.add(text(f"{force['name']} {fmt(force['magnitude'])} N", 20, color).next_to(tip, unit, buff=0.12))
+    if p.get("showNet"):
+        magnitude, angle = net_force(p["forces"])
+        if magnitude < 1e-6:
+            group.add(text("net force = 0 (balanced)", 24, ACCENT).next_to(group, DOWN, buff=0.4))
+        else:
+            unit = _direction(angle)
+            tip = centre + unit * max(MIN_ARROW, 2.6 * magnitude / biggest)
+            net = DashedLine(centre, tip, color=ACCENT, stroke_width=5, dash_length=0.12)
+            net.add_tip(tip_length=0.2)
+            group.add(net, text(f"net {fmt(magnitude)} N", 22, ACCENT).next_to(tip, unit, buff=0.12))
+    return group

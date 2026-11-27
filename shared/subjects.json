@@ -79,7 +79,8 @@
         "flow",
         "compare",
         "term_card",
-        "vector_field"
+        "vector_field",
+        "free_body"
       ]
     },
     "math": {

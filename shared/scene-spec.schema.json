@@ -977,6 +977,84 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "free_body"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "object",
+                "forces"
+              ],
+              "properties": {
+                "object": {
+                  "enum": [
+                    "box",
+                    "ball",
+                    "block_on_incline"
+                  ]
+                },
+                "inclineDeg": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 80
+                },
+                "forces": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "magnitude",
+                      "angleDeg"
+                    ],
+                    "properties": {
+                      "name": {
+                        "enum": [
+                          "gravity",
+                          "normal",
+                          "friction",
+                          "tension",
+                          "applied",
+                          "drag",
+                          "spring"
+                        ]
+                      },
+                      "magnitude": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000
+                      },
+                      "angleDeg": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 360
+                      }
+                    }
+                  }
+                },
+                "showNet": {
+                  "type": "boolean"
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

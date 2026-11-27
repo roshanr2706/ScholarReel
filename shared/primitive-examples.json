@@ -298,5 +298,34 @@
         }
       }
     }
+  },
+  "free_body": {
+    "hint": "Forces on one object, drawn to scale from its centre. angleDeg is standard position (0 = right, 90 = up, 270 = down; an incline rises to the right at inclineDeg). Gravity points at 270, the normal force at 90 + inclineDeg, friction along the surface. Set showNet to draw the computed net force, and claimed to the net force in N when the narration states it.",
+    "visual": {
+      "primitive": "free_body",
+      "params": {
+        "object": "block_on_incline",
+        "inclineDeg": 30,
+        "forces": [
+          {
+            "name": "gravity",
+            "magnitude": 49,
+            "angleDeg": 270
+          },
+          {
+            "name": "normal",
+            "magnitude": 42.4,
+            "angleDeg": 120
+          },
+          {
+            "name": "friction",
+            "magnitude": 10,
+            "angleDeg": 30
+          }
+        ],
+        "showNet": true,
+        "claimed": 14.5
+      }
+    }
   }
 }

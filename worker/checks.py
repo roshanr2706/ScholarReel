@@ -160,3 +160,9 @@ def _reaction(params):
             common = gcd(common, item["coef"])
     if common > 1:
         raise ValueError(f"reaction: divide every coefficient by {common}")
+
+
+@register("free_body")
+def _free_body(params):
+    from .mechanics import check_free_body
+    return check_free_body(params)
