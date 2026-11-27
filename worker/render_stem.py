@@ -212,3 +212,52 @@ def draw_flow(p):
                 normal = -normal
             group.add(text(edge["label"], 18, MUTED).next_to(middle, normal, buff=0.1))
     return group
+
+
+def _species(item, size):
+    parts = []
+    if item["coef"] != 1:
+        parts.append((str(item["coef"]), "base"))
+    parts += formula_segments(item["formula"])
+    piece = rich(parts, size)
+    if item.get("state"):
+        return VGroup(piece, rich([(f"({item['state']})", "base")], int(size * 0.7), MUTED)).arrange(RIGHT, buff=0.05, aligned_edge=DOWN)
+    return piece
+
+
+def _side(items, size):
+    group = VGroup()
+    for index, item in enumerate(items):
+        if index:
+            group.add(text("+", size))
+        group.add(_species(item, size))
+    return group.arrange(RIGHT, buff=0.22)
+
+
+def _reaction_arrow(kind, conditions):
+    if kind == "equilibrium":
+        top = Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.16).shift(UP * 0.09)
+        bottom = Arrow(RIGHT * 0.7, LEFT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.16).shift(DOWN * 0.09)
+        arrow = VGroup(top, bottom)
+    else:
+        arrow = VGroup(Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.2))
+    if conditions:
+        arrow.add(text(conditions, 18, MUTED).next_to(arrow, UP, buff=0.12))
+    return arrow
+
+
+@draw("reaction")
+def draw_reaction(p):
+    size = 36
+    left, right = _side(p["reactants"], size), _side(p["products"], size)
+    arrow = _reaction_arrow(p.get("arrow", "forward"), p.get("conditions"))
+    row = VGroup(left, arrow, right).arrange(RIGHT, buff=0.3)
+    if row.width > 7.6:  # wrap the products under the arrow rather than shrinking the text
+        top = VGroup(left, arrow).arrange(RIGHT, buff=0.3)
+        right.next_to(top, DOWN, buff=0.45).align_to(arrow, LEFT)
+        row = VGroup(top, right)
+    items = [row]
+    if p.get("deltaH"):
+        value = fmt(p["deltaH"]["value"]).replace("-", "−")
+        items.append(text(f"ΔH = {value} {p['deltaH']['unit']}", 26, MUTED))
+    return VGroup(*items).arrange(DOWN, buff=0.5)

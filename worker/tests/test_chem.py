@@ -51,5 +51,33 @@ class FormulaTests(unittest.TestCase):
         self.assertEqual(sorted(e["z"] for e in ELEMENTS.values()), list(range(1, 119)))
 
 
+def rx(left, right, **extra):
+    side = lambda items: [{"coef": c, "formula": f} for c, f in items]
+    return {"primitive": "reaction", "params": {"reactants": side(left), "products": side(right), "arrow": "forward", **extra}}
+
+
+class ReactionTests(unittest.TestCase):
+    def test_balanced_reactions_pass(self):
+        from worker.engine import validate_visual
+        validate_visual(rx([(2, "H2"), (1, "O2")], [(2, "H2O")]))
+        validate_visual(rx([(1, "Fe^3+"), (1, "e^-")], [(1, "Fe^2+")]))  # half-reaction with electrons
+        validate_visual(rx([(1, "CH4(g)"), (2, "O2(g)")], [(1, "CO2(g)"), (2, "H2O(l)")], deltaH={"value": -890, "unit": "kJ/mol"}))
+
+    def test_reaction_errors(self):
+        from worker.engine import validate_visual
+        with self.assertRaisesRegex(ValueError, "reaction: not balanced: H is 2 on the left and 4 on the right"):
+            validate_visual(rx([(1, "H2"), (1, "O2")], [(2, "H2O")]))
+        with self.assertRaisesRegex(ValueError, "reaction: divide every coefficient by 2"):
+            validate_visual(rx([(4, "H2"), (2, "O2")], [(4, "H2O")]))
+        with self.assertRaisesRegex(ValueError, "reaction: Unknown element 'Xy'"):
+            validate_visual(rx([(1, "Xy")], [(1, "Xy")]))
+        with self.assertRaisesRegex(ValueError, "reaction: both sides are the same"):
+            validate_visual(rx([(1, "H2O")], [(1, "H2O")]))
+        twice = rx([(2, "H2"), (1, "O2")], [(2, "H2O(l)")])
+        twice["params"]["products"][0]["state"] = "l"
+        with self.assertRaisesRegex(ValueError, r"reaction: give the state of H2O\(l\) once"):
+            validate_visual(twice)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -132,3 +132,31 @@ def _plot(params):
 def _flow(params):
     from .flowgraph import check_flow
     check_flow(params)
+
+
+@register("reaction")
+def _reaction(params):
+    from math import gcd
+    from .chem import check_balance, parse_formula
+    sides = (params["reactants"], params["products"])
+    for side in sides:
+        for item in side:
+            try:
+                species = parse_formula(item["formula"])
+            except ValueError as error:
+                raise ValueError(f"reaction: {error}") from None
+            if item.get("state") and species.state:
+                raise ValueError(f"reaction: give the state of {item['formula']} once")
+    key = lambda side: sorted((item["coef"], item["formula"]) for item in side)
+    if key(sides[0]) == key(sides[1]):
+        raise ValueError("reaction: both sides are the same")
+    try:
+        check_balance(*([(item["coef"], item["formula"]) for item in side] for side in sides))
+    except ValueError as error:
+        raise ValueError(f"reaction: not balanced: {error}") from None
+    common = 0
+    for side in sides:
+        for item in side:
+            common = gcd(common, item["coef"])
+    if common > 1:
+        raise ValueError(f"reaction: divide every coefficient by {common}")

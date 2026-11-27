@@ -260,5 +260,43 @@
         ]
       }
     }
+  },
+  "reaction": {
+    "hint": "A balanced chemical equation (checked atom by atom and for charge; coefficients in lowest terms). Formulas like CH4, SO4^2-, Fe^3+, e^- for electrons; state as a separate field.",
+    "visual": {
+      "primitive": "reaction",
+      "params": {
+        "reactants": [
+          {
+            "coef": 1,
+            "formula": "CH4",
+            "state": "g"
+          },
+          {
+            "coef": 2,
+            "formula": "O2",
+            "state": "g"
+          }
+        ],
+        "products": [
+          {
+            "coef": 1,
+            "formula": "CO2",
+            "state": "g"
+          },
+          {
+            "coef": 2,
+            "formula": "H2O",
+            "state": "l"
+          }
+        ],
+        "arrow": "forward",
+        "conditions": "combustion",
+        "deltaH": {
+          "value": -890,
+          "unit": "kJ/mol"
+        }
+      }
+    }
   }
 }

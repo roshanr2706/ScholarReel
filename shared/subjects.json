@@ -32,7 +32,8 @@
         "plot",
         "flow",
         "compare",
-        "term_card"
+        "term_card",
+        "reaction"
       ]
     },
     "chemistry": {
@@ -53,7 +54,8 @@
         "plot",
         "flow",
         "compare",
-        "term_card"
+        "term_card",
+        "reaction"
       ]
     },
     "physics": {
