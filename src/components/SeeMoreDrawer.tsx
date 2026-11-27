@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, X } from 'lucide-react'
+import { Download, Flag, X } from 'lucide-react'
+import { FeedbackList } from './FeedbackList'
 import type { Video } from '../types'
 import { useStore } from '../store'
 import { describeSay, pacingHealthy, sayRows } from '../lib/engine'
@@ -7,16 +8,22 @@ import { hookInfo } from '../lib/labels'
 import { CourseTag } from './ui'
 import { apiUrl } from '../lib/api'
 
-type View = 'series' | 'beats' | 'source'
+export type DrawerView = 'series' | 'beats' | 'feedback' | 'source'
+type View = DrawerView
 const VIEWS: { id: View; label: string }[] = [
   { id: 'series', label: 'Episodes' },
   { id: 'beats', label: 'Script' },
+  { id: 'feedback', label: 'Feedback' },
   { id: 'source', label: 'Source' },
 ]
 
-export function SeeMoreDrawer({ video, onClose, onOpenVideo }: { video: Video; onClose: () => void; onOpenVideo: (id: string) => void }) {
+export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialView = 'series', reloadKey = 0 }: {
+  video: Video; onClose: () => void; onOpenVideo: (id: string) => void
+  /** Opens the report sheet on this sentence; absent when this person can't report the reel. */
+  onReport?: (sentenceIndex: number) => void; initialView?: View; reloadKey?: number
+}) {
   const { state } = useStore()
-  const [view, setView] = useState<View>('series')
+  const [view, setView] = useState<View>(initialView)
   const [source, setSource] = useState('Loading source…')
 
   useEffect(() => {
@@ -116,7 +123,15 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo }: { video: Video; o
                       <span className="ml-auto">{r.durationSec.toFixed(1)}s</span>
                       <span className={pacingHealthy(r.pacing) ? 'text-[#25936a]' : 'text-rose'} title="Pacing">{r.pacing.toFixed(2)}x</span>
                     </div>
-                    <p className="mt-1 text-[15px] text-ink">{r.sentence}</p>
+                    <div className="mt-1 flex items-start gap-2">
+                      <p className="flex-1 text-[15px] text-ink">{r.sentence}</p>
+                      {onReport && video.sayRows && (
+                        <button type="button" onClick={() => onReport(i)} aria-label={`Report a problem with: ${r.sentence}`}
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-faint hover:bg-paper hover:text-rose">
+                          <Flag className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                     {changed && <p className="mt-1 text-xs font-semibold text-lilac-deep">Spoken as: “{describeSay(r.say)}”</p>}
                   </div>
                 )
@@ -124,6 +139,8 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo }: { video: Video; o
               <p className="px-1 pt-1 text-xs font-semibold text-faint">{video.origin === 'upload' ? 'This finished video was uploaded without a transcript or beat timings.' : video.measured ? 'Times come from the recorded voice, including a short pause after each sentence.' : 'Durations and pacing are estimates until the pipeline measures real audio.'}</p>
             </div>
           )}
+
+          {view === 'feedback' && <FeedbackList video={video} reloadKey={reloadKey} />}
 
           {view === 'source' && (
             <div>

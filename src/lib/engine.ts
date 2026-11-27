@@ -43,6 +43,17 @@ export function beatIndexAt(video: Video, t: number): number {
   return -1
 }
 
+/** Index into video.sayRows of the sentence spoken at time t (the last one during the fade). */
+export function sentenceIndexAt(video: Video, t: number): number {
+  const rows = video.sayRows ?? []
+  let start = 0
+  for (let i = 0; i < rows.length; i++) {
+    start += rows[i].durationSec
+    if (t < start) return i
+  }
+  return Math.max(0, rows.length - 1)
+}
+
 /** Plain-words view of a spoken string: `[term](/phonemes/)` becomes `term (phonemes)`. */
 export function describeSay(say: string): string {
   return say.replace(/\[([^\]]+)\]\(\/([^/)]+)\/\)/g, '$1 ($2)')

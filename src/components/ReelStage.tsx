@@ -23,7 +23,7 @@ export function ReelHeader({ video, compact = false }: { video: Video; compact?:
  * The 9:16 frame. Plays media/<id>.mp4 when it exists; otherwise shows a
  * timeline preview (header, current sentence, progress bar) driven by a clock.
  */
-export function ReelStage({ video }: { video: Video }) {
+export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number) => void }) {
   const total = totalDuration(video)
   const ref = useRef<HTMLVideoElement>(null)
   const [hasMp4, setHasMp4] = useState(true)
@@ -53,6 +53,8 @@ export function ReelStage({ video }: { video: Video }) {
       setPlaying((p) => !p)
     }
   }
+
+  useEffect(() => { onTime?.(t) }, [t, onTime])
 
   const beatIndex = beatIndexAt(video, t)
   const beat = beatIndex >= 0 ? video.beats[beatIndex] : null
