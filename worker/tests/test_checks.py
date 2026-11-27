@@ -95,6 +95,17 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Generic-content rule violated"):
                 validate_spec(spec, "CPSC 213", "puzzle")
 
+    def test_all_problems_are_reported_together(self):  # one error per retry ran DeepSeek out of its 3 tries
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][0]["visual"]["params"]["highlight"] = 7
+        for beat in spec["beats"]:  # too long overall, but each beat stays under the schema's 900 characters
+            beat["narration"] += " " + " ".join(["Bytes sit in memory one after another."] * 4)
+        with self.assertRaises(ValueError) as caught:
+            validate_spec(spec, "CPSC 213", "puzzle")
+        message = str(caught.exception)
+        self.assertIn("byte_row: highlight is outside the data", message)
+        self.assertIn("Estimated duration", message)
+
     def test_existing_cs_specs_unchanged(self):
         validate_spec(json.loads(EXAMPLE.read_text(encoding="utf-8")), "CPSC 213", "puzzle")
         for primitive in ("byte_row", "code_block"):

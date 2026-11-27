@@ -98,13 +98,21 @@ def validate_spec(spec, course_code=None, hook_style=None):
     if course_code and re.sub(r"\s+", "", course_code).lower() in re.sub(r"\s+", "", content).lower():
         raise ValueError("Course code must not appear in content")
     from .checks import check_beat
+    # Collect every beat and length problem, so one model retry can fix them all instead of one per retry.
+    problems = []
     for index, beat in enumerate(spec["beats"]):
-        check_beat(index, beat)
+        try:
+            check_beat(index, beat)
+        except ValueError as error:
+            problems.append(str(error))
     words = sum(len(apply_say_table(beat["narration"]).split()) for beat in spec["beats"])
     clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
     estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC
     if not 45 <= estimate <= 80:
-        raise ValueError(f"Estimated duration {estimate:.1f}s is outside 45–80s; aim for 125–175 spoken words")
+        problems.append(f"Estimated duration {estimate:.1f}s is outside 45–80s; the narration has {words} spoken words, "
+                        "aim for 125–175")
+    if problems:
+        raise ValueError("; ".join(problems))
     return spec
 
 
