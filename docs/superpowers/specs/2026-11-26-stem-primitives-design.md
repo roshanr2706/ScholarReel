@@ -117,7 +117,7 @@ Each batch is shippable on its own and adds smoke renders and tests.
 1. **Foundations and first five:** filtered menus, formula/unit typesetting, `elements.json`, the semantic-check registry with claim checks, plus `plot`, `flow`, `reaction`, `free_body`, `punnett`. Also `term_card`, `compare` and the extended `equation`, which are small.
 2. **Most-used next:** `molecule` (RDKit), `energy_diagram`, `orbital_diagram`, `periodic_table`, `dimensional_analysis`, `sequence`, `pedigree`, `wave`, `circuit`, `vector_add`, `projectile`.
 3. **Computed specialists:** `titration_curve`, `ice_table`, `lewis_structure`, `vsepr_shape`, `phase_diagram`, `ray_diagram`, `collision`, `energy_bars`, `oscillator`, `field_lines`, `gel`, `tree`, `membrane_transport`, `hardy_weinberg`, `bar_chart`, `scale_bar`, `preset_graph`.
-4. **`bio_diagram` templates:** last, because each template is hand-drawn artwork.
+4. **`bio_diagram` from a curated SVG library** (changed 2026-11-27): licence-checked scientific SVGs (e.g. BioIcons, Servier) loaded with Manim's `SVGMobject`, each with fixed part names so labels can only name parts that exist. Most are CC-BY, so every asset gets a licence record and a burned-in credit. Curating the set is manual work, which is why it stays last.
 
 ## Testing
 - `worker/tests/render_smoke.py` renders every primitive at low resolution. Each one is inspected visually once when it lands, to check fit, overlap and labels.
@@ -137,6 +137,22 @@ Exact bounds per primitive, the layout algorithms (flow, pedigree, tree), the co
 1. ~~Is RDKit acceptable as a dependency?~~ **Decided 2026-11-26: yes.** Add `rdkit` to `worker/requirements.txt`; `molecule` ships in batch 2 as planned.
 2. ~~Should a course's subject family be editable in the UI?~~ **Decided 2026-11-26: no.** v1 uses only the prefix and title-keyword mapping in `shared/subjects.json`, with no `subject` column and no UI. A wrong mapping is fixed by editing that file.
 3. ~~Should the claim check also look for the number in the narration?~~ **Decided 2026-11-26: yes.** See the narration check under Design §1.
+
+## Decisions on outside ideas (2026-11-27)
+- **Next, in [reel quality and looks](2026-11-27-reel-quality-and-looks-design.md):** layout overlap/overflow checks, word-level timing from Kokoro's own timestamps (verified: the voice server's `/dev/captioned_speech`), per-beat render caching, and several looks. The looks reverse an earlier "one look only" call: not every reel should look like 3Blue1Brown.
+- **RDKit:** batch 2, as planned.
+- **Simulations** (seeded genetic drift, recorded sorting traces) are built as primitives in this renderer, not a separate system.
+- **Statistics primitives** (distribution, histogram, regression) go in a later batch. CS ones (stack, heap, linked list, code trace) go in a CS batch.
+- **Only if live reels show a need:** a visual-director planning call, a judge that checks claims against the uploaded notes, and Graphviz/ELK once graphs exceed what `flow` lays out.
+- **No:**
+  - Remotion, Motion Canvas or a second renderer
+  - Blender, Three.js, 3Dmol or Mol\*
+  - AI-generated images or video
+  - physics engines or SPICE
+  - SymPy checks
+  - Vega/D3, Lottie or Shiki
+  - Redis, BullMQ or Celery
+  - vision-model frame review
 
 ## Later
 - Animation within a sentence (forces appearing one by one, a wave travelling, a reaction arrow drawing) once static primitives are proven.
