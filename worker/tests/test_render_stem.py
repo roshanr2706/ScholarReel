@@ -88,6 +88,29 @@ class RenderStemTests(unittest.TestCase):
         finally:
             use_look(None)
 
+    def test_beat_scene_is_exactly_its_frames(self):  # static waits round down in Manim, animations round up
+        from manim import tempconfig
+        from worker.looks import use_look
+        from worker.render_spec import BeatScene
+
+        class Beat(BeatScene):
+            spec = {"series": "Forces", "episode": 1, "total": 1, "title": "Ramp", "look": "paper",
+                    "beats": [{"segment": "concept", "narration": "Second.", "visual": EXAMPLES["free_body"]["visual"]}]}
+            timings = [{"beatIndex": 0, "segment": "concept", "sentence": "Second.", "audioDurationSec": 1.8,
+                        "durationSec": 2.0, "words": []}]
+        try:
+            with tempconfig({"dry_run": True, "frame_rate": 30, "disable_caching": True}):
+                scene = Beat()
+                scene.render()
+            self.assertAlmostEqual(scene.renderer.time, 2.0, delta=0.5 / 30)
+            Beat.is_last = True
+            with tempconfig({"dry_run": True, "frame_rate": 30, "disable_caching": True}):
+                scene = Beat()
+                scene.render()
+            self.assertAlmostEqual(scene.renderer.time, 3.5, delta=0.5 / 30)
+        finally:
+            use_look(None)
+
     def test_formula_has_subscript_below_baseline(self):
         from worker.render_stem import formula
         group = formula("H2O")

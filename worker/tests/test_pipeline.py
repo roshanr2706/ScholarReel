@@ -34,6 +34,43 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(seen["spec"], {"rewritten": True})
             self.assertEqual((metadata["version"], metadata["replaces"]), (2, "src"))
 
+    def test_regenerate_renders_only_changed_beats(self):
+        from worker import pipeline
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["look"] = "night"
+        timings = [{"beatIndex": i, "segment": b["segment"], "sentence": b["narration"], "audioDurationSec": 13.0,
+                    "durationSec": 13.2, "pacing": 13.2 / 13, "file": f"{i:03}.wav", "words": []}
+                   for i, b in enumerate(spec["beats"])]
+        scenes = []
+
+        def fake_run(command, stop, timeout=1800, cwd=None):
+            if command[:3] == [pipeline.sys.executable, "-m", "manim"]:
+                media = Path(command[command.index("--media_dir") + 1])
+                names = [c for c in command if c.startswith("Beat")]
+                scenes.append(names)
+                for name in names:
+                    out = media / "videos" / "reel" / "1920p30" / f"{name}.mp4"
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_bytes(name.encode())
+            elif command[0] == "ffmpeg":
+                Path(command[-1]).write_bytes(b"out")
+            return ""
+
+        def fake_duration(path, stop):
+            return sum(row["durationSec"] for row in timings) + 1.5 if "final" in str(path) else 0.0
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline, "run", side_effect=fake_run),                 mock.patch.object(pipeline, "duration_of", side_effect=fake_duration),                 mock.patch.object(pipeline, "_check_clip"):
+            for sub in ("work/v1", "work/v2", "source", "media"):
+                (Path(tmp) / sub).mkdir(parents=True)
+            job = {"courseCode": "CPSC 213"}
+            pipeline.render_and_mux(job, spec, timings, "v1", tmp, lambda stage: None, None)
+            changed = copy.deepcopy(spec)
+            changed["beats"][2]["visual"]["params"]["highlight"] = 0
+            pipeline.render_and_mux(job, changed, timings, "v2", tmp, lambda stage: None, None)
+            self.assertEqual(scenes, [[f"Beat{i}" for i in range(len(spec["beats"]))], ["Beat2"]])
+            clips = (Path(tmp) / "work" / "v2" / "clips.txt").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(clips), len(spec["beats"]))
+
     def test_spec_and_unsafe_params(self):
         spec = json.loads(EXAMPLE.read_text())
         validate_spec(spec, "CPSC 213", "puzzle")

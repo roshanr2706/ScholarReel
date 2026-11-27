@@ -198,7 +198,45 @@ def play_beat(scene, beat, rows, advance):
     return [body, badge, state["caption"], *early, *(mobject for _, mobject, _ in parts)]
 
 
+def header(spec):
+    """Series line, title, rule and progress track: the same on every beat of a reel."""
+    series = text(f"{spec['series'].upper()}  {spec['episode']} / {spec['total']}", 23, look().muted).move_to(UP * 6.8)
+    title = text(spec["title"], 43).next_to(series, DOWN, buff=0.25)
+    rule = Line(LEFT * 3.8, RIGHT * 3.8, color=look().accent).next_to(title, DOWN, buff=0.35)
+    track = Line(LEFT * 3.8 + DOWN * 7.55, RIGHT * 3.8 + DOWN * 7.55, color=look().track, stroke_width=6)
+    return [series, title, rule, track]
+
+
+class BeatScene(Scene):
+    """One beat of a reel, rendered on its own so unchanged beats can be reused. The progress bar is drawn later by
+    ffmpeg over the joined clips; the last beat holds for the closing fade, which ffmpeg also draws."""
+    spec = None
+    timings = None
+    beat_index = 0
+    is_last = False
+
+    def setup(self):
+        self.camera.background_color = use_look(self.spec.get("look")).bg
+
+    def construct(self):
+        from .engine import FADE_SEC
+        rows = [row for row in self.timings if row["beatIndex"] == self.beat_index]
+        self.add(*header(self.spec))
+
+        def advance(animations, seconds):
+            # Manim rounds an animation's frame count up (np.arange) but a still frame's down (int()), so the
+            # nudge goes opposite ways: either way the clip gets exactly round(seconds * fps) frames.
+            if animations:
+                self.play(*animations, run_time=seconds - 1e-4, rate_func=linear)
+            else:
+                self.wait(seconds + 1e-4, frozen_frame=True)
+        play_beat(self, self.spec["beats"][self.beat_index], rows, advance)
+        if self.is_last:
+            self.wait(FADE_SEC + 1e-4, frozen_frame=True)
+
+
 class SpecScene(Scene):
+    """The whole reel as one scene: what the downloadable source renders."""
     spec = None
     timings = None
 
@@ -208,11 +246,8 @@ class SpecScene(Scene):
     def construct(self):
         spec, timings = self.spec, self.timings
         duration = sum(row["durationSec"] for row in timings)
-        series = text(f"{spec['series'].upper()}  {spec['episode']} / {spec['total']}", 23, look().muted).move_to(UP * 6.8)
-        title = text(spec["title"], 43).next_to(series, DOWN, buff=0.25)
-        rule = Line(LEFT * 3.8, RIGHT * 3.8, color=look().accent).next_to(title, DOWN, buff=0.35)
+        series, title, rule, track = header(spec)
         progress = ValueTracker(0)
-        track = Line(LEFT * 3.8 + DOWN * 7.55, RIGHT * 3.8 + DOWN * 7.55, color=look().track, stroke_width=6)
         fill = always_redraw(lambda: Line(LEFT * 3.8 + DOWN * 7.55,
             LEFT * 3.8 + RIGHT * max(0.0001, 7.6 * progress.get_value() / duration) + DOWN * 7.55,
             color=look().accent, stroke_width=6))
