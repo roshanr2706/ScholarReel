@@ -17,6 +17,18 @@ class RenderStemTests(unittest.TestCase):
                 self.assertGreater(body.width, 0)
                 self.assertFalse(any(isinstance(m, SingleStringMathTex) for m in body.get_family()))
 
+    def test_every_primitive_draws_in_every_look(self):
+        from worker.looks import LOOKS, use_look
+        from worker.render_spec import primitive
+        try:
+            for name in LOOKS:
+                use_look(name)
+                for example, item in EXAMPLES.items():
+                    with self.subTest(look=name, example=example):
+                        self.assertGreater(primitive(item["visual"]).width, 0)
+        finally:
+            use_look(None)
+
     def test_formula_has_subscript_below_baseline(self):
         from worker.render_stem import formula
         group = formula("H2O")

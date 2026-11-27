@@ -3,13 +3,11 @@ from html import escape
 import re
 import math
 import numpy as np
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Axes, Circle, RoundedRectangle, Square, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject,
-                   WHITE)
+from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Axes, Circle, RoundedRectangle, Square, DashedLine, Dot, Line, MarkupText, Polygon, VGroup, VMobject)
 from .chem import formula_segments
 from .numbers import fmt
-from .render_spec import ACCENT, MUTED, SERIF, text
-
-CURVE_COLORS = [ACCENT, "#34D399", "#FBBF24"]
+from .looks import look
+from .render_spec import text
 
 STEM_DRAW = {}
 
@@ -21,14 +19,16 @@ def draw(name):
     return wrap
 
 
-def rich(segments, size=32, color=WHITE):
+def rich(segments, size=32, color=None):
+    color = color or look().ink
     """Pango markup handles sub/superscripts on a shared baseline; every piece of text is escaped."""
     tags = {"base": "{}", "sub": "<sub>{}</sub>", "sup": "<sup>{}</sup>"}
     markup = "".join(tags[kind].format(escape(text, quote=False)) for text, kind in segments)
-    return MarkupText(markup, font=SERIF, font_size=size, color=color)
+    return MarkupText(markup, font=look().body_font, font_size=size, color=color, weight=look().weight)
 
 
-def formula(text, size=32, color=WHITE):
+def formula(text, size=32, color=None):
+    color = color or look().ink
     return rich(formula_segments(text), size, color)
 
 
@@ -37,7 +37,8 @@ def unit_segments(unit):
     return [(head, "base")] + ([(power, "sup")] if power else [])
 
 
-def unit_text(unit, size=26, color=MUTED):
+def unit_text(unit, size=26, color=None):
+    color = color or look().muted
     return rich(unit_segments(unit), size, color)
 
 
@@ -47,15 +48,16 @@ def symbol_segments(symbol):
     return [(match[1], "base"), (match[2], "sub")] if match else [(symbol, "base")]
 
 
-def quantity_line(symbol, value, unit, size=30, color=WHITE):
+def quantity_line(symbol, value, unit, size=30, color=None):
+    color = color or look().ink
     return rich(symbol_segments(symbol) + [(f" = {fmt(value)} ", "base")] + unit_segments(unit), size, color)
 
 
 @draw("term_card")
 def draw_term_card(p):
-    items = [text(p["term"], 48, ACCENT), text(p["definition"], 30)]
+    items = [text(p["term"], 48, look().accent), text(p["definition"], 30)]
     if p.get("example"):
-        items.append(text(f"e.g. {p['example']}", 26, MUTED))
+        items.append(text(f"e.g. {p['example']}", 26, look().muted))
     return VGroup(*items).arrange(DOWN, buff=0.45)
 
 
@@ -68,14 +70,14 @@ def draw_compare(p):
         for index, cell in enumerate(group):
             cell.move_to(RIGHT * (index - (count - 1) / 2) * width)
         return group
-    rows = [row([c["heading"] for c in p["columns"]], 30, ACCENT)]
-    rows += [row(r["cells"], 24, WHITE) for r in p["rows"]]
+    rows = [row([c["heading"] for c in p["columns"]], 30, look().accent)]
+    rows += [row(r["cells"], 24, look().ink) for r in p["rows"]]
     table = VGroup(*rows).arrange(DOWN, buff=0.45)
     for r in rows:  # keep columns aligned after arrange() recentres each row
         for index, cell in enumerate(r):
             cell.set_x((index - (count - 1) / 2) * width)
-    rule = Line(LEFT * 3.8, RIGHT * 3.8, color=MUTED, stroke_width=2).next_to(rows[0], DOWN, buff=0.2)
-    dividers = VGroup(*(Line(UP * table.height / 2, DOWN * table.height / 2, color="#334155", stroke_width=2)
+    rule = Line(LEFT * 3.8, RIGHT * 3.8, color=look().muted, stroke_width=2).next_to(rows[0], DOWN, buff=0.2)
+    dividers = VGroup(*(Line(UP * table.height / 2, DOWN * table.height / 2, color=look().track, stroke_width=2)
                         .move_to(table).set_x((index + 1 - count / 2) * width) for index in range(count - 1)))
     return VGroup(table, rule, dividers)
 
@@ -85,10 +87,10 @@ def draw_equation(p):
     symbol, value, unit = solve(p["formula"], p["given"])
     items = [text(FORMULAS[p["formula"]]["display"], 40)]
     if p.get("label"):
-        items.append(text(p["label"], 24, MUTED))
-    items += [quantity_line(g["symbol"], g["value"], g["unit"], 28, MUTED) for g in p["given"]]
-    items += [text(step, 26, WHITE) for step in p.get("steps", [])]
-    items.append(quantity_line(symbol, value, unit, 40, ACCENT))
+        items.append(text(p["label"], 24, look().muted))
+    items += [quantity_line(g["symbol"], g["value"], g["unit"], 28, look().muted) for g in p["given"]]
+    items += [text(step, 26, look().ink) for step in p.get("steps", [])]
+    items.append(quantity_line(symbol, value, unit, 40, look().accent))
     return VGroup(*items).arrange(DOWN, buff=0.35)
 
 
@@ -105,19 +107,19 @@ def draw_plot(p):
     fy = (lambda v: math.log10(v)) if log_y else (lambda v: v)
     x0, x1, y0, y1 = fx(x["min"]), fx(x["max"]), fy(y["min"]), fy(y["max"])
     axes = Axes(x_range=[x0, x1, (x1 - x0) / 4], y_range=[y0, y1, (y1 - y0) / 4], x_length=6.4, y_length=4.4, tips=False,
-                axis_config={"include_numbers": False, "color": MUTED, "stroke_width": 2})
+                axis_config={"include_numbers": False, "color": look().muted, "stroke_width": 2})
     point = lambda vx, vy: axes.c2p(fx(vx), fy(vy))
     inside_y = lambda v: y["min"] <= v <= y["max"] and (not log_y or v > 0)
     group = VGroup(axes)
     mid = lambda a: math.sqrt(a["min"] * a["max"]) if a.get("scale") == "log" else (a["min"] + a["max"]) / 2
     for value in (x["min"], mid(x), x["max"]):
-        group.add(text(fmt(value), 18, MUTED).next_to(point(value, y["min"]), DOWN, buff=0.15))
+        group.add(text(fmt(value), 18, look().muted).next_to(point(value, y["min"]), DOWN, buff=0.15))
     for value in (y["min"], mid(y), y["max"]):
-        group.add(text(fmt(value), 18, MUTED).next_to(point(x["min"], value), LEFT, buff=0.15))
-    group.add(text(_axis_label(x), 22, MUTED).next_to(axes, DOWN, buff=0.6))
-    group.add(text(_axis_label(y), 22, MUTED).next_to(axes, UP, buff=0.25).align_to(axes, LEFT))
+        group.add(text(fmt(value), 18, look().muted).next_to(point(x["min"], value), LEFT, buff=0.15))
+    group.add(text(_axis_label(x), 22, look().muted).next_to(axes, DOWN, buff=0.6))
+    group.add(text(_axis_label(y), 22, look().muted).next_to(axes, UP, buff=0.25).align_to(axes, LEFT))
     for index, curve in enumerate(p["curves"]):
-        color = CURVE_COLORS[index]
+        color = look().curves[index]
         if curve["family"] == "points":
             for px, py in curve["points"]:
                 group.add(Dot(point(px, py), radius=0.06, color=color))
@@ -137,16 +139,16 @@ def draw_plot(p):
         if kind in ("vline", "hline"):
             start, end = ((point(marker["x"], y["min"]), point(marker["x"], y["max"])) if kind == "vline"
                           else (point(x["min"], marker["y"]), point(x["max"], marker["y"])))
-            group.add(DashedLine(start, end, color=WHITE, stroke_width=2))
+            group.add(DashedLine(start, end, color=look().ink, stroke_width=2))
             if label:
-                group.add(text(label, 18, WHITE).next_to(end, UP if kind == "vline" else DOWN + LEFT, buff=0.1))
+                group.add(text(label, 18, look().ink).next_to(end, UP if kind == "vline" else DOWN + LEFT, buff=0.1))
         elif kind == "point":
             curve = p["curves"][marker.get("curve", 0)]
             vy = value_at(curve, marker["x"])
             if math.isfinite(vy) and inside_y(vy):
-                group.add(Dot(point(marker["x"], vy), radius=0.09, color=WHITE))
+                group.add(Dot(point(marker["x"], vy), radius=0.09, color=look().ink))
                 if label:
-                    group.add(text(label, 18, WHITE).next_to(point(marker["x"], vy), UP + RIGHT, buff=0.1))
+                    group.add(text(label, 18, look().ink).next_to(point(marker["x"], vy), UP + RIGHT, buff=0.1))
         elif kind == "area":
             curve = p["curves"][marker.get("curve", 0)]
             base = min(max(0, y["min"]), y["max"]) if not log_y else y["min"]
@@ -154,9 +156,9 @@ def draw_plot(p):
             tops = [point(vx, min(max(vy, y["min"]), y["max"])) for vx, vy in span]
             if len(tops) > 1:
                 outline = [point(span[0][0], base)] + tops + [point(span[-1][0], base)]
-                group.add(Polygon(*outline, stroke_width=0, fill_color=CURVE_COLORS[marker.get("curve", 0)], fill_opacity=0.3))
+                group.add(Polygon(*outline, stroke_width=0, fill_color=look().curves[marker.get("curve", 0)], fill_opacity=0.3))
                 if label:
-                    group.add(text(label, 18, WHITE).move_to(Polygon(*outline).get_center()))
+                    group.add(text(label, 18, look().ink).move_to(Polygon(*outline).get_center()))
     return group
 
 
@@ -172,10 +174,10 @@ def draw_flow(p):
     group = VGroup()
     for node in p["nodes"]:
         x, y = spots[node["id"]]
-        label = text(node["label"], 22, WHITE, width=width - 0.2)
+        label = text(node["label"], 22, look().ink, width=width - 0.2)
         if label.height > height - 0.12:
             label.scale_to_fit_height(height - 0.12)
-        box = RoundedRectangle(width=width, height=height, corner_radius=0.12, color=ACCENT, stroke_width=3)
+        box = RoundedRectangle(width=width, height=height, corner_radius=0.12, color=look().accent, stroke_width=3)
         box.move_to([x, y, 0])
         label.move_to(box)
         boxes[node["id"]] = box
@@ -196,14 +198,14 @@ def draw_flow(p):
         a, b = exit(start, 1), exit(end, -1)
         if ((b - a) @ unit) <= 0.15:
             continue
-        arrow = Arrow(a, b, buff=0, color=MUTED, stroke_width=3, tip_length=0.18, max_tip_length_to_length_ratio=0.3)
+        arrow = Arrow(a, b, buff=0, color=look().muted, stroke_width=3, tip_length=0.18, max_tip_length_to_length_ratio=0.3)
         group.add(arrow)
         if edge.get("label"):
             normal = np.array([-unit[1], unit[0], 0.0])
             middle = (a + b) / 2
             if normal[0] * middle[0] + normal[1] * middle[1] < 0:  # put the label on the outside of the diagram
                 normal = -normal
-            group.add(text(edge["label"], 18, MUTED).next_to(middle, normal, buff=0.1))
+            group.add(text(edge["label"], 18, look().muted).next_to(middle, normal, buff=0.1))
     return group
 
 
@@ -214,7 +216,7 @@ def _species(item, size):
     parts += formula_segments(item["formula"])
     piece = rich(parts, size)
     if item.get("state"):
-        return VGroup(piece, rich([(f"({item['state']})", "base")], int(size * 0.7), MUTED)).arrange(RIGHT, buff=0.05, aligned_edge=DOWN)
+        return VGroup(piece, rich([(f"({item['state']})", "base")], int(size * 0.7), look().muted)).arrange(RIGHT, buff=0.05, aligned_edge=DOWN)
     return piece
 
 
@@ -229,13 +231,13 @@ def _side(items, size):
 
 def _reaction_arrow(kind, conditions):
     if kind == "equilibrium":
-        top = Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.16).shift(UP * 0.09)
-        bottom = Arrow(RIGHT * 0.7, LEFT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.16).shift(DOWN * 0.09)
+        top = Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=look().ink, stroke_width=3, tip_length=0.16).shift(UP * 0.09)
+        bottom = Arrow(RIGHT * 0.7, LEFT * 0.7, buff=0, color=look().ink, stroke_width=3, tip_length=0.16).shift(DOWN * 0.09)
         arrow = VGroup(top, bottom)
     else:
-        arrow = VGroup(Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=WHITE, stroke_width=3, tip_length=0.2))
+        arrow = VGroup(Arrow(LEFT * 0.7, RIGHT * 0.7, buff=0, color=look().ink, stroke_width=3, tip_length=0.2))
     if conditions:
-        arrow.add(text(conditions, 18, MUTED).next_to(arrow, UP, buff=0.12))
+        arrow.add(text(conditions, 18, look().muted).next_to(arrow, UP, buff=0.12))
     return arrow
 
 
@@ -252,13 +254,22 @@ def draw_reaction(p):
     items = [row]
     if p.get("deltaH"):
         value = fmt(p["deltaH"]["value"]).replace("-", "−")
-        items.append(text(f"ΔH = {value} {p['deltaH']['unit']}", 26, MUTED))
+        items.append(text(f"ΔH = {value} {p['deltaH']['unit']}", 26, look().muted))
     return VGroup(*items).arrange(DOWN, buff=0.5)
 
 
 MIN_ARROW = 0.8  # long enough to clear the block; labels carry the exact magnitude
-FORCE_COLORS = {"gravity": "#FB7185", "normal": "#34D399", "friction": "#FBBF24", "tension": "#C084FC",
-                "applied": WHITE, "drag": "#FBBF24", "spring": "#C084FC"}
+BRIGHT_FORCES = {"gravity": "#FB7185", "normal": "#34D399", "friction": "#FBBF24", "tension": "#C084FC",
+                 "drag": "#FBBF24", "spring": "#C084FC"}
+INK_FORCES = {"gravity": "#BE123C", "normal": "#047857", "friction": "#B45309", "tension": "#7C3AED",
+              "drag": "#B45309", "spring": "#7C3AED"}
+
+
+def force_color(kind):
+    """Each force kind keeps its colour across looks; the light look uses darker inks of the same hues."""
+    if kind == "applied":
+        return look().ink
+    return (INK_FORCES if look().name == "paper" else BRIGHT_FORCES)[kind]
 
 
 def _direction(degrees):
@@ -274,36 +285,36 @@ def draw_free_body(p):
         theta = math.radians(p["inclineDeg"])
         run, rise = 5.6 * math.cos(theta), 5.6 * math.sin(theta)
         bottom = np.array([-run / 2, -rise / 2, 0.0])
-        ramp = Polygon(bottom, bottom + [run, 0, 0], bottom + [run, rise, 0], color=MUTED, fill_color="#1E293B",
+        ramp = Polygon(bottom, bottom + [run, 0, 0], bottom + [run, rise, 0], color=look().muted, fill_color=look().panel,
                        fill_opacity=1, stroke_width=3)
         along, normal = _direction(p["inclineDeg"]), _direction(90 + p["inclineDeg"])
         centre = bottom + along * 2.8 + normal * 0.45
-        body = Square(0.9, color=ACCENT, fill_color="#0F172A", fill_opacity=1).rotate(theta).move_to(centre)
+        body = Square(0.9, color=look().accent, fill_color=look().panel, fill_opacity=1).rotate(theta).move_to(centre)
         group.add(ramp, body)
     else:
         centre = np.array([0.0, 0.0, 0.0])
-        body = (Circle(0.5, color=ACCENT, fill_color="#0F172A", fill_opacity=1) if p["object"] == "ball"
-                else Square(1.0, color=ACCENT, fill_color="#0F172A", fill_opacity=1))
-        group.add(Line(LEFT * 2.8 + DOWN * 0.5, RIGHT * 2.8 + DOWN * 0.5, color=MUTED, stroke_width=3), body)
-    group.add(Dot(centre, radius=0.06, color=WHITE))
+        body = (Circle(0.5, color=look().accent, fill_color=look().panel, fill_opacity=1) if p["object"] == "ball"
+                else Square(1.0, color=look().accent, fill_color=look().panel, fill_opacity=1))
+        group.add(Line(LEFT * 2.8 + DOWN * 0.5, RIGHT * 2.8 + DOWN * 0.5, color=look().muted, stroke_width=3), body)
+    group.add(Dot(centre, radius=0.06, color=look().ink))
     biggest = max(force["magnitude"] for force in p["forces"])
     for force in p["forces"]:
         unit = _direction(force["angleDeg"])
         length = max(MIN_ARROW, 2.6 * force["magnitude"] / biggest)
-        color = FORCE_COLORS[force["name"]]
+        color = force_color(force["name"])
         tip = centre + unit * length
         group.add(Arrow(centre, tip, buff=0, color=color, stroke_width=5, tip_length=0.2, max_tip_length_to_length_ratio=0.4))
         group.add(text(f"{force['name']} {fmt(force['magnitude'])} N", 20, color).next_to(tip, unit, buff=0.12))
     if p.get("showNet"):
         magnitude, angle = net_force(p["forces"])
         if magnitude < 1e-6:
-            group.add(text("net force = 0 (balanced)", 24, ACCENT).next_to(group, DOWN, buff=0.4))
+            group.add(text("net force = 0 (balanced)", 24, look().accent).next_to(group, DOWN, buff=0.4))
         else:
             unit = _direction(angle)
             tip = centre + unit * max(MIN_ARROW, 2.6 * magnitude / biggest)
-            net = DashedLine(centre, tip, color=ACCENT, stroke_width=5, dash_length=0.12)
+            net = DashedLine(centre, tip, color=look().accent, stroke_width=5, dash_length=0.12)
             net.add_tip(tip_length=0.2)
-            group.add(net, text(f"net {fmt(magnitude)} N", 22, ACCENT).next_to(tip, unit, buff=0.12))
+            group.add(net, text(f"net {fmt(magnitude)} N", 22, look().accent).next_to(tip, unit, buff=0.12))
     return group
 
 
@@ -334,15 +345,15 @@ def draw_punnett(p):
     group = VGroup()
     for i, row in enumerate(result.grid):
         for j, cell in enumerate(row):
-            box = Square(size, color=ACCENT if dominant_look(cell) else "#334155", stroke_width=4 if dominant_look(cell) else 2)
+            box = Square(size, color=look().accent if dominant_look(cell) else look().track, stroke_width=4 if dominant_look(cell) else 2)
             box.move_to([j * size, -i * size, 0])
             group.add(box, rich(_allele_segments(cell), font).move_to(box))
     for j, gamete in enumerate(result.cols):
-        group.add(rich(_allele_segments(gamete), font, MUTED).move_to([j * size, size * 0.85, 0]))
+        group.add(rich(_allele_segments(gamete), font, look().muted).move_to([j * size, size * 0.85, 0]))
     for i, gamete in enumerate(result.rows):
-        group.add(rich(_allele_segments(gamete), font, MUTED).move_to([-size * 0.9, -i * size, 0]))
-    parents = rich(_allele_segments(p["parent1"]) + [("  ×  ", "base")] + _allele_segments(p["parent2"]), 30, WHITE)
+        group.add(rich(_allele_segments(gamete), font, look().muted).move_to([-size * 0.9, -i * size, 0]))
+    parents = rich(_allele_segments(p["parent1"]) + [("  ×  ", "base")] + _allele_segments(p["parent2"]), 30, look().ink)
     ratio = " : ".join(map(str, result.ratio))
     names = " : ".join(_phenotype_names(p, result.labels))
-    summary = VGroup(text(ratio, 34, ACCENT), text(names, 22, MUTED)).arrange(DOWN, buff=0.15)
+    summary = VGroup(text(ratio, 34, look().accent), text(names, 22, look().muted)).arrange(DOWN, buff=0.15)
     return VGroup(parents, group, summary).arrange(DOWN, buff=0.45)

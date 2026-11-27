@@ -70,6 +70,8 @@ def validate_visual(visual):
 def validate_spec(spec, course_code=None, hook_style=None):
     from jsonschema import Draft7Validator
     schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
+    if isinstance(spec, dict):
+        spec.pop("look", None)  # the look is ours to pick, never the model's
     # Pronunciation hints are best-effort: drop bad entries rather than failing the whole script.
     if isinstance(spec, dict) and "pronunciations" in spec:
         hints = spec.pop("pronunciations")

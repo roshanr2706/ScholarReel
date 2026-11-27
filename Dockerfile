@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir torch==2.6.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r /tmp/requirements.txt
 RUN python -m spacy download en_core_web_sm
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-jetbrains-mono \
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-jetbrains-mono fonts-comic-neue \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=web /app/node_modules ./node_modules

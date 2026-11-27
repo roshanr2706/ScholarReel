@@ -13,6 +13,9 @@
     "beats"
   ],
   "properties": {
+    "look": {
+      "enum": ["night", "paper", "chalk", "bold"]
+    },
     "series": {
       "type": "string",
       "minLength": 1,

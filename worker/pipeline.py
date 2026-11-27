@@ -28,7 +28,10 @@ def generate(job_input, video_id, data_dir, stage, stop, spec=None):
     for path in (work, data_dir / "source", data_dir / "media"):
         path.mkdir(parents=True, exist_ok=True)
     stage("scripting")
+    from .looks import pick_look
+    stored = spec.get("look") if spec else None
     spec = validate_spec(spec, job_input["courseCode"], job_input["hookStyle"]) if spec else make_script(job_input)
+    spec["look"] = stored or pick_look(spec["series"])
     (work / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
     stage("voicing")
     with connect(data_dir) as conn:
