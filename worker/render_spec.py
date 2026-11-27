@@ -83,6 +83,121 @@ def primitive(visual):
     raise ValueError(f"Unknown primitive: {name}")
 
 
+BODY_W, BODY_H, CAPTION_H = 7.8, 6, 2.6
+
+
+def frames(t):
+    """Seconds as a whole number of video frames. The beat timeline counts frames, never float seconds, so many short
+    animations neither drift from the audio nor produce a zero or negative gap."""
+    return round(t * config.frame_rate)
+
+
+def fit_body(body):
+    """Scale a visual into the body area and centre it; returns the scale applied (1 when it already fits)."""
+    scale = min(1.0, BODY_W / body.width if body.width else 1.0, BODY_H / body.height if body.height else 1.0)
+    if scale < 1:
+        body.scale(scale)
+    body.move_to(UP * 0.7)
+    return scale
+
+
+def caption_mobject(sentence):
+    """The caption for one sentence and the scale it needed to fit (1 when it fits at full size)."""
+    caption = text(sentence, look().caption_size, width=float("inf"))
+    scale = min(1.0, 7.5 / caption.width, CAPTION_H / caption.height)
+    if scale < 1:
+        caption.scale(scale)
+    return caption.move_to(DOWN * 4.9), scale
+
+
+def _caption_words(caption, sentence):
+    """Glyph slices of each caption word. Text drops whitespace from its glyphs, so count characters per word."""
+    slices, at = [], 0
+    for word in sentence.split():
+        slices.append(caption[at:at + len(word)])
+        at += len(word)
+    return slices
+
+
+def _entrance(body):
+    style = look().transition
+    if style == "slide":
+        return FadeIn(body, shift=LEFT * 0.8)
+    if style == "scale":
+        return FadeIn(body, scale=0.85)
+    return FadeIn(body, shift=UP * 0.15)
+
+
+def play_beat(scene, beat, rows, advance):
+    """Play one beat: its visual stays up for all its sentences, parts appear on the word that names them, and the
+    caption follows the narration. advance(animations, seconds) plays for exactly that long and moves the clock."""
+    from .reveal import active_word, reveal_times
+    item = look()
+    body = primitive(beat["visual"])
+    fit_body(body)
+    parts = list(getattr(body, "parts", None) or [])
+    for _, mobject, container in parts:
+        container.remove(mobject)
+    times = reveal_times([label for label, _, _ in parts], rows)
+    total = frames(sum(row["durationSec"] for row in rows))
+    intro = max(1, frames(min(0.5, rows[0]["durationSec"] / 3)))
+    events, offset = [], 0.0
+    for index, row in enumerate(rows):
+        events.append((frames(offset), 0, "caption", index))
+        if item.caption == "karaoke":
+            for k, word in enumerate(row.get("words") or []):
+                events.append((frames(offset + word["start"]), 2, "word", (index, k)))
+        offset += row["durationSec"]
+    early = [mobject for (_, mobject, _), t in zip(parts, times) if frames(t) <= intro]
+    for (_, mobject, _), t in zip(parts, times):
+        if frames(t) > intro:
+            events.append((min(frames(t), total - 1), 1, "part", mobject))
+    events.sort(key=lambda event: (event[0], event[1]))
+
+    badge = text(beat["segment"].upper(), 19, item.accent, True).move_to(DOWN * 3.3)
+    state = {"caption": None, "words": [], "lit": None, "row": None}
+
+    def show_caption(index):
+        if state["caption"] is not None:
+            scene.remove(state["caption"])
+        caption, _ = caption_mobject(rows[index]["sentence"])
+        state.update(caption=caption, words=_caption_words(caption, rows[index]["sentence"]), lit=None, row=index)
+        scene.add(caption)
+
+    def light(index, k):
+        spoken = rows[index].get("words") or []
+        words = state["words"]
+        if state["row"] != index or not words or not spoken:
+            return
+        # Spoken words can differ from the caption (CO2 is voiced "C O 2"): map by position when counts differ.
+        target = k if len(spoken) == len(words) else min(len(words) - 1, k * len(words) // len(spoken))
+        if state["lit"] is not None:
+            words[state["lit"]].set_color(item.ink)
+        words[target].set_color(item.accent)
+        state["lit"] = target
+
+    show_caption(0)
+    scene.add(badge)
+    # One animation per object: a wrapper group would stay in the scene after its children are removed.
+    advance([_entrance(body), *(_entrance(mobject) for mobject in early)], intro / config.frame_rate)
+    clock = intro
+    for at, _, kind, payload in events:
+        if at > clock:
+            advance([], (at - clock) / config.frame_rate)
+            clock = at
+        if kind == "caption" and payload > 0:
+            show_caption(payload)
+        elif kind == "word":
+            light(*payload)
+        elif kind == "part":
+            fade = max(1, min(frames(0.3), total - clock))
+            advance([FadeIn(payload)], fade / config.frame_rate)
+            clock += fade
+    if total > clock:
+        advance([], (total - clock) / config.frame_rate)
+    return [body, badge, state["caption"], *early, *(mobject for _, mobject, _ in parts)]
+
+
 class SpecScene(Scene):
     spec = None
     timings = None
@@ -102,25 +217,18 @@ class SpecScene(Scene):
             LEFT * 3.8 + RIGHT * max(0.0001, 7.6 * progress.get_value() / duration) + DOWN * 7.55,
             color=look().accent, stroke_width=6))
         self.add(series, title, rule, track, fill)
-        elapsed = 0
-        for index, row in enumerate(timings):
-            beat = spec["beats"][row["beatIndex"]]
-            body = primitive(beat["visual"])
-            if body.width > 7.8: body.scale_to_fit_width(7.8)
-            if body.height > 6: body.scale_to_fit_height(6)
-            body.move_to(UP * 0.7)
-            badge = text(row["segment"].upper(), 19, look().accent, True).move_to(DOWN * 3.3)
-            caption = text(row["sentence"], 28).move_to(DOWN * 4.9)
-            if caption.height > 2.6: caption.scale_to_fit_height(2.6)
-            elapsed += row["durationSec"]
-            reveal = min(0.5, row["durationSec"] / 3)
-            self.add(badge, caption)
-            # Animate the group itself so Scene.remove(body) removes every visual.
-            # Animating its children separately leaves those children in the scene.
-            self.play(FadeIn(body, shift=UP * 0.15),
-                      progress.animate.set_value(elapsed - row["durationSec"] + reveal), run_time=reveal, rate_func=linear)
-            self.play(progress.animate.set_value(elapsed), run_time=row["durationSec"] - reveal, rate_func=linear)
-            if index < len(timings) - 1:
-                self.remove(body, badge, caption)
+        clock = {"t": 0.0}
+
+        def advance(animations, seconds):
+            clock["t"] += seconds
+            # A hair under the frame count, so float error never adds a frame.
+            self.play(*animations, progress.animate.set_value(clock["t"]), run_time=seconds - 1e-4, rate_func=linear)
+
+        order = list(dict.fromkeys(row["beatIndex"] for row in timings))
+        for number, index in enumerate(order):
+            rows = [row for row in timings if row["beatIndex"] == index]
+            shown = play_beat(self, spec["beats"][index], rows, advance)
+            if number < len(order) - 1:
+                self.remove(*(item for item in shown if item is not None))
         fill.clear_updaters()
         self.play(*(FadeOut(item) for item in list(self.mobjects)), run_time=1.5)

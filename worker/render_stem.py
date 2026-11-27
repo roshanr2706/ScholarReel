@@ -79,7 +79,9 @@ def draw_compare(p):
     rule = Line(LEFT * 3.8, RIGHT * 3.8, color=look().muted, stroke_width=2).next_to(rows[0], DOWN, buff=0.2)
     dividers = VGroup(*(Line(UP * table.height / 2, DOWN * table.height / 2, color=look().track, stroke_width=2)
                         .move_to(table).set_x((index + 1 - count / 2) * width) for index in range(count - 1)))
-    return VGroup(table, rule, dividers)
+    body = VGroup(table, rule, dividers)
+    body.parts = [(r["cells"][0], rows[i + 1], table) for i, r in enumerate(p["rows"])]
+    return body
 
 
 def draw_equation(p):
@@ -170,7 +172,8 @@ def draw_flow(p):
     width = 2.4 if p["layout"] in ("chain", "cycle") else min(2.4, 6.6 / max(
         sum(1 for q in spots.values() if abs(q[1] - y) < 1e-9) for _, y in spots.values()))
     height = 0.5 if p["layout"] == "chain" and count > 6 else 0.62
-    boxes = {}
+    boxes, pieces = {}, {}
+    order = {node["id"]: i for i, node in enumerate(p["nodes"])}
     group = VGroup()
     for node in p["nodes"]:
         x, y = spots[node["id"]]
@@ -181,7 +184,8 @@ def draw_flow(p):
         box.move_to([x, y, 0])
         label.move_to(box)
         boxes[node["id"]] = box
-        group.add(box, label)
+        pieces[node["id"]] = VGroup(box, label)
+        group.add(pieces[node["id"]])
     for edge in p["edges"]:
         start, end = boxes[edge["from"]], boxes[edge["to"]]
         # Trim the arrow to the box edges along its direction.
@@ -199,13 +203,16 @@ def draw_flow(p):
         if ((b - a) @ unit) <= 0.15:
             continue
         arrow = Arrow(a, b, buff=0, color=look().muted, stroke_width=3, tip_length=0.18, max_tip_length_to_length_ratio=0.3)
-        group.add(arrow)
+        # An arrow appears with whichever of its two nodes appears later.
+        owner = pieces[max(edge["from"], edge["to"], key=order.get)]
+        owner.add(arrow)
         if edge.get("label"):
             normal = np.array([-unit[1], unit[0], 0.0])
             middle = (a + b) / 2
             if normal[0] * middle[0] + normal[1] * middle[1] < 0:  # put the label on the outside of the diagram
                 normal = -normal
-            group.add(text(edge["label"], 18, look().muted).next_to(middle, normal, buff=0.1))
+            owner.add(text(edge["label"], 18, look().muted).next_to(middle, normal, buff=0.1))
+    group.parts = [(node["label"], pieces[node["id"]], group) for node in p["nodes"]]
     return group
 
 
@@ -298,13 +305,16 @@ def draw_free_body(p):
         group.add(Line(LEFT * 2.8 + DOWN * 0.5, RIGHT * 2.8 + DOWN * 0.5, color=look().muted, stroke_width=3), body)
     group.add(Dot(centre, radius=0.06, color=look().ink))
     biggest = max(force["magnitude"] for force in p["forces"])
+    parts = []
     for force in p["forces"]:
         unit = _direction(force["angleDeg"])
         length = max(MIN_ARROW, 2.6 * force["magnitude"] / biggest)
         color = force_color(force["name"])
         tip = centre + unit * length
-        group.add(Arrow(centre, tip, buff=0, color=color, stroke_width=5, tip_length=0.2, max_tip_length_to_length_ratio=0.4))
-        group.add(text(f"{force['name']} {fmt(force['magnitude'])} N", 20, color).next_to(tip, unit, buff=0.12))
+        piece = VGroup(Arrow(centre, tip, buff=0, color=color, stroke_width=5, tip_length=0.2, max_tip_length_to_length_ratio=0.4),
+                       text(f"{force['name']} {fmt(force['magnitude'])} N", 20, color).next_to(tip, unit, buff=0.12))
+        group.add(piece)
+        parts.append((force["name"], piece, group))
     if p.get("showNet"):
         magnitude, angle = net_force(p["forces"])
         if magnitude < 1e-6:
@@ -314,7 +324,10 @@ def draw_free_body(p):
             tip = centre + unit * max(MIN_ARROW, 2.6 * magnitude / biggest)
             net = DashedLine(centre, tip, color=look().accent, stroke_width=5, dash_length=0.12)
             net.add_tip(tip_length=0.2)
-            group.add(net, text(f"net {fmt(magnitude)} N", 22, look().accent).next_to(tip, unit, buff=0.12))
+            piece = VGroup(net, text(f"net {fmt(magnitude)} N", 22, look().accent).next_to(tip, unit, buff=0.12))
+            group.add(piece)
+            parts.append(("net", piece, group))
+    group.parts = parts
     return group
 
 
@@ -342,12 +355,14 @@ def draw_punnett(p):
     result = cross(p["parent1"], p["parent2"], p.get("dominance", "complete"), p.get("xLinked", False))
     size = 1.45 if len(result.cols) == 2 else 1.25
     font = 34 if len(result.cols) == 2 else 24
-    group = VGroup()
+    group, parts = VGroup(), []
     for i, row in enumerate(result.grid):
         for j, cell in enumerate(row):
             box = Square(size, color=look().accent if dominant_look(cell) else look().track, stroke_width=4 if dominant_look(cell) else 2)
             box.move_to([j * size, -i * size, 0])
-            group.add(box, rich(_allele_segments(cell), font).move_to(box))
+            piece = VGroup(box, rich(_allele_segments(cell), font).move_to(box))
+            group.add(piece)
+            parts.append((cell, piece, group))
     for j, gamete in enumerate(result.cols):
         group.add(rich(_allele_segments(gamete), font, look().muted).move_to([j * size, size * 0.85, 0]))
     for i, gamete in enumerate(result.rows):
@@ -356,4 +371,6 @@ def draw_punnett(p):
     ratio = " : ".join(map(str, result.ratio))
     names = " : ".join(_phenotype_names(p, result.labels))
     summary = VGroup(text(ratio, 34, look().accent), text(names, 22, look().muted)).arrange(DOWN, buff=0.15)
-    return VGroup(parents, group, summary).arrange(DOWN, buff=0.45)
+    body = VGroup(parents, group, summary).arrange(DOWN, buff=0.45)
+    body.parts = parts
+    return body

@@ -29,6 +29,65 @@ class RenderStemTests(unittest.TestCase):
         finally:
             use_look(None)
 
+    def test_reveal_beat_renders(self):
+        from manim import tempconfig
+        from worker.looks import use_look
+        from worker.render_spec import SpecScene
+
+        def words(text, start=0.6, step=0.3):
+            return [{"word": w.strip("."), "start": round(start + i * step, 3), "end": round(start + (i + 1) * step, 3)}
+                    for i, w in enumerate(text.split())]
+        first, second = "Cross Aa with Aa and AA shows up.", "Then aa appears last."
+        rows = [{"beatIndex": 0, "segment": "walkthrough", "sentence": first, "audioDurationSec": 2.6, "durationSec": 2.8,
+                 "words": words(first)},
+                {"beatIndex": 0, "segment": "walkthrough", "sentence": second, "audioDurationSec": 1.5, "durationSec": 1.7,
+                 "words": words(second)}]
+
+        class Beat(SpecScene):
+            spec = {"series": "Genetics", "episode": 1, "total": 1, "title": "Punnett", "look": "chalk",
+                    "beats": [{"segment": "walkthrough", "narration": first + " " + second,
+                               "visual": EXAMPLES["punnett"]["visual"]}]}
+            timings = rows
+            added = []
+
+            def add(self, *mobjects):
+                self.added.extend((round(self.renderer.time, 3), m) for m in mobjects)
+                return super().add(*mobjects)
+        try:
+            with tempconfig({"dry_run": True, "frame_rate": 30, "disable_caching": True}):
+                scene = Beat()
+                scene.render()
+            self.assertAlmostEqual(scene.renderer.time, 2.8 + 1.7 + 1.5, delta=1 / 30)
+            # Cells appear on the spoken "Aa"/"AA" words (0.9, 1.5, 2.1 s), after the 0.5 s entrance; the last is named only in the second
+            # sentence, so it is clamped to the end of the first sentence's audio (2.6 s).
+            cells = [t for t, m in scene.added if len(m.submobjects) == 2 and type(m.submobjects[0]).__name__ == "Square"]
+            self.assertEqual(len(cells), 4)
+            for got, want in zip(cells, [0.9, 1.5, 2.1, 2.6]):
+                self.assertAlmostEqual(got, want, delta=2 / 30)
+        finally:
+            use_look(None)
+
+    def test_events_a_float_hair_apart_do_not_break_the_timeline(self):  # found rendering a chalk free_body beat
+        from manim import tempconfig
+        from worker.looks import use_look
+        from worker.render_spec import SpecScene
+        first = "The normal force pushes back while gravity pulls down the slope."
+        spoken = [{"word": w.strip("."), "start": round(0.6 + i * 0.3, 3), "end": round(0.9 + i * 0.3, 3)}
+                  for i, w in enumerate(first.split())]
+
+        class Beat(SpecScene):
+            spec = {"series": "Forces", "episode": 1, "total": 1, "title": "Ramp", "look": "chalk",
+                    "beats": [{"segment": "walkthrough", "narration": first, "visual": EXAMPLES["free_body"]["visual"]}]}
+            timings = [{"beatIndex": 0, "segment": "walkthrough", "sentence": first, "audioDurationSec": 4.0,
+                        "durationSec": 4.2, "words": spoken}]
+        try:
+            with tempconfig({"dry_run": True, "frame_rate": 30, "disable_caching": True}):
+                scene = Beat()
+                scene.render()
+            self.assertAlmostEqual(scene.renderer.time, 4.2 + 1.5, delta=1 / 30)
+        finally:
+            use_look(None)
+
     def test_formula_has_subscript_below_baseline(self):
         from worker.render_stem import formula
         group = formula("H2O")
