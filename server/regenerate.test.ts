@@ -234,3 +234,52 @@ test('publishing a new version leaves mispronounced reports for the admin', asyn
   const reports = await json(await ali.call('/api/videos/pub/reports'))
   assert.deepEqual(reports.map((r: { kind: string; state: string }) => [r.kind, r.state]).sort(), [['mispronounced', 'open'], ['visual', 'addressed']])
 })
+
+test('previews fired at once still stop at three', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const { call, maya, ali, report, preview } = await world(async () => { await gate; return { items: [], notChanging: [] } })
+  await call('/api/admin/settings', 'PUT', { feedbackThreshold: 2 })
+  await report(maya, { kind: 'visual', sentenceIndex: 0 })
+  await report(ali, { kind: 'visual', sentenceIndex: 1 })
+  const pending = [preview(), preview(), preview(), preview()]
+  setTimeout(release, 200)
+  const statuses = (await Promise.all(pending)).map(r => r.status).sort()
+  assert.deepEqual(statuses, [200, 200, 200, 429])
+})
+
+test('a request that would never run is refused up front', async () => {
+  const { db, call, preview, confirm } = await ready(false)
+  db.sql.prepare("UPDATE videos SET metadata=json_set(metadata,'$.hookStyle','weird') WHERE id='pub'").run()
+  assert.equal((await confirm({ previewId: preview.id, items: ['i1'] })).status, 400)
+  assert.deepEqual(await json(await call('/api/admin/requests')), [])
+})
+
+test('approving a fix for a reel that was removed or replaced is refused', async () => {
+  const { call, sam, preview, confirm } = await ready(false)
+  const { request } = await json(await confirm({ previewId: preview.id, items: ['i1'] }))
+  await sam.call('/api/videos/pub', 'DELETE')
+  const r = await call(`/api/admin/requests/${request.id}/approve`, 'POST')
+  assert.equal(r.status, 409)
+  assert.equal((await json(r)).error, 'The reel this fixes was removed or already has a newer version.')
+  assert.equal((await json(await call('/api/admin/requests')))[0].id, request.id)
+})
+
+test('an older version takes no new reports', async () => {
+  const { db, dir, sam, maya } = await world()
+  addReel(db, dir, 'v2', sam.user.id, 'published')
+  db.sql.prepare("UPDATE videos SET replaced_by='v2' WHERE id='pub'").run()
+  const r = await maya.call('/api/videos/pub/reports', 'POST', { kind: 'visual', sentenceIndex: 0 })
+  assert.equal(r.status, 409)
+  assert.equal((await json(r)).error, 'This reel has a newer version. Report problems there.')
+})
+
+test('a double tap on an uploaded video makes one report', async () => {
+  const { maya } = await world(undefined, { origin: 'upload' })
+  const send = (atSec: number) => maya.call('/api/videos/pub/reports', 'POST', { kind: 'visual', atSec })
+  assert.equal((await send(12.3)).status, 201)
+  const twice = await send(12.6)
+  assert.equal(twice.status, 409)
+  assert.equal((await json(twice)).error, 'You already reported this moment.')
+  assert.equal((await send(40)).status, 201)
+})
