@@ -12,6 +12,11 @@ def _fake_force(params):
     return {"label": "net force", "value": 6.0, "unit": "N", "inputs": [10.0, 4.0]}
 
 
+@register("fake_balanced")
+def _fake_balanced(params):
+    return {"label": "net force", "value": 0.0, "unit": "N", "inputs": [5.0, 5.0]}
+
+
 @register("fake_ratio")
 def _fake_ratio(params):
     return {"label": "phenotype ratio", "value": (3, 1), "unit": None, "inputs": []}
@@ -53,6 +58,9 @@ class ClaimTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"narration says phenotype ratio is 1:1, but the visual computes 3:1"):
             check_beat(0, beat("It's 3:1, not 1:1.", claimed="3:1", primitive="fake_ratio"))
         check_beat(0, beat("Genotypes go 1:2:1, but phenotypes go 3:1.", claimed="3:1", primitive="fake_ratio"))
+
+    def test_zero_needs_no_unit(self):  # review Important #4
+        check_beat(0, beat("The two pulls cancel, so the net force is zero.", claimed=0, primitive="fake_balanced"))
 
     def test_say_table_runs_before_reading_numbers(self):
         check_beat(0, beat("So six newtons is the net force.", claimed=6))

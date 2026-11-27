@@ -9,6 +9,7 @@ TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seve
 SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000}
 FRACTIONS = {"half": 2, "halves": 2, "third": 3, "thirds": 3, "quarter": 4, "quarters": 4}
 DIGIT_WORDS = {word: value for word, value in UNITS.items() if value < 10}
+DETERMINERS = {"the", "this", "that", "a", "each", "every", "any", "some", "which", "what", "one"}
 
 # canonical unit -> (case-sensitive symbols, case-insensitive spoken forms)
 UNIT_FORMS = {
@@ -61,6 +62,18 @@ def normalize_numbers(text):
             sign, k = -1, k + 1
         if word(k) == "a" and joined(k) and fraction_at(k + 1):
             return sign / FRACTIONS[word(k + 1)], k + 2
+        if word(k) == "half" and joined(k) and word(k + 1) in ("a", "an") and fraction_at(k):
+            return sign * 0.5, k + 2
+        if (word(k) == "point" and joined(k) and word(k + 1) in DIGIT_WORDS
+                and (k == 0 or word(k - 1) not in DETERMINERS)):
+            digits, k = "", k + 1
+            while word(k) in DIGIT_WORDS:
+                digits += str(DIGIT_WORDS[word(k)])
+                if not joined(k):
+                    k += 1
+                    break
+                k += 1
+            return sign * float(f"0.{digits}"), k
         total = current = 0
         used = False
         while word(k) is not None:
@@ -122,7 +135,7 @@ def canonical_unit(word):
 
 def _unit_at(text, i):
     rest = text[i:]
-    lead = len(rest) - len(rest.lstrip(" "))
+    lead = 1 if rest[:1] == "-" and rest[1:2].isalpha() else len(rest) - len(rest.lstrip(" "))
     rest = rest[lead:]
     for form, unit, spoken in _FORMS:
         candidate = rest[:len(form)]
@@ -147,12 +160,27 @@ def quantities(text):
 def ratios(text):
     """Integer ratios written '9:3:3:1' or 'three to one'."""
     text = normalize_numbers(text)
-    pattern = re.compile(r"(?<![\w.])\d+(?:\s*(?::|\bto\b)\s*\d+)+(?!\w|\.\d|:\d)")
+    sep = r"(?:\s+(?!to\b)[A-Za-z]+){0,2}\s*(?::|\bto\b)\s*"  # up to two words: "three purple to one white"
+    pattern = re.compile(rf"(?<![\w.])\d+(?:{sep}\d+)+(?!\w|\.\d|:\d)")
     return [tuple(int(n) for n in re.findall(r"\d+", m[0])) for m in pattern.finditer(text)]
 
 
+def _significant_figures(value):
+    digits = f"{abs(value):.12g}".split("e")[0]
+    if "." in digits:
+        return len(digits.replace(".", "").lstrip("0")) or 1
+    return len(digits.rstrip("0")) or 1
+
+
 def matches(said, computed):
-    return abs(said - computed) <= max(0.02 * abs(computed), 0.005)
+    """Within 2% (or 0.005), or the computed value rounded to the significant figures the narration states."""
+    if abs(said - computed) <= max(0.02 * abs(computed), 0.005):
+        return True
+    if said == 0 or computed == 0:
+        return False
+    figures = _significant_figures(said)
+    rounded = round(computed, figures - 1 - int(math.floor(math.log10(abs(computed)))))
+    return math.isclose(rounded, said, rel_tol=1e-9)
 
 
 def fmt(value):

@@ -52,7 +52,7 @@ def _check_claim_in_narration(index, narration, derived):
         said = [r for r in ratios(spoken) if len(r) == len(value)]
         conflicts = [r for r in said if r != value]
     else:
-        said = [n for n, u in quantities(spoken) if unit is None or u == unit]
+        said = [n for n, u in quantities(spoken) if unit is None or u == unit or (value == 0 and n == 0 and u is None)]
         conflicts = [] if unit is None else [n for n in said if not matches(n, value)
                                              and not any(matches(n, given) for given in derived.get("inputs", []))]
     if not any(_same(n, value) for n in said):

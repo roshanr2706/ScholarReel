@@ -25,6 +25,22 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(ratios("from 3 to 5 newtons"), [(3, 5)])
         self.assertEqual(ratios("only 4 here"), [])
 
+    def test_common_phrasings(self):  # review Important #4
+        self.assertEqual(quantities("a 6-volt battery"), [(6.0, "V")])
+        self.assertEqual(normalize_numbers("half a second"), "0.5 second")
+        self.assertEqual(quantities("half an atmosphere"), [(0.5, "atm")])
+        self.assertEqual(normalize_numbers("point five moles"), "0.5 moles")
+        self.assertEqual(normalize_numbers("at this point two forces act"), "at this point 2 forces act")
+        self.assertEqual(ratios("three purple to one white"), [(3, 1)])
+        self.assertEqual(ratios("9 round yellow : 3 round green : 3 wrinkled yellow : 1 wrinkled green"), [(9, 3, 3, 1)])
+
+    def test_stated_significant_figures(self):
+        self.assertTrue(matches(0.7, 0.735))
+        self.assertTrue(matches(7.0, 7.4))
+        self.assertFalse(matches(1.0, 0.6))
+        self.assertFalse(matches(0.8, 0.735))
+        self.assertFalse(matches(5.0, 6.0))
+
     def test_canonical_unit(self):
         self.assertEqual(canonical_unit("ohms"), "Ω")
         self.assertEqual(canonical_unit("Newton"), "N")
