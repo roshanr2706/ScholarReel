@@ -2,7 +2,7 @@ import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { closeFixtures, fixture } from './testkit.js'
+import { addReel, closeFixtures, fixture } from './testkit.js'
 
 afterEach(closeFixtures)
 
@@ -94,4 +94,35 @@ test('every admin route refuses non-admins', async () => {
     ['POST', '/api/admin/requests/x/approve'], ['POST', '/api/admin/requests/x/decline'], ['GET', '/api/admin/removed'],
     ['POST', '/api/admin/videos/x/restore'], ['POST', '/api/admin/invites'], ['POST', '/api/admin/users/x/reset-link']])
     assert.equal((await call(path, method, method === 'GET' ? undefined : {})).status, 403, `${method} ${path}`)
+})
+
+test('admin fixes a mispronunciation and closes its reports', async () => {
+  const { db, dir, call, userCaller } = await fixture()
+  const sam = await userCaller('sam'), maya = await userCaller('maya')
+  addReel(db, dir, 'pub', sam.user.id, 'published')
+  const report = await (await maya.call('/api/videos/pub/reports', 'POST', { kind: 'mispronounced', sentenceIndex: 1, note: 'endian' })).json()
+  assert.equal((await maya.call('/api/admin/pronunciations')).status, 403)
+  const open = await (await call('/api/admin/pronunciations')).json()
+  assert.deepEqual(open.map((r: { id: string; videoTitle: string }) => [r.id, r.videoTitle]), [[report.id, 'pub']])
+  assert.equal((await call('/api/admin/pronunciations', 'POST', { term: 'en[dian', say: 'x', reportIds: [] })).status, 400)
+  const fixed = await call('/api/admin/pronunciations', 'POST', { term: 'Endian', say: 'en dee an', reportIds: [report.id] })
+  assert.equal(fixed.status, 200)
+  assert.deepEqual(await (await call('/api/admin/pronunciations')).json(), [])
+  assert.equal(db.sql.prepare('SELECT say FROM pronunciation_fixes WHERE term=?').get('endian')!.say, 'en dee an')
+  const after = db.sql.prepare('SELECT state, reply, reply_by FROM reports WHERE id=?').get(report.id)!
+  assert.deepEqual([after.state, after.reply, after.reply_by], ['closed', 'Fixed: Endian now sounds like en dee an', 'root'])
+  const other = await (await maya.call('/api/videos/pub/reports', 'POST', { kind: 'mispronounced', sentenceIndex: 2 })).json()
+  assert.equal((await call(`/api/admin/reports/${other.id}/close`, 'POST', { reason: 'Sounds fine to me.' })).status, 200)
+  assert.equal(db.sql.prepare('SELECT state FROM reports WHERE id=?').get(other.id)!.state, 'closed')
+})
+
+test('threshold setting', async () => {
+  const { call, userCaller } = await fixture()
+  const maya = await userCaller('maya')
+  assert.deepEqual(await (await call('/api/admin/settings')).json(), { feedbackThreshold: 3 })
+  assert.equal((await call('/api/admin/settings', 'PUT', { feedbackThreshold: 2 })).status, 200)
+  assert.deepEqual(await (await call('/api/admin/settings')).json(), { feedbackThreshold: 2 })
+  assert.equal((await call('/api/admin/settings', 'PUT', { feedbackThreshold: 0 })).status, 400)
+  assert.equal((await call('/api/admin/settings', 'PUT', { feedbackThreshold: 51 })).status, 400)
+  assert.equal((await maya.call('/api/admin/settings', 'PUT', { feedbackThreshold: 4 })).status, 403)
 })

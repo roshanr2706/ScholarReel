@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Compass, Library, Play, Plus, WifiOff, X } from 'lucide-react'
-import type { FeedScope } from './types'
+import type { FeedScope, Video } from './types'
 import { useStore } from './store'
+import { request } from './lib/api'
 import { useOnline } from './lib/pwa'
 import { Feed } from './components/Feed'
 import { Search } from './components/Search'
@@ -29,23 +30,44 @@ export default function App() {
   })
   const [scope, setScope] = useState<FeedScope>('mine')
   const [currentId, setCurrentId] = useState<string | null>(null)
-  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<Video | null>(null)
+  const [notice, setNotice] = useState('')
   const [prefillCourse, setPrefillCourse] = useState('')
   const [profileTab, setProfileTab] = useState<ProfileTab>('drafts')
 
   const openVideo = (id: string) => {
     const video = state.videos.find((v) => v.id === id)
-    if (!video) return
+    if (!video) {
+      // Not in the feed: an older version, or a reel opened from a link. The server still checks access.
+      request<Video>(`/api/videos/${encodeURIComponent(id)}`)
+        .then(found => { setPreview(found); setCurrentId(found.id); setTab('fyp') })
+        .catch(() => setNotice('That reel isn’t available.'))
+      return
+    }
     if (video.status === 'draft') {
-      setPreviewId(id)
+      setPreview(video)
     } else {
-      setPreviewId(null)
+      setPreview(null)
       // Stay in My Courses when the reel is part of it; otherwise widen the feed.
       if (!state.myCourses.includes(video.courseCode)) setScope('all')
     }
     setCurrentId(id)
     setTab('fyp')
   }
+
+  // A shared link (/?v=<id>) opens that reel once the app has loaded. Signed out, AuthGate shows
+  // sign-in first and leaves the address alone, so the reel still opens afterwards.
+  const linked = useRef(new URLSearchParams(window.location.search).get('v'))
+  useEffect(() => {
+    if (loading || !linked.current) return
+    const id = linked.current
+    linked.current = null
+    const url = new URL(window.location.href)
+    url.searchParams.delete('v')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    openVideo(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading])
 
   const pendingDrafts = state.videos.filter((v) => v.status === 'draft').length
   const dark = tab === 'fyp'
@@ -57,10 +79,10 @@ export default function App() {
           <WifiOff className="h-4 w-4" /> You’re offline. Reels will load again when you reconnect.
         </div>
       )}
-      {error && (
+      {(error || notice) && (
         <div role="alert" className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md items-start gap-3 rounded-2xl bg-paper px-4 py-3 text-sm font-semibold text-rose shadow-soft ring-2 ring-rose/30">
-          <span className="flex-1">{error}</span>
-          <button onClick={clearError} aria-label="Dismiss message" className="text-faint hover:text-ink"><X className="h-4 w-4" /></button>
+          <span className="flex-1">{error || notice}</span>
+          <button onClick={() => { clearError(); setNotice('') }} aria-label="Dismiss message" className="text-faint hover:text-ink"><X className="h-4 w-4" /></button>
         </div>
       )}
 
@@ -78,16 +100,18 @@ export default function App() {
             setScope={setScope}
             currentId={currentId}
             setCurrentId={setCurrentId}
-            previewId={previewId}
+            preview={preview}
             onExitPreview={() => {
-              setPreviewId(null)
+              const wasDraft = preview?.status === 'draft'
+              setPreview(null)
+              if (!wasDraft) return
               setProfileTab('drafts')
               setTab('profile')
             }}
             onPublish={(id) => {
               void publish(id).then(ok => {
                 if (!ok) return
-                setPreviewId(null)
+                setPreview(null)
                 setScope('all')
                 setCurrentId(id)
               })
@@ -116,7 +140,7 @@ export default function App() {
             return (
               <button
                 key={id}
-                onClick={() => { if (id === 'fyp') setPreviewId(null); setTab(id) }}
+                onClick={() => { if (id === 'fyp') setPreview(null); setTab(id) }}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-14 flex-col items-center justify-center gap-1 rounded-[22px] text-[11px] font-extrabold transition active:scale-95 ${
                   active ? (dark ? 'bg-white/15 text-white' : 'bg-lilac-soft text-lilac-deep') : dark ? 'text-white/55 hover:text-white/80' : 'text-faint hover:text-soft'}`}

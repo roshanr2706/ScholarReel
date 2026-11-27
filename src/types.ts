@@ -30,6 +30,13 @@ export interface Video {
   /** True when the signed-in person made it. */
   mine?: boolean
   removedAt?: number
+  /** Set by regeneration: this reel's version number and the reel it replaces. */
+  version?: number
+  replaces?: string
+  /** The newest version, when a newer one has been posted. */
+  replacedBy?: string
+  /** Only for the author and the admin. */
+  feedback?: { likes: number; dislikes: number; reporters: number; threshold: number; canRegenerate: boolean }
   createdAt: number
   origin?: 'generation' | 'upload'
   durationSec?: number
@@ -65,6 +72,26 @@ export interface ReelRequest {
   createdAt: number
 }
 
+export type ReportKind = 'wrong_fact' | 'confusing' | 'mispronounced' | 'visual'
+
+/** A viewer's report of a problem, shown publicly under the reel. */
+export interface ReportView {
+  id: string
+  kind: ReportKind
+  sentence?: string
+  sentenceIndex?: number
+  atSec?: number
+  note: string
+  username: string
+  mine: boolean
+  reply?: string
+  replyBy?: string
+  state: 'open' | 'closed' | 'addressed'
+  addressedIn?: string
+  addressedVersion?: number
+  createdAt: number
+}
+
 export interface Course {
   code: string
   title: string
@@ -74,7 +101,7 @@ export type JobState = 'queued' | 'scripting' | 'voicing' | 'rendering' | 'muxin
 
 export interface Job {
   id: string
-  kind?: 'generation' | 'upload'
+  kind?: 'generation' | 'upload' | 'regenerate'
   courseCode: string
   title: string
   voice: Voice

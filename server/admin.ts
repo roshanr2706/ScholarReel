@@ -4,6 +4,7 @@ import type { Database } from './db.js'
 import type { Job } from '../src/types.js'
 import { endAllSessions, httpError, userById } from './auth.js'
 import { requireAdmin } from './auth-routes.js'
+import { setConfig, toReport } from './feedback.js'
 
 export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
 
@@ -50,8 +51,11 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
       WHERE r.state=? ORDER BY r.created_at`).all(state)
     res.json(rows.map(row => {
       const input = JSON.parse(row.input as string)
+      const regen = input.kind === 'regenerate'
       return { id: row.id, title: row.title, state: row.state, username: row.username, courseCode: input.courseCode,
-        notesPreview: String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
+        kind: regen ? 'regenerate' : 'new',
+        notesPreview: regen ? (input.fixes as { action: string; change: string }[]).map(f => `${f.action === 'fix' ? 'Fix' : 'Clarify'}: ${f.change}`).join('\n')
+          : String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
     }))
   })
 
@@ -87,5 +91,39 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const result = db.sql.prepare('UPDATE videos SET removed_at=NULL WHERE id=? AND removed_at IS NOT NULL').run(req.params.id)
     if (!result.changes) { res.status(404).json({ error: 'No removed reel with that id.' }); return }
     res.json({ ok: true })
+  })
+
+  app.get('/api/admin/pronunciations', admin, (req, res) => {
+    res.json(db.sql.prepare(`SELECT p.*, u.username, json_extract(v.metadata,'$.title') AS video_title FROM reports p
+      JOIN users u ON u.id = p.user_id JOIN videos v ON v.id = p.video_id
+      WHERE p.kind='mispronounced' AND p.state='open' AND v.removed_at IS NULL ORDER BY p.created_at`).all()
+      .map(row => ({ ...toReport(row, req.user!.id), videoId: row.video_id as string, videoTitle: row.video_title as string })))
+  })
+
+  const plain = (max: number) => z.string().trim().min(1).max(max).regex(/^[^[\]()/]+$/, 'No brackets or slashes.')
+  app.post('/api/admin/pronunciations', admin, (req, res) => {
+    const input = z.object({ term: plain(60), say: plain(80), reportIds: z.array(z.string()).max(100).default([]) }).parse(req.body)
+    db.transaction(() => {
+      db.sql.prepare(`INSERT INTO pronunciation_fixes VALUES (?,?,?,?) ON CONFLICT(term) DO UPDATE SET say=excluded.say,
+        created_by=excluded.created_by, updated_at=excluded.updated_at`).run(input.term.toLowerCase(), input.say, req.user!.username, Date.now())
+      const close = db.sql.prepare(`UPDATE reports SET state='closed', reply=?, reply_by=?, closed_at=? WHERE id=? AND kind='mispronounced' AND state='open'`)
+      for (const id of input.reportIds) close.run(`Fixed: ${input.term} now sounds like ${input.say}`, req.user!.username, Date.now(), id)
+    })
+    res.json({ term: input.term.toLowerCase(), say: input.say })
+  })
+
+  app.post('/api/admin/reports/:id/close', admin, (req, res) => {
+    const { reason } = z.object({ reason: z.string().trim().max(500).optional() }).parse(req.body ?? {})
+    const done = db.sql.prepare(`UPDATE reports SET state='closed', reply=COALESCE(?, reply), reply_by=CASE WHEN ? IS NULL THEN reply_by ELSE ? END,
+      closed_at=? WHERE id=? AND state='open'`).run(reason || null, reason || null, req.user!.username, Date.now(), req.params.id)
+    if (!done.changes) throw httpError(404, 'Report not found.')
+    res.json({ ok: true })
+  })
+
+  app.get('/api/admin/settings', admin, (_req, res) => res.json({ feedbackThreshold: db.feedbackThreshold() }))
+  app.put('/api/admin/settings', admin, (req, res) => {
+    const input = z.object({ feedbackThreshold: z.number().int().min(1).max(50) }).strict().parse(req.body)
+    setConfig(db, 'feedbackThreshold', String(input.feedbackThreshold))
+    res.json({ feedbackThreshold: db.feedbackThreshold() })
   })
 }

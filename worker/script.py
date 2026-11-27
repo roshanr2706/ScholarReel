@@ -3,13 +3,17 @@ import os
 from .engine import SHARED, validate_spec
 
 
-def make_script(job_input):
+def deepseek_client():
     from openai import OpenAI
     key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not key:
         raise ValueError("Generation is disabled. Set DEEPSEEK_API_KEY on the backend.")
-    client = OpenAI(api_key=key, base_url=os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
-                    timeout=120, max_retries=1)
+    return OpenAI(api_key=key, base_url=os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+                  timeout=120, max_retries=1)
+
+
+def make_script(job_input):
+    client = deepseek_client()
     schema = (SHARED / "scene-spec.schema.json").read_text(encoding="utf-8")
     example = {"series": "Memory", "episode": 1, "total": 1, "title": "Byte order", "hookStyle": job_input["hookStyle"],
                "topics": ["memory"], "beats": [{"segment": "hook", "narration": "Which byte comes first?",

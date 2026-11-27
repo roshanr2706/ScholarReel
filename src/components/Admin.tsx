@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, KeyRound, RotateCcw, UserPlus, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, KeyRound, RotateCcw, Save, UserPlus, Volume2, X } from 'lucide-react'
+import type { ReportView } from '../types'
 import { request } from '../lib/api'
 import { Card, EmptyState, PageTitle, Segmented, btn, field } from './ui'
 
 interface Person { id: string; username: string; isAdmin: boolean; canGenerate: boolean; disabled: boolean; createdAt: number; lastActiveAt: number | null; reelCount: number }
-interface PendingRequest { id: string; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number }
+interface PendingRequest { id: string; kind?: 'new' | 'regenerate'; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number }
 interface RemovedReel { id: string; title: string; authorName: string; courseCode: string; removedAt: number }
-type Section = 'people' | 'requests' | 'removed'
+interface SoundReport extends ReportView { videoId: string; videoTitle: string }
+type Section = 'people' | 'requests' | 'sounds' | 'removed' | 'settings'
 
 const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never')
 
@@ -22,17 +24,20 @@ export function Admin({ onBack }: { onBack: () => void }) {
     <div className="paper h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-4 pb-32 pt-5">
         <button type="button" onClick={onBack} className={`${btn('ghost', 'sm')} mb-3`}><ArrowLeft className="h-4 w-4" /> Back to shelf</button>
-        <PageTitle title="Admin" subtitle="People, reel requests and removed reels." />
+        <PageTitle title="Admin" subtitle="People, reel requests, sounds and settings." />
         <div className="mt-4">
           <Segmented label="Admin sections" value={section} onChange={setSection} options={[
-            { id: 'people', label: 'People' }, { id: 'requests', label: 'Requests' }, { id: 'removed', label: 'Removed' },
+            { id: 'people', label: 'People' }, { id: 'requests', label: 'Requests' }, { id: 'sounds', label: 'Sounds' },
+            { id: 'removed', label: 'Removed' }, { id: 'settings', label: 'Settings' },
           ]} />
         </div>
         {error && <p role="alert" className="mt-3 rounded-2xl bg-rose-soft px-4 py-3 text-sm font-semibold text-rose">{error}</p>}
         <div className="mt-4">
           {section === 'people' && <People run={run} />}
           {section === 'requests' && <Requests run={run} />}
+          {section === 'sounds' && <Sounds run={run} />}
           {section === 'removed' && <Removed run={run} />}
+          {section === 'settings' && <Settings run={run} />}
         </div>
       </div>
     </div>
@@ -126,7 +131,10 @@ function Requests({ run }: { run: Run }) {
     <div className="space-y-3">
       {items?.map(r => (
         <Card key={r.id}>
-          <p className="font-display text-lg font-semibold text-ink">{r.title}</p>
+          <p className="font-display text-lg font-semibold text-ink">
+            {r.title}
+            {r.kind === 'regenerate' && <span className="ml-2 rounded-full bg-mint-soft px-2 py-0.5 align-middle text-xs font-bold text-[#25936a]">New version</span>}
+          </p>
           <p className="text-xs text-soft">{r.username} · {r.courseCode} · {day(r.createdAt)}</p>
           <p className="mt-2 line-clamp-4 whitespace-pre-line text-sm text-soft">{r.notesPreview}</p>
           <input className={`${field} mt-3 text-sm`} placeholder="Reason if declining (they'll see it)" maxLength={200}
@@ -161,5 +169,75 @@ function Removed({ run }: { run: Run }) {
         </Card>
       ))}
     </div>
+  )
+}
+
+/** Open "Mispronounced" reports. One fix (word → how to say it) closes every ticked report and applies to future reels. */
+function Sounds({ run }: { run: Run }) {
+  const { items, reload } = useList<SoundReport>('/api/admin/pronunciations')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [term, setTerm] = useState('')
+  const [say, setSay] = useState('')
+  const [saved, setSaved] = useState('')
+  const toggle = (id: string) => { const next = new Set(picked); if (next.has(id)) next.delete(id); else next.add(id); setPicked(next) }
+  const save = () => run(() => request('/api/admin/pronunciations', { method: 'POST', body: JSON.stringify({ term, say, reportIds: [...picked] }) }))
+    .then(ok => { if (!ok) return; setSaved(`Saved. New reels say “${term.trim()}” like “${say.trim()}”.`); setTerm(''); setSay(''); setPicked(new Set()); void reload() })
+  const dismiss = (id: string) => run(() => request(`/api/admin/reports/${id}/close`, { method: 'POST', body: '{}' })).then(() => reload())
+  return (
+    <div className="space-y-3">
+      <Card>
+        <p className="text-sm text-soft">Tick the reports a fix answers, then say how the word should sound. It applies to reels made from now on.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <input className={`${field} text-sm`} placeholder="Word" aria-label="Word" maxLength={60} value={term} onChange={e => setTerm(e.target.value)} />
+          <input className={`${field} text-sm`} placeholder="Say it like" aria-label="Say it like" maxLength={80} value={say} onChange={e => setSay(e.target.value)} />
+        </div>
+        <button type="button" className={`${btn('primary', 'sm')} mt-3`} disabled={!term.trim() || !say.trim()} onClick={() => void save()}>
+          <Save className="h-4 w-4" /> Save fix{picked.size ? ` · closes ${picked.size}` : ''}
+        </button>
+        {saved && <p role="status" className="mt-2 text-sm font-semibold text-[#25936a]">{saved}</p>}
+      </Card>
+      {items && !items.length && <EmptyState title="Every word sounds right" mood="happy">Mispronounced reports show up here.</EmptyState>}
+      {items?.map(r => (
+        <Card key={r.id}>
+          <div className="flex items-start gap-3">
+            <button type="button" role="checkbox" aria-checked={picked.has(r.id)} aria-label={`Select report on ${r.videoTitle}`} onClick={() => toggle(r.id)}
+              className={`mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-md ${picked.has(r.id) ? 'bg-lilac text-white' : 'ring-2 ring-line'}`}>
+              {picked.has(r.id) && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-base font-semibold text-ink"><Volume2 className="mr-1 inline h-4 w-4 text-sky" />{r.videoTitle}</p>
+              <p className="text-xs text-soft">@{r.username}</p>
+              {r.sentence && <p className="mt-1.5 border-l-4 border-line pl-2.5 text-sm italic text-soft">“{r.sentence}”</p>}
+              {r.note && <p className="mt-1.5 text-sm text-ink">{r.note}</p>}
+            </div>
+            <button type="button" className={btn('ghost', 'sm')} onClick={() => void dismiss(r.id)}><X className="h-4 w-4" /> Dismiss</button>
+          </div>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function Settings({ run }: { run: Run }) {
+  const [value, setValue] = useState('')
+  const [saved, setSaved] = useState('')
+  useEffect(() => { void request<{ feedbackThreshold: number }>('/api/admin/settings').then(s => setValue(String(s.feedbackThreshold))).catch(() => {}) }, [])
+  const n = Number(value)
+  const valid = value !== '' && Number.isInteger(n) && n >= 1 && n <= 50
+  const save = () => run(async () => {
+    const s = await request<{ feedbackThreshold: number }>('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ feedbackThreshold: n }) })
+    setValue(String(s.feedbackThreshold)); setSaved('Saved.')
+  })
+  return (
+    <Card>
+      <label htmlFor="threshold" className="font-display text-lg font-semibold text-ink">Reports needed to regenerate</label>
+      <p className="mt-1 text-sm text-soft">How many different people must report problems on a reel before its author can make a new version. From 1 to 50.</p>
+      <div className="mt-3 flex gap-2">
+        <input id="threshold" type="number" min={1} max={50} inputMode="numeric" className={`${field} w-24 text-sm`} value={value}
+          onChange={e => { setValue(e.target.value); setSaved('') }} />
+        <button type="button" className={btn('primary', 'sm')} disabled={!valid} onClick={() => void save()}><Save className="h-4 w-4" /> Save</button>
+      </div>
+      {saved && <p role="status" className="mt-2 text-sm font-semibold text-[#25936a]">{saved}</p>}
+    </Card>
   )
 }

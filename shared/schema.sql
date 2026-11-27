@@ -95,4 +95,48 @@ CREATE TABLE IF NOT EXISTS requests (
   decided_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS requests_state ON requests(state, created_at);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('wrong_fact','confusing','mispronounced','visual')),
+  sentence_index INTEGER,
+  beat_index INTEGER,
+  sentence TEXT,
+  at_sec REAL,
+  note TEXT NOT NULL DEFAULT '',
+  reply TEXT,
+  reply_by TEXT,
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','closed','addressed')),
+  addressed_in TEXT,
+  created_at INTEGER NOT NULL,
+  closed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS reports_video ON reports(video_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS reports_one_open ON reports(video_id, user_id, sentence_index)
+  WHERE state = 'open' AND sentence_index IS NOT NULL;
+CREATE TABLE IF NOT EXISTS dislikes (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, video_id)
+);
+CREATE TABLE IF NOT EXISTS app_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pronunciation_fixes (
+  term TEXT PRIMARY KEY,
+  say TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fix_previews (
+  id TEXT PRIMARY KEY,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  result TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS fix_previews_video ON fix_previews(video_id, created_at);
 PRAGMA user_version = 1;

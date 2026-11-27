@@ -8,6 +8,8 @@ import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyl
 import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
+import { mountFeedbackRoutes } from './feedback.js'
+import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
@@ -18,6 +20,13 @@ const courseCode = z.string().transform((s, ctx) => {
 })
 const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
   rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
+const fixReport = z.object({ kind: z.string(), sentence: z.string().optional(), note: z.string(), reply: z.string().optional() })
+/** A "regenerate with fixes" job: the worker rewrites only these beats of the source reel's script. */
+export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoId: z.string().min(1), courseCode, courseTitle: z.string().default(''),
+  voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']), title: z.string().min(1).max(200),
+  fixes: z.array(z.object({ action: z.enum(['fix', 'clarify']), change: z.string().min(1).max(200),
+    beats: z.array(z.number().int().min(0)).min(1), reports: z.array(fixReport) })).min(1).max(20) })
+export type RegenInput = z.infer<typeof regenInput>
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
 
 const titleOf = (notes: string) =>
@@ -26,6 +35,8 @@ const titleOf = (notes: string) =>
 export interface AppOptions {
   apiKey?: string; allowedOrigins?: string[]; staticDir?: string; maxUploadBytes?: number
   admin?: { username: string; password: string }
+  /** DeepSeek settings for the fix preview; tests pass planFixes instead. */
+  deepseekBaseUrl?: string; deepseekModel?: string; planFixes?: PlanFixes
 }
 
 export function createApp(db: Database, options: AppOptions = {}) {
@@ -50,7 +61,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
     myCourses: user.settings.myCourses, voice: user.settings.voice,
-    liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'),
+    liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
   app.get('/healthz', (_req, res) => { db.sql.prepare('SELECT 1').get(); res.json({ ok: true }) })
@@ -101,7 +112,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
   mountUploadRoutes(app, db, options.maxUploadBytes, user => can(db, user, 'generate'))
   const enqueue = (raw: unknown, ownerId: string) => {
-    const input = jobInput.parse(raw)
+    const regen = (raw as { kind?: string })?.kind === 'regenerate'
+    const input: z.infer<typeof jobInput> | RegenInput = regen ? regenInput.parse(raw) : jobInput.parse(raw)
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
@@ -111,7 +123,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
       db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
-      const title = titleOf(input.rawNotes)
+      const title = 'fixes' in input ? `Fix: ${input.title}` : titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })
     return db.job(id)
@@ -165,6 +177,16 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       db.sql.prepare("UPDATE videos SET status='published' WHERE id=?").run(video.id)
       db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(video.id)
+      const old = (video as { replaces?: string }).replaces
+      // A new version takes over: the old one leaves feeds (its link still works), its open feedback
+      // is marked addressed, and likes and saves move across. Dislikes stay with the old version.
+      if (old && db.sql.prepare('UPDATE videos SET replaced_by=? WHERE id=? AND owner_id=? AND replaced_by IS NULL')
+        .run(video.id, old, db.ownerOf(video.id) ?? '').changes) {
+        // Mispronunciations stay open: a re-render doesn't fix them, the admin's Sounds list does.
+        db.sql.prepare("UPDATE reports SET state='addressed', addressed_in=? WHERE video_id=? AND state IN ('open','closed') AND kind<>'mispronounced'").run(video.id, old)
+        db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(video.id, old)
+        db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(old)
+      }
     })
     res.json(seen(req))
   })
@@ -175,6 +197,15 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       db.sql.prepare('UPDATE videos SET removed_at=? WHERE id=?').run(Date.now(), req.params.id)
       db.sql.prepare('UPDATE jobs SET dismissed=1 WHERE video_id=?').run(req.params.id)
+      // Removing a new version brings back the one it replaced, with its likes, saves and reports.
+      const old = db.sql.prepare('SELECT id FROM videos WHERE replaced_by=?').get(req.params.id) as { id: string } | undefined
+      if (old) {
+        db.sql.prepare('UPDATE videos SET replaced_by=NULL WHERE id=?').run(old.id)
+        db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(old.id, req.params.id)
+        db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(req.params.id)
+        db.sql.prepare("UPDATE reports SET state=CASE WHEN reply IS NULL THEN 'open' ELSE 'closed' END, addressed_in=NULL WHERE video_id=? AND addressed_in=?")
+          .run(old.id, req.params.id)
+      }
     })
     res.sendStatus(204)
   })
@@ -184,9 +215,14 @@ export function createApp(db: Database, options: AppOptions = {}) {
     db.transaction(() => {
       const removed = db.sql.prepare('DELETE FROM user_reactions WHERE user_id=? AND video_id=? AND kind=?').run(userId, req.params.id, kind)
       if (!removed.changes) db.sql.prepare('INSERT INTO user_reactions VALUES (?,?,?)').run(userId, req.params.id, kind)
+      // A person either likes or dislikes a reel, never both.
+      if (!removed.changes && kind === 'like') db.sql.prepare('DELETE FROM dislikes WHERE user_id=? AND video_id=?').run(userId, req.params.id)
     })
     res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
+  const key = options.apiKey?.trim()
+  mountFeedbackRoutes(app, db, { generation: capabilities, enqueue, mayGenerate: user => can(db, user, 'generate'),
+    planFixes: options.planFixes ?? (key ? deepseekPlanner({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : undefined) })
   app.get('/media/:file', (req, res) => {
     const match = /^([a-zA-Z0-9-]+)\.(mp4|jpg)$/.exec(req.params.file)
     if (!match || !db.visibleVideo(req.user!, match[1])) { res.sendStatus(404); return }

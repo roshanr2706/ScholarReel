@@ -23,6 +23,7 @@ export class Database {
     add('videos', 'owner_id', 'TEXT')
     add('videos', 'removed_at', 'INTEGER')
     add('jobs', 'owner_id', 'TEXT')
+    add('videos', 'replaced_by', 'TEXT')
     this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
       CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
       BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)
@@ -30,16 +31,40 @@ export class Database {
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
-  private static VIDEO_SELECT = `SELECT v.metadata, v.status, v.owner_id, v.removed_at, u.username AS author
+  private static VIDEO_SELECT = `SELECT v.id, v.metadata, v.status, v.owner_id, v.removed_at, v.replaced_by, u.username AS author,
+    (SELECT COUNT(*) FROM user_reactions r WHERE r.video_id = v.id AND r.kind = 'like') AS like_count,
+    (SELECT COUNT(*) FROM dislikes d WHERE d.video_id = v.id) AS dislike_count,
+    (SELECT COUNT(DISTINCT p.user_id) FROM reports p WHERE p.video_id = v.id AND p.kind != 'mispronounced'
+      AND p.state IN ('open','closed') AND p.user_id IS NOT v.owner_id) AS reporter_count
     FROM videos v LEFT JOIN users u ON u.id = v.owner_id`
+  /** Set by the app: whether the viewer may regenerate this reel now. */
+  canRegenerate: (videoId: string, viewer: User) => boolean = () => false
+  feedbackThreshold(): number {
+    const row = this.sql.prepare("SELECT value FROM app_config WHERE key='feedbackThreshold'").get()
+    return row ? Number(row.value) : 3
+  }
   private toVideo(row: Record<string, unknown>, viewer?: User): Video {
     return { ...JSON.parse(row.metadata as string), status: row.status, authorId: (row.owner_id as string) ?? '',
       authorName: (row.author as string) ?? '', mine: !!viewer && row.owner_id === viewer.id,
-      ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}) }
+      ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}),
+      ...(row.replaced_by ? { replacedBy: this.newestVersion(row.replaced_by as string) } : {}),
+      // Counts reach only the author and the admin.
+      ...(viewer && (viewer.isAdmin || row.owner_id === viewer.id) ? { feedback: {
+        likes: Number(row.like_count), dislikes: Number(row.dislike_count), reporters: Number(row.reporter_count),
+        threshold: this.feedbackThreshold(), canRegenerate: this.canRegenerate(row.id as string, viewer) } } : {}) }
   }
-  /** Published reels that aren't removed, plus the viewer's own drafts. */
+  /** Follows replaced_by links to the newest version. */
+  private newestVersion(id: string): string {
+    for (let hops = 0; hops < 50; hops++) {
+      const next = this.sql.prepare('SELECT replaced_by FROM videos WHERE id=?').get(id)?.replaced_by as string | null | undefined
+      if (!next) break
+      id = next
+    }
+    return id
+  }
+  /** Published reels that aren't removed or replaced by a newer version, plus the viewer's own drafts. */
   visibleVideos(viewer: User): Video[] {
-    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND (v.status='published' OR v.owner_id=?)
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND v.replaced_by IS NULL AND (v.status='published' OR v.owner_id=?)
       ORDER BY v.created_at DESC, v.id`).all(viewer.id).map(row => this.toVideo(row, viewer))
   }
   /** One reel if the viewer may see it. The admin also sees removed reels when includeRemoved is set. */
@@ -68,6 +93,10 @@ export class Database {
   reactionsOf(userId: string, kind: 'like' | 'save'): string[] {
     return this.sql.prepare(`SELECT r.video_id FROM user_reactions r JOIN videos v ON v.id = r.video_id
       WHERE r.user_id=? AND r.kind=? AND v.removed_at IS NULL`).all(userId, kind).map(row => row.video_id as string)
+  }
+  dislikesOf(userId: string): string[] {
+    return this.sql.prepare(`SELECT d.video_id FROM dislikes d JOIN videos v ON v.id = d.video_id
+      WHERE d.user_id=? AND v.removed_at IS NULL`).all(userId).map(row => row.video_id as string)
   }
   saveUserSettings(userId: string, settings: Settings) {
     this.sql.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings), userId)

@@ -64,6 +64,15 @@ class LayeredLookupTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_admin_fix_wins(self):
+        self.conn.execute("INSERT INTO pronunciation_fixes VALUES ('kubernetes','koo ber net eez','root',?)", (int(time.time() * 1000),))
+        def fail(url):
+            raise AssertionError("must not fetch")
+        chosen = choose(["Kubernetes"], {}, self.conn, fetch=fail)
+        self.assertEqual(chosen["Kubernetes"]["spell"], "koo ber net eez")
+        self.assertEqual(chosen["Kubernetes"]["source"], "admin")
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM pronunciations WHERE term='kubernetes'").fetchone())
+
     def test_wiktionary_prefers_us_english(self):
         self.assertEqual(wiktionary_ipa("mitochondria", lambda url: MITO), "/ˌmaɪtoʊˈkɑndɹiə/")
         self.assertIsNone(wiktionary_ipa("htonl", lambda url: json.dumps({"error": {"code": "missingtitle"}})))
