@@ -13,6 +13,18 @@ def sentences(text):
     return [part.strip() for part in re.split(r"(?<=[.?!])\s+", text) if part.strip()]
 
 
+def _spell_formulas(text):
+    """Read chemical formulas letter by letter for the voice: CO2 -> 'C O 2', MgCl2 -> 'M G C L 2'."""
+    from .chem import looks_like_formula
+
+    def spell(match):
+        token = match[0]
+        if not looks_like_formula(token):
+            return token
+        return " ".join(" ".join(piece.upper()) if piece.isalpha() else piece for piece in re.findall(r"[A-Z][a-z]?|\d+", token))
+    return re.sub(r"\b[A-Za-z0-9]+\b", spell, text)
+
+
 def apply_say_table(text):
     def hex_literal(match):
         value = match[1]
@@ -20,6 +32,7 @@ def apply_say_table(text):
                          if len(value) > 2 and len(value) % 2 == 0 else value)
     text = re.sub(r"0x([0-9a-fA-F]+)", hex_literal, text)
     text = re.sub(r"%([a-z0-9]+)", lambda m: "register " + " ".join(m[1].upper()), text)
+    text = _spell_formulas(text)
     for table in (SAY_TABLE["instructions"], SAY_TABLE["words"]):
         for word, replacement in table.items():
             text = re.sub(r"\b" + re.escape(word) + r"\b", lambda _: replacement, text)

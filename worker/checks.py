@@ -5,7 +5,6 @@ Derived dict when the visual shows a result the narration could state (or None w
 """
 import re
 from typing import Callable, TypedDict
-from .chem import looks_like_formula
 from .numbers import fmt, matches, normalize_numbers, quantities, ratios
 
 
@@ -45,12 +44,6 @@ def _same(a, b):
     return a == b if isinstance(b, tuple) else matches(a, b)
 
 
-def check_narration_formulas(index, narration):
-    for token in re.findall(r"[A-Za-z0-9]+", narration):
-        if looks_like_formula(token):
-            raise ValueError(f"beat {index}: say formulas in words in narration (found '{token}')")
-
-
 def _check_claim_in_narration(index, narration, derived):
     from .engine import apply_say_table
     label, value, unit = derived["label"], derived["value"], derived["unit"]
@@ -76,7 +69,6 @@ def check_visual(visual):
 
 
 def check_beat(index, beat):
-    check_narration_formulas(index, beat["narration"])
     visual = beat["visual"]
     params = visual["params"]
     derived = check_visual(visual)

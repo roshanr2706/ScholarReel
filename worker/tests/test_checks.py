@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 import unittest
-from worker.checks import CHECKS, check_beat, check_narration_formulas, register
-from worker.engine import validate_spec, validate_visual
+from worker.checks import CHECKS, check_beat, register
+from worker.engine import apply_say_table, validate_spec, validate_visual
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
 
@@ -58,16 +58,22 @@ class ClaimTests(unittest.TestCase):
         check_beat(0, beat("So six newtons is the net force.", claimed=6))
 
 
-class NarrationFormulaTests(unittest.TestCase):
-    def test_formula_tokens_in_narration(self):
-        with self.assertRaisesRegex(ValueError, r"beat 1: say formulas in words in narration \(found 'CO2'\)"):
-            check_narration_formulas(1, "Plants take in CO2.")
-        check_narration_formulas(1, "The F1 generation makes ATP at pH 7 using NADH and vitamin B12.")
+class SpokenFormulaTests(unittest.TestCase):
+    def test_formula_tokens_are_spelled_for_the_voice(self):
+        self.assertEqual(apply_say_table("Plants take in CO2."), "Plants take in C O 2.")
+        self.assertEqual(apply_say_table("Glucose is C6H12O6"), "Glucose is C 6 H 12 O 6")
+        self.assertEqual(apply_say_table("MgCl2 dissolves"), "M G C L 2 dissolves")
 
-    def test_check_beat_runs_formula_rule_without_a_check(self):
-        with self.assertRaisesRegex(ValueError, "found 'H2O'"):
-            check_beat(0, {"segment": "hook", "narration": "Why does H2O expand?",
-                           "visual": {"primitive": "title_card", "params": {"text": "Ice"}}})
+    def test_other_tokens_are_left_alone(self):
+        text = "The F1 generation makes ATP at pH 7 using NADH, vitamin B12 and SHA256."
+        self.assertEqual(apply_say_table(text), text)
+
+    def test_formula_in_narration_no_longer_fails_validation(self):
+        check_beat(0, {"segment": "hook", "narration": "Why does H2O expand when it freezes?",
+                       "visual": {"primitive": "title_card", "params": {"text": "Ice"}}})
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["narration"] += " Some chips store FP16 values and plants take in CO2."
+        validate_spec(spec, "CPSC 213", "puzzle")
 
 
 class RegressionTests(unittest.TestCase):

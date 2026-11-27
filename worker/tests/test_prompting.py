@@ -61,6 +61,15 @@ class PromptTests(unittest.TestCase):
         self.assertIn('"byte_row"', prompt)
         self.assertNotIn('"cache_fsm"', prompt)
 
+    def test_rewrite_keeps_old_beats_that_name_formulas(self):  # review: old reels must still regenerate
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][0]["narration"] += " Plants take in CO2 too."
+        beat = spec["beats"][1]
+        stub = StubClient([{"beats": [{"index": 1, "narration": beat["narration"], "visual": beat["visual"]}]}])
+        result = rewrite_spec(spec, FIXES, client=stub)
+        self.assertIn("CO2", result["beats"][0]["narration"])
+        self.assertEqual(len(stub.sent), 1)
+
     def test_rewrite_with_course_uses_its_menu_plus_used(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         beat = spec["beats"][1]
