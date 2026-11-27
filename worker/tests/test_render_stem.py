@@ -37,6 +37,13 @@ class RenderStemTests(unittest.TestCase):
         self.assertEqual(len(group), 4)
         self.assertGreater(group[3].get_top()[1], group[2].get_top()[1])
 
+    def test_compare_dividers_sit_between_columns(self):
+        from worker.render_spec import primitive
+        table, _, dividers = primitive(EXAMPLES["compare"]["visual"])
+        left, right = table[0][0].get_x(), table[0][1].get_x()
+        self.assertLess(left, dividers[0].get_x())
+        self.assertLess(dividers[0].get_x(), right)
+
     def test_markup_is_escaped(self):
         from worker.render_stem import rich
         self.assertEqual(len(rich([("a<b&c", "base")])), 5)

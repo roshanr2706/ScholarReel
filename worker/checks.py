@@ -103,3 +103,20 @@ def _highlight(name, key):
 
 register("byte_row")(_highlight("byte_row", "bytes"))
 register("code_block")(_highlight("code_block", "lines"))
+
+
+@register("equation")
+def _equation(params):
+    if "formula" not in params:
+        return None
+    from .formulas import solve
+    symbol, value, unit = solve(params["formula"], params["given"])
+    return {"label": symbol, "value": value, "unit": unit, "inputs": [float(g["value"]) for g in params["given"]]}
+
+
+@register("compare")
+def _compare(params):
+    columns = len(params["columns"])
+    for index, row in enumerate(params["rows"]):
+        if len(row["cells"]) != columns:
+            raise ValueError(f"compare: row {index} has {len(row['cells'])} cells for {columns} columns")

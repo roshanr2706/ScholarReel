@@ -30,6 +30,9 @@ def primitive(visual):
     if name == "title_card":
         return VGroup(text(p["text"], 46))
     if name == "equation":
+        if p.get("formula"):
+            from .render_stem import draw_equation
+            return draw_equation(p)
         items = [text(p["expression"], 42)]
         if p.get("label"):
             items.append(text(p["label"], 26, MUTED))

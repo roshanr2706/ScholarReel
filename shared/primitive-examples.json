@@ -1,30 +1,158 @@
 {
   "title_card": {
     "hint": "A short statement on its own; use sparingly when no other visual fits.",
-    "visual": {"primitive": "title_card", "params": {"text": "A visual explanation"}}
+    "visual": {
+      "primitive": "title_card",
+      "params": {
+        "text": "A visual explanation"
+      }
+    }
   },
   "equation": {
-    "hint": "A key relationship as plain Unicode text, with an optional label.",
-    "visual": {"primitive": "equation", "params": {"expression": "∇f · u", "label": "Slope in a direction"}}
+    "hint": "A key relationship as plain Unicode text; or a worked solution: set formula (ohms_law, newton_second, kinematics_v, kinetic_energy, ideal_gas) and give all but one symbol in that formula's units, and the renderer solves the last one.",
+    "visual": {
+      "primitive": "equation",
+      "params": {
+        "formula": "ohms_law",
+        "given": [
+          {
+            "symbol": "I",
+            "value": 2,
+            "unit": "A"
+          },
+          {
+            "symbol": "R",
+            "value": 3,
+            "unit": "Ω"
+          }
+        ],
+        "steps": [
+          "V = 2 A × 3 Ω"
+        ],
+        "claimed": 6
+      }
+    }
   },
   "byte_row": {
     "hint": "Bytes in consecutive memory addresses, with one highlighted.",
-    "visual": {"primitive": "byte_row", "params": {"bytes": ["01", "02", "03", "04"], "startAddress": 256, "highlight": 2}}
+    "visual": {
+      "primitive": "byte_row",
+      "params": {
+        "bytes": [
+          "01",
+          "02",
+          "03",
+          "04"
+        ],
+        "startAddress": 256,
+        "highlight": 2
+      }
+    }
   },
   "code_block": {
     "hint": "Up to 8 short lines of code or assembly, with one highlighted.",
-    "visual": {"primitive": "code_block", "params": {"lines": ["irmovq $10, %rax", "rrmovq %rax, %rbx"], "highlight": 1}}
+    "visual": {
+      "primitive": "code_block",
+      "params": {
+        "lines": [
+          "irmovq $10, %rax",
+          "rrmovq %rax, %rbx"
+        ],
+        "highlight": 1
+      }
+    }
   },
   "pipeline_grid": {
     "hint": "Instructions moving through CPU pipeline stages over clock cycles.",
-    "visual": {"primitive": "pipeline_grid", "params": {"instructions": ["irmovq", "rrmovq", "addq"], "stages": ["F", "D", "E", "M", "W"], "cycles": 7}}
+    "visual": {
+      "primitive": "pipeline_grid",
+      "params": {
+        "instructions": [
+          "irmovq",
+          "rrmovq",
+          "addq"
+        ],
+        "stages": [
+          "F",
+          "D",
+          "E",
+          "M",
+          "W"
+        ],
+        "cycles": 7
+      }
+    }
   },
   "cache_fsm": {
     "hint": "The MESI cache-coherence states with one transition.",
-    "visual": {"primitive": "cache_fsm", "params": {"activeState": "M", "transition": "S->M"}}
+    "visual": {
+      "primitive": "cache_fsm",
+      "params": {
+        "activeState": "M",
+        "transition": "S->M"
+      }
+    }
   },
   "vector_field": {
     "hint": "A linear vector field; the matrix [a,b,c,d] draws (ax+by, cx+dy).",
-    "visual": {"primitive": "vector_field", "params": {"matrix": [1, 0, 0, 1], "label": "Outward gradient"}}
+    "visual": {
+      "primitive": "vector_field",
+      "params": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "label": "Outward gradient"
+      }
+    }
+  },
+  "term_card": {
+    "hint": "One key term with a plain definition and an optional concrete example.",
+    "visual": {
+      "primitive": "term_card",
+      "params": {
+        "term": "Osmosis",
+        "definition": "Water moving across a membrane toward the side with more dissolved solute.",
+        "example": "A raisin swelling in water"
+      }
+    }
+  },
+  "compare": {
+    "hint": "Two or three things side by side, row by row (every row has one cell per column).",
+    "visual": {
+      "primitive": "compare",
+      "params": {
+        "columns": [
+          {
+            "heading": "Mitosis"
+          },
+          {
+            "heading": "Meiosis"
+          }
+        ],
+        "rows": [
+          {
+            "cells": [
+              "2 daughter cells",
+              "4 daughter cells"
+            ]
+          },
+          {
+            "cells": [
+              "Identical copies",
+              "Half the chromosomes"
+            ]
+          },
+          {
+            "cells": [
+              "Growth and repair",
+              "Gametes"
+            ]
+          }
+        ]
+      }
+    }
   }
 }
