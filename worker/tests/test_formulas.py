@@ -40,6 +40,10 @@ class SolveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "equation: unknown formula"):
             solve("nope", [])
 
+    def test_overflow_becomes_a_validation_error(self):
+        with self.assertRaisesRegex(ValueError, "equation: KE is too large to compute"):
+            solve("kinetic_energy", [g("m", 4, "kg"), g("v", 1e200, "m/s")])
+
     def test_every_formula_has_display_and_units(self):
         for formula in FORMULAS.values():
             self.assertTrue(formula["display"])
@@ -53,6 +57,10 @@ class EquationVisualTests(unittest.TestCase):
     def test_needs_expression_or_formula(self):
         with self.assertRaises(ValueError):
             validate_visual({"primitive": "equation", "params": {"label": "nothing"}})
+
+    def test_formula_without_given_is_a_validation_error(self):  # review: was a KeyError that skipped the retries
+        with self.assertRaises(ValueError):
+            validate_visual({"primitive": "equation", "params": {"expression": "F = m·a", "formula": "newton_second"}})
 
     def test_equation_claim_goes_through_check_beat(self):
         visual = equation("ohms_law", [g("I", 2, "A"), g("R", 3, "Ω")], claimed=5)

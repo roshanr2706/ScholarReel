@@ -65,6 +65,8 @@ def solve(formula_id, given):
         raise ValueError(f"equation: {unknown} would divide by zero") from None
     except ValueError:
         raise ValueError(f"equation: no real {unknown} solves this") from None
+    except ArithmeticError:
+        raise ValueError(f"equation: {unknown} is too large to compute") from None
     if not math.isfinite(value):
-        raise ValueError(f"equation: no real {unknown} solves this")
+        raise ValueError(f"equation: {unknown} is too large to compute")
     return unknown, value, symbols[unknown]

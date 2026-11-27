@@ -242,7 +242,15 @@
                     "given"
                   ]
                 }
-              ]
+              ],
+              "dependencies": {
+                "formula": [
+                  "given"
+                ],
+                "given": [
+                  "formula"
+                ]
+              }
             }
           }
         },

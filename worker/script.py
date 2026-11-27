@@ -47,7 +47,7 @@ def make_script(job_input, client=None):
         content = response.choices[0].message.content or ""
         try:
             return validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"])
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             messages.extend([{"role": "assistant", "content": content[:24000]},
                              {"role": "user", "content": f"Validation failed: {last_error}. Return a complete corrected JSON object."}])

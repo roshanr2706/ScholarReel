@@ -46,7 +46,7 @@ def rewrite_spec(spec, fixes, client=None, course=None):
                 original = spec["beats"][beat["index"]]
                 merged["beats"][beat["index"]] = {"segment": original["segment"], "narration": beat["narration"], "visual": beat["visual"]}
             return validate_spec(merged, None, spec.get("hookStyle"))
-        except (ValueError, TypeError, KeyError) as error:
+        except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             messages.extend([{"role": "assistant", "content": content[:24000]},
                              {"role": "user", "content": f"Validation failed: {last_error}. Return the corrected JSON object."}])
