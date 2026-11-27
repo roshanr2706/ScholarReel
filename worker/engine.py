@@ -91,7 +91,7 @@ def validate_spec(spec, course_code=None, hook_style=None):
         raise ValueError("beats must contain hook, concept, walkthrough, takeaway in that order")
     # Course association belongs in metadata, never in any visible or spoken strings.
     content = json.dumps(spec, ensure_ascii=False)
-    forbidden = re.compile(r"\b(?:[A-Z]{2,5}\s*\d{3}[A-Z]?|lecture\s*\d+|slide\s*\d+|exam\w*|midterm\w*|final\s+exam|professor\b)", re.I)
+    forbidden = re.compile(r"\b(?:[A-Z]{2,5}\s*\d{3}[A-Z]?|lecture\s*\d+|slide\s*\d+|exams?\b|midterm\w*|final\s+exam|professor\b)", re.I)
     match = forbidden.search(content)
     if match:
         raise ValueError(f"Generic-content rule violated: {match[0]}")

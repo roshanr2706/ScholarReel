@@ -85,6 +85,16 @@ class SpokenFormulaTests(unittest.TestCase):
 
 
 class RegressionTests(unittest.TestCase):
+    def test_example_is_not_an_exam(self):  # "exam\w*" rejected every script that said "for example"
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["narration"] += " For example, examine the next examples closely."
+        validate_spec(spec, "CPSC 213", "puzzle")
+        for phrase in ("This is on the exam.", "Two exams cover it.", "Study for the midterm."):
+            spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+            spec["beats"][1]["narration"] += " " + phrase
+            with self.assertRaisesRegex(ValueError, "Generic-content rule violated"):
+                validate_spec(spec, "CPSC 213", "puzzle")
+
     def test_existing_cs_specs_unchanged(self):
         validate_spec(json.loads(EXAMPLE.read_text(encoding="utf-8")), "CPSC 213", "puzzle")
         for primitive in ("byte_row", "code_block"):
