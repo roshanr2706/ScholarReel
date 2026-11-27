@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from .engine import validate_spec
+from .layout import check_layout
 
 REWRITE_PROMPT = (
     "You revise specific beats of an existing STEM visual explainer. You get the full current script as JSON, the beat "
@@ -45,7 +46,13 @@ def rewrite_spec(spec, fixes, client=None, course=None):
             for beat in beats:
                 original = spec["beats"][beat["index"]]
                 merged["beats"][beat["index"]] = {"segment": original["segment"], "narration": beat["narration"], "visual": beat["visual"]}
-            return validate_spec(merged, None, spec.get("hookStyle"))
+            look = spec.get("look")
+            merged = validate_spec(merged, None, spec.get("hookStyle"))
+            if look:
+                merged["look"] = look  # validate_spec drops model-written looks; this one is ours
+            from .looks import pick_look
+            check_layout(merged, look or pick_look(merged["series"]))
+            return merged
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             messages.extend([{"role": "assistant", "content": content[:24000]},

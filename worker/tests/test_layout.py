@@ -1,0 +1,81 @@
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+from unittest import mock
+from worker.prompting import EXAMPLES
+
+HAS_MANIM = importlib.util.find_spec("manim") is not None
+MEMORY = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+
+
+def one_beat(visual, narration="A short sentence about this."):
+    return {"series": "Layout", "episode": 1, "total": 1, "title": "Check", "hookStyle": "puzzle", "topics": ["x"],
+            "beats": [{"segment": "hook", "narration": narration, "visual": visual}]}
+
+
+def force(name, angle, magnitude=10):
+    return {"name": name, "magnitude": magnitude, "angleDeg": angle}
+
+
+@unittest.skipUnless(HAS_MANIM, "manim not installed")
+class LayoutTests(unittest.TestCase):
+    def tearDown(self):
+        from worker.looks import use_look
+        use_look(None)
+
+    def test_examples_pass_in_every_look(self):
+        from worker.layout import check_layout
+        from worker.looks import LOOKS
+        memory = json.loads(MEMORY.read_text(encoding="utf-8"))
+        for name in LOOKS:
+            check_layout(memory, name)
+            for example, item in EXAMPLES.items():
+                with self.subTest(look=name, example=example):
+                    check_layout(one_beat(item["visual"]), name)
+
+    def test_overlapping_labels_fail(self):
+        from worker.layout import check_layout
+        visual = {"primitive": "free_body", "params": {"object": "box", "forces": [
+            force("applied", 0), force("tension", 2)]}}
+        with self.assertRaisesRegex(ValueError, r'beat 0: labels "applied 10 N" and "tension 10 N" overlap'):
+            check_layout(one_beat(visual), "night")
+
+    def test_crowded_visual_fails_small_text(self):
+        from worker.layout import check_layout
+        lines = [f"value_{i} = compute_the_next_term(value_{i - 1}, step)" for i in range(1, 9)]
+        with self.assertRaisesRegex(ValueError, r"beat 0: text .* is too small once the visual fits"):
+            check_layout(one_beat({"primitive": "code_block", "params": {"lines": lines}}), "night")
+
+    def test_long_sentence_fails_caption(self):
+        from worker.layout import check_layout
+        sentence = " ".join(["the membrane lets water through"] * 12) + "."
+        with self.assertRaisesRegex(ValueError, r'beat 0: the sentence "the membrane lets water through the m.*" is too long'):
+            check_layout(one_beat(EXAMPLES["term_card"]["visual"], sentence), "night")
+
+
+class RetryTests(unittest.TestCase):
+    def test_layout_error_is_retried(self):
+        from worker.script import make_script
+        memory = json.loads(MEMORY.read_text(encoding="utf-8"))
+
+        class Stub:
+            def __init__(self):
+                self.calls = 0
+                self.chat = self
+                self.completions = self
+
+            def create(self, **_):
+                self.calls += 1
+                message = mock.Mock(content=json.dumps(memory))
+                return mock.Mock(choices=[mock.Mock(message=message)])
+        stub = Stub()
+        failures = [ValueError('beat 0: labels "a" and "b" overlap; shorten them or show fewer'), None]
+        with mock.patch("worker.script.check_layout", side_effect=failures) as layout:
+            make_script({"courseCode": "CPSC 213", "hookStyle": memory["hookStyle"], "rawNotes": "x"}, client=stub)
+        self.assertEqual(stub.calls, 2)
+        self.assertEqual(layout.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

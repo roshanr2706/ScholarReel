@@ -3,9 +3,23 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 from worker.fix import rewrite_spec
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
+
+
+def setUpModule():
+    # check_layout builds Manim objects; these tests cover prompting and retries, so it is stubbed here.
+    global _layout_patches
+    _layout_patches = [mock.patch("worker.script.check_layout"), mock.patch("worker.fix.check_layout")]
+    for patcher in _layout_patches:
+        patcher.start()
+
+
+def tearDownModule():
+    for patcher in _layout_patches:
+        patcher.stop()
 
 
 class StubClient:
@@ -41,6 +55,13 @@ class RewriteTests(unittest.TestCase):
             self.assertEqual(result["beats"][index], self.spec["beats"][index])
         for key in ("series", "episode", "total", "title", "hookStyle", "topics"):
             self.assertEqual(result[key], self.spec[key])
+
+    def test_rewrite_keeps_the_reels_look(self):
+        from worker import fix
+        self.spec["look"] = "chalk"
+        result = rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(result["look"], "chalk")
+        self.assertEqual(fix.check_layout.call_args[0][1], "chalk")
 
     def test_extra_or_missing_beats_retry_then_fail(self):
         wrong = {"beats": [{"index": 0, "narration": "Changed.", "visual": self.spec["beats"][0]["visual"]}]}

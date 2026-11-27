@@ -1,0 +1,54 @@
+"""Reject crowded beats before rendering: overlapping labels, text too small once a visual fits, captions too long.
+
+Builds the same Manim objects the renderer draws, in the reel's look, without rendering them. Needs Manim.
+"""
+INSET = 0.01            # units each text box shrinks by, so text that only touches doesn't count
+MIN_FONT = 12           # smallest effective font size once the body is scaled to fit (byte addresses are 13)
+MIN_CAPTION_SCALE = 0.75
+
+
+def _texts(body):
+    from manim import MarkupText, Text
+    return [m for m in body.get_family() if isinstance(m, (Text, MarkupText))]
+
+
+def _box(mobject):
+    left, bottom = mobject.get_corner([-1, -1, 0])[:2]
+    right, top = mobject.get_corner([1, 1, 0])[:2]
+    return left + INSET, bottom + INSET, right - INSET, top - INSET
+
+
+def _overlap(a, b):
+    return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
+
+
+def _name(mobject):
+    """The text as written: Text.text has its spaces removed, and MarkupText keeps its tags."""
+    import re
+    raw = getattr(mobject, "original_text", None) or getattr(mobject, "text", "")
+    return " ".join(re.sub(r"<[^>]+>", "", str(raw)).split())
+
+
+def check_layout(spec, look_name=None):
+    from .looks import use_look
+    from .engine import sentences
+    from .render_spec import caption_mobject, fit_body, primitive
+    use_look(look_name or spec.get("look"))
+    for index, beat in enumerate(spec["beats"]):
+        body = primitive(beat["visual"])
+        fit_body(body)
+        texts = _texts(body)
+        for text in texts:
+            if text.font_size < MIN_FONT:
+                raise ValueError(f'beat {index}: text "{_name(text)[:40]}" is too small once the visual fits; '
+                                 "use fewer or shorter labels")
+        boxes = [_box(text) for text in texts]
+        for i in range(len(texts)):
+            for j in range(i + 1, len(texts)):
+                if _overlap(boxes[i], boxes[j]):
+                    raise ValueError(f'beat {index}: labels "{_name(texts[i])[:40]}" and "{_name(texts[j])[:40]}" '
+                                     "overlap; shorten them or show fewer")
+        for sentence in sentences(beat["narration"]):
+            _, scale = caption_mobject(sentence)
+            if scale < MIN_CAPTION_SCALE:
+                raise ValueError(f'beat {index}: the sentence "{sentence[:40]}…" is too long for the caption; split it')

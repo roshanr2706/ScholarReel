@@ -1,6 +1,7 @@
 import json
 import os
 from .engine import validate_spec
+from .layout import check_layout
 
 
 def deepseek_client():
@@ -46,7 +47,10 @@ def make_script(job_input, client=None):
             messages=messages, response_format={"type": "json_object"}, max_tokens=5000)
         content = response.choices[0].message.content or ""
         try:
-            return validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"])
+            spec = validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"])
+            from .looks import pick_look
+            check_layout(spec, pick_look(spec["series"]))
+            return spec
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             messages.extend([{"role": "assistant", "content": content[:24000]},

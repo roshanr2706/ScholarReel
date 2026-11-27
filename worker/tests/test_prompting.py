@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 from worker.fix import rewrite_spec
 from worker.prompting import catalogue, family_for, filtered_schema, menu, shape_example
 from worker.script import make_script
@@ -8,6 +9,19 @@ from worker.tests.test_fix import FIXES, StubClient
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "memory.spec.json"
 CS_ONLY = {"byte_row", "code_block", "pipeline_grid", "cache_fsm"}
+
+
+def setUpModule():
+    # check_layout builds Manim objects; these tests cover prompting and retries, so it is stubbed here.
+    global _layout_patches
+    _layout_patches = [mock.patch("worker.script.check_layout"), mock.patch("worker.fix.check_layout")]
+    for patcher in _layout_patches:
+        patcher.start()
+
+
+def tearDownModule():
+    for patcher in _layout_patches:
+        patcher.stop()
 
 
 class FamilyTests(unittest.TestCase):
