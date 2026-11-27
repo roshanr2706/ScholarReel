@@ -30,8 +30,8 @@ def make_script(job_input, client=None):
                "topics": ["memory"], "beats": [{"segment": "hook", "narration": "Which byte comes first?",
                                                    "visual": shape_example(menu_for(code, title))}]}
     messages = [{"role": "system", "content": (
-        "Write a self-contained 45–80 second STEM visual explainer as JSON matching the schema below. "
-        "Use 125–175 spoken words in 4–8 beats (about 20–30 words per beat; count them, longer scripts are rejected), "
+        "Write a self-contained STEM visual explainer of about 60–90 seconds as JSON matching the schema below. "
+        "Use about 150–250 spoken words in 6–10 beats (about 20–30 words per beat), "
         "in hook, concept, walkthrough, takeaway order. "
         "Be accurate, concrete and clear. Use the requested opening hook. Every visual must illustrate its narration. "
         f"{PRIMITIVE_RULES}"

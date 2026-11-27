@@ -66,6 +66,8 @@ class PromptTests(unittest.TestCase):
         self.assertRegex(system, "(?i)formulas in words")
         # DeepSeek's first drafts ran 209-249 words against a 175 cap; a per-beat budget keeps it in range.
         self.assertIn("20–30 words per beat", system)
+        self.assertIn("150–250 spoken words", system)
+        self.assertNotIn("rejected", system)
 
     def test_rewrite_without_course_keeps_used_primitives(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))

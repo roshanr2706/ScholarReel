@@ -5,6 +5,8 @@ from pathlib import Path
 SHARED = Path(__file__).resolve().parent.parent / "shared"
 SAY_TABLE = json.loads((SHARED / "say-table.json").read_text(encoding="utf-8"))
 FADE_SEC = 1.5
+# Length is a style guide (aim 60-90 s, about 200 words); only lengths outside these bounds are rejected.
+MIN_SEC, MAX_SEC, TARGET_WORDS = 30, 120, 200
 GAP_SEC = 0.2
 FPS = 30
 
@@ -108,10 +110,10 @@ def validate_spec(spec, course_code=None, hook_style=None):
     words = sum(len(apply_say_table(beat["narration"]).split()) for beat in spec["beats"])
     clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
     estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC
-    if not 45 <= estimate <= 80:
-        change = f"cut about {words - 150} words" if estimate > 80 else f"add about {150 - words} words"
-        problems.append(f"Estimated duration {estimate:.1f}s is outside 45–80s; the narration has {words} spoken words; "
-                        f"{change} to reach about 150 (125–175)")
+    if not MIN_SEC <= estimate <= MAX_SEC:
+        change = f"cut about {words - TARGET_WORDS} words" if estimate > MAX_SEC else f"add about {TARGET_WORDS - words} words"
+        problems.append(f"Estimated duration {estimate:.1f}s is outside {MIN_SEC}–{MAX_SEC}s; the narration has {words} "
+                        f"spoken words; {change} to reach about {TARGET_WORDS} (150–250)")
     if problems:
         raise ValueError("; ".join(problems))
     return spec
@@ -123,8 +125,8 @@ def check_sync(timings, rendered_sec=None):
         if not 0.9 <= ratio <= 1.4:
             raise ValueError(f"Audio pacing {ratio:.2f}x is outside 0.9–1.4x")
     expected = sum(row["durationSec"] for row in timings) + FADE_SEC
-    if not 45 <= expected <= 80:
-        raise ValueError(f"Measured duration {expected:.2f}s is outside 45–80s")
+    if not MIN_SEC <= expected <= MAX_SEC:
+        raise ValueError(f"Measured duration {expected:.2f}s is outside {MIN_SEC}–{MAX_SEC}s")
     if rendered_sec is not None and abs(expected - rendered_sec) > 0.2:
         raise ValueError(f"Animation/audio drift {abs(expected - rendered_sec):.3f}s exceeds 0.2s")
     return expected

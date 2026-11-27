@@ -99,7 +99,7 @@ class RegressionTests(unittest.TestCase):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         spec["beats"][0]["visual"]["params"]["highlight"] = 7
         for beat in spec["beats"]:  # too long overall, but each beat stays under the schema's 900 characters
-            beat["narration"] += " " + " ".join(["Bytes sit in memory one after another."] * 4)
+            beat["narration"] += " " + " ".join(["Bytes sit in memory one after another."] * 6)
         with self.assertRaises(ValueError) as caught:
             validate_spec(spec, "CPSC 213", "puzzle")
         message = str(caught.exception)
@@ -107,7 +107,18 @@ class RegressionTests(unittest.TestCase):
         self.assertIn("Estimated duration", message)
         words = sum(len(beat["narration"].split()) for beat in spec["beats"])
         # Told only the range, DeepSeek cut 8 of 201 words; say how many to cut.
-        self.assertIn(f"has {words} spoken words; cut about {words - 150} words", message)
+        self.assertIn(f"has {words} spoken words; cut about {words - 200} words", message)
+
+    def test_length_is_a_guide_not_a_wall(self):  # the reference reels run 85-95 s; only broken lengths are rejected
+        from worker.engine import check_sync
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        for beat in spec["beats"]:  # about 230 words, roughly 95 s
+            beat["narration"] += " " + " ".join(["Bytes sit in memory one after another."] * 3)
+        validate_spec(spec, "CPSC 213", "puzzle")
+        rows = [{"durationSec": 9.0, "audioDurationSec": 8.5} for _ in range(10)]
+        self.assertAlmostEqual(check_sync(rows), 91.5)
+        with self.assertRaisesRegex(ValueError, "Measured duration"):
+            check_sync([{"durationSec": 13.0, "audioDurationSec": 12.0} for _ in range(10)])
 
     def test_existing_cs_specs_unchanged(self):
         validate_spec(json.loads(EXAMPLE.read_text(encoding="utf-8")), "CPSC 213", "puzzle")

@@ -1,6 +1,6 @@
 # ScholarReel — revised plan (self-hosted)
 
-A vertical (9:16) short-form STEM explainer feed. Every reel is a 45–80 second visual proof or systems explainer, rendered by ManimCE, narrated by Kokoro-82M, and scripted by the DeepSeek API.
+A vertical (9:16) short-form STEM explainer feed. Every reel is a visual proof (about 60–90 seconds) or systems explainer, rendered by ManimCE, narrated by Kokoro-82M, and scripted by the DeepSeek API.
 
 ## Implementation status — November 16, 2026
 
@@ -93,7 +93,7 @@ Scene spec shape:
 
 ### 3.2 Checks before spending render time
 - **Generic-content lint:** regex for course codes, `Lecture N`, `Slide N`, exam words. Any hit fails validation and triggers a retry.
-- **Length:** estimated narration must land in 45–80 s.
+- **Length:** a style guide, not a wall: the prompt aims for 60–90 s (about 150–250 words); only estimates outside 30–120 s are rejected.
 - **Params:** every primitive's parameters pass its schema (e.g. hex strings are valid, grid sizes fit the frame).
 
 ### 3.3 Voice: Kokoro-82M
