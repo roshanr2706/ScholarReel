@@ -98,7 +98,7 @@ def _axis_label(axis):
 
 @draw("plot")
 def draw_plot(p):
-    from .curves import sample, value_at
+    from .curves import sample, value_at, visible_runs
     x, y = p["x"], p["y"]
     log_x, log_y = x.get("scale") == "log", y.get("scale") == "log"
     fx = (lambda v: math.log10(v)) if log_x else (lambda v: v)
@@ -124,19 +124,12 @@ def draw_plot(p):
             if not curve.get("fit"):
                 continue
             curve = {**curve, "fit": True}
-        runs, run = [], []
-        for vx, vy in sample(curve, x["min"], x["max"], 240, log_x):
-            if inside_y(vy):
-                run.append(point(vx, vy))
-            elif run:
-                runs.append(run)
-                run = []
-        runs.append(run)
         last = None
-        for run in runs:
+        for run in visible_runs(curve, x, y, 240):
             if len(run) > 1:
-                group.add(VMobject(color=color, stroke_width=5).set_points_as_corners(run))
-                last = run[-1]
+                corners = [point(vx, vy) for vx, vy in run]
+                group.add(VMobject(color=color, stroke_width=5).set_points_as_corners(corners))
+                last = corners[-1]
         if curve.get("label") and last is not None:
             group.add(text(curve["label"], 20, color).next_to(last, UP + LEFT, buff=0.1))
     for marker in p.get("markers", []):

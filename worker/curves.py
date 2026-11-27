@@ -51,6 +51,28 @@ def sample(curve, x_min, x_max, n=200, log_x=False):
     return [(float(x), float(y)) for x, y in zip(xs, ys) if math.isfinite(y)]
 
 
+def visible_runs(curve, x_axis, y_axis, n=240):
+    """The curve's samples inside the y axis, split into separately drawn runs wherever it leaves the axis
+    or jumps more than half the y span between neighbours (an asymptote with both sides in range)."""
+    log_y = y_axis.get("scale") == "log"
+    height = (lambda v: math.log10(v)) if log_y else (lambda v: v)
+    span = height(y_axis["max"]) - height(y_axis["min"])
+    runs, run = [], []
+    for vx, vy in sample(curve, x_axis["min"], x_axis["max"], n, x_axis.get("scale") == "log"):
+        if not (y_axis["min"] <= vy <= y_axis["max"] and (not log_y or vy > 0)):
+            if run:
+                runs.append(run)
+            run = []
+            continue
+        if run and abs(height(vy) - height(run[-1][1])) > span / 2:
+            runs.append(run)
+            run = []
+        run.append((vx, vy))
+    if run:
+        runs.append(run)
+    return runs
+
+
 def _check_axis(name, axis):
     if axis["min"] >= axis["max"]:
         raise ValueError(f"plot: {name} min must be below max")

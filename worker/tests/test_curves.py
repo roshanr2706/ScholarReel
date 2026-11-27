@@ -1,6 +1,6 @@
 import math
 import unittest
-from worker.curves import FAMILIES, best_fit, check_plot, sample, value_at
+from worker.curves import FAMILIES, best_fit, check_plot, sample, value_at, visible_runs
 from worker.engine import validate_visual
 
 
@@ -38,6 +38,18 @@ class CurveTests(unittest.TestCase):
         self.assertTrue(math.isnan(value_at({"family": "inverse", "coef": {"a": 1}}, 0)))
         check_plot(plot({"family": "inverse", "coef": {"a": 1}}, x=(-2, 2), y=(-5, 5)))
         check_plot(plot({"family": "exponential", "coef": {"a": 1, "k": 900}}, x=(-1, 0.01), y=(0, 10)))
+
+    def test_runs_split_at_an_asymptote_even_when_both_sides_are_in_range(self):  # review: 1/x was joined across x=0
+        params = plot({"family": "inverse", "coef": {"a": 1}}, x=(-5, 5), y=(-50, 50))
+        runs = visible_runs(params["curves"][0], params["x"], params["y"], 240)
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            xs = [px for px, _ in run]
+            self.assertTrue(max(xs) < 0 or min(xs) > 0)
+
+    def test_smooth_curve_is_one_run(self):
+        params = plot({"family": "quadratic", "coef": {"a": 1, "b": 0, "c": 0}}, x=(-3, 3), y=(0, 9))
+        self.assertEqual(len(visible_runs(params["curves"][0], params["x"], params["y"], 240)), 1)
 
     def test_log_axis_samples_evenly_in_log_space(self):
         xs = [x for x, _ in sample({"family": "linear", "coef": {"m": 1, "b": 0}}, 1, 1000, n=4, log_x=True)]
