@@ -57,6 +57,18 @@ class LayoutTests(unittest.TestCase):
         for name in ("night", "bold"):
             check_layout(one_beat(visual), name)
 
+    def test_stacked_small_text_names_the_carry(self):
+        from worker.layout import check_layout
+        equation = {"primitive": "equation", "params": {"formula": "newton_second", "given": [
+            {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2, "unit": "m/s^2"}]}}
+        code = {"primitive": "code_block", "params": {"lines": [f"value_{i} = compute_something(argument_{i})"
+                                                                for i in range(8)]}}
+        spec = one_beat(equation)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": code,
+                              "carry": "stack"})
+        with self.assertRaisesRegex(ValueError, r'^beat 1: stacked under beat 0, .*use "fresh" or shorten it'):
+            check_layout(spec, "night")
+
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])

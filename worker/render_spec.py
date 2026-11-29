@@ -1,8 +1,9 @@
 """Fixed Manim primitives. All generated strings are drawn as plain text."""
+from collections import namedtuple
 import textwrap
 import numpy as np
 from manim import (
-    Scene, VGroup, Text, Line, Rectangle, RoundedRectangle, Circle, Arrow, ArrowVectorField,
+    ORIGIN, Scene, VGroup, Text, Line, Rectangle, RoundedRectangle, Circle, Arrow, ArrowVectorField,
     FadeIn, FadeOut, ValueTracker, always_redraw, config, linear,
     UP, DOWN, LEFT, RIGHT,
 )
@@ -22,8 +23,13 @@ def text(value, size=32, color=None, mono=False, width=7.5, ligatures=True):
     return obj
 
 
-def primitive(visual):
+def primitive(visual, biggest=None):
+    """The body for one visual. biggest: the force magnitude a whole continue chain of free-body diagrams shares, so a
+    new large force doesn't shrink the arrows already on screen."""
     name, p = visual["primitive"], visual["params"]
+    if name == "free_body":
+        from .render_stem import draw_free_body
+        return draw_free_body(p, biggest)
     if name == "title_card":
         return VGroup(text(p["text"], 46))
     if name == "equation":
@@ -99,6 +105,71 @@ def fit_body(body):
         body.scale(scale)
     body.move_to(UP * 0.7)
     return scale
+
+
+# Bands of the body area as (centre y, height), all BODY_W wide. With a stacked picture, it takes TOP and the
+# current picture takes LOWER; otherwise the current picture has FULL.
+FULL, TOP, LOWER = (0.7, 6.0), (2.75, 1.9), (-0.35, 3.9)
+Screen = namedtuple("Screen", "top current")
+
+
+def fit_into(body, band):
+    """Scale a natural-size body (about the origin) to fit band and centre it there; returns (scale, shift)."""
+    centre, height = band
+    scale = min(1.0, BODY_W / body.width if body.width else 1.0, height / body.height if body.height else 1.0)
+    body.scale(scale, about_point=ORIGIN)
+    shift = UP * centre - body.get_center()
+    body.shift(shift)
+    return scale, shift
+
+
+def _inside(body, band):
+    centre, height = band
+    eps = 1e-6
+    return (body.width <= BODY_W + eps and body.get_top()[1] <= centre + height / 2 + eps
+            and body.get_bottom()[1] >= centre - height / 2 - eps)
+
+
+def _chain_biggest(spec, index):
+    from .carry import chain
+    beats = spec["beats"]
+    magnitudes = [force["magnitude"] for j in chain(spec, index) if beats[j]["visual"]["primitive"] == "free_body"
+                  for force in beats[j]["visual"]["params"]["forces"]]
+    return max(magnitudes) if magnitudes else None
+
+
+def _placed(spec, index, band):
+    """Beat index's body as drawn at the end of its beat in band. A continue beat reuses the scale and position of the
+    beat it continues, so carried parts stay exactly where they were; it refits only when it no longer fits."""
+    from .carry import chain
+    run = chain(spec, index)
+    biggest = _chain_biggest(spec, index)
+    placement = None
+    for at in run[:run.index(index) + 1]:
+        body = primitive(spec["beats"][at]["visual"], biggest)
+        if placement is not None:
+            body.scale(placement[0], about_point=ORIGIN)
+            body.shift(placement[1])
+            if _inside(body, band):
+                continue_with = placement
+            else:
+                body = primitive(spec["beats"][at]["visual"], biggest)
+                continue_with = fit_into(body, band)
+        else:
+            continue_with = fit_into(body, band)
+        placement = continue_with
+    return body
+
+
+def place_screen(spec, index):
+    """What is on screen at the end of beat index: the stacked picture (or None) and the current one, with all parts."""
+    from .carry import screen_at
+    top, current = screen_at(spec, index)
+    if top is None:
+        return Screen(None, _placed(spec, current, FULL))
+    above = primitive(spec["beats"][top]["visual"], _chain_biggest(spec, top))
+    fit_into(above, TOP)
+    return Screen(above, _placed(spec, current, LOWER))
 
 
 def caption_mobject(sentence):

@@ -314,7 +314,7 @@ def _direction(degrees):
 
 
 @draw("free_body")
-def draw_free_body(p):
+def draw_free_body(p, biggest=None):
     from .mechanics import net_force
     group = VGroup()
     if p["object"] == "block_on_incline":
@@ -333,7 +333,7 @@ def draw_free_body(p):
                 else Square(1.0, color=look().accent, fill_color=look().panel, fill_opacity=1))
         group.add(Line(LEFT * 2.8 + DOWN * 0.5, RIGHT * 2.8 + DOWN * 0.5, color=look().muted, stroke_width=3), body)
     group.add(Dot(centre, radius=0.06, color=look().ink))
-    biggest = max(force["magnitude"] for force in p["forces"])
+    biggest = biggest or max(force["magnitude"] for force in p["forces"])
     parts = []
     for force in p["forces"]:
         unit = _direction(force["angleDeg"])
