@@ -59,7 +59,8 @@ class CarryTests(unittest.TestCase):
     def test_continue_needs_same_type(self):
         s = spec_of(("free_body", F, None), ("plot", P1, "continue"))
         self.assertEqual(carry_problems(s), ['beat 1: carry "continue" needs the same visual type as beat 0 '
-                                             '(free_body), not plot; use "stack" or "fresh"'])
+                                             '(free_body), not plot; continue only changes the picture of the '
+                                             'beat right before, so use "stack" or "fresh"'])
         self.assertEqual(carry_problems(spec_of(("free_body", F, None), ("plot", P1, "stack"))), [])
 
 

@@ -69,6 +69,30 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^beat 1: stacked under beat 0, .*use "fresh" or shorten it'):
             check_layout(spec, "night")
 
+    def test_every_beat_problem_is_reported_together(self):  # DeepSeek fixed one stack per retry and ran out
+        from worker.layout import check_layout
+        lines = [f"value_{i} = compute_the_next_term(value_{i - 1}, step)" for i in range(1, 9)]
+        crowded = {"primitive": "code_block", "params": {"lines": lines}}
+        spec = one_beat(crowded)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": crowded})
+        spec["beats"][1]["carry"] = "fresh"
+        with self.assertRaises(ValueError) as caught:
+            check_layout(spec, "night")
+        self.assertRegex(str(caught.exception), r"^beat 0: .*; beat 1: ")
+
+    def test_tall_picture_on_top_is_named(self):
+        from worker.layout import check_layout
+        body = {"primitive": "free_body", "params": {"object": "box", "forces": [force("gravity", 270, 98),
+                                                                                 force("normal", 90, 98)]}}
+        equation = {"primitive": "equation", "params": {"formula": "newton_second", "given": [
+            {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2, "unit": "m/s^2"}]}}
+        spec = one_beat(body)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": equation,
+                              "carry": "stack"})
+        with self.assertRaisesRegex(ValueError, r'^beat 1: the free_body from beat 0 is too big to stay on top of a '
+                                                r'stack .*; use "fresh" for beat 1'):
+            check_layout(spec, "night")
+
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])

@@ -38,30 +38,43 @@ def check_layout(spec, look_name=None, beats=None):
     from .render_spec import caption_mobject, place_screen
     use_look(look_name or spec.get("look"))
     carries = resolve_carry(spec)
-    for index, beat in enumerate(spec["beats"]):
-        if beats is not None and index not in beats:
-            continue
-        # Check what is actually drawn: a stacked picture shrinks into the top band and squeezes the current one.
-        top, _ = screen_at(spec, index)
-        screen = place_screen(spec, index)
-        if top is not None:
-            why, fix = f"stacked under beat {top}, ", '; use "fresh" or shorten it'
-        elif carries[index] == "continue":
-            why, fix = f"continuing beat {index - 1}, ", '; use "fresh" or shorten it'
-        else:
-            why, fix = "", None
-        texts = _texts(screen.current) + (_texts(screen.top) if screen.top is not None else [])
-        for text in texts:
-            if text.font_size < MIN_FONT:
-                raise ValueError(f'beat {index}: {why}text "{_name(text)[:40]}" is too small once the visual fits'
-                                 + (fix or "; use fewer or shorter labels"))
-        boxes = [_box(text) for text in texts]
-        for i in range(len(texts)):
-            for j in range(i + 1, len(texts)):
-                if _overlap(boxes[i], boxes[j]):
-                    raise ValueError(f'beat {index}: {why}labels "{_name(texts[i])[:40]}" and "{_name(texts[j])[:40]}" '
-                                     "overlap" + (fix or "; shorten them or show fewer"))
-        for sentence in sentences(beat["narration"]):
-            _, scale = caption_mobject(sentence)
-            if scale < MIN_CAPTION_SCALE:
-                raise ValueError(f'beat {index}: the sentence "{sentence[:40]}…" is too long for the caption; split it')
+    # Every beat's first problem at once, so one retry can fix them all.
+    problems = [problem for index in range(len(spec["beats"])) if beats is None or index in beats
+                for problem in [_beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject, sentences)]
+                if problem]
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
+def _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject, sentences):
+    beat = spec["beats"][index]
+    # Check what is actually drawn: a stacked picture shrinks into the top band and squeezes the current one.
+    top, _ = screen_at(spec, index)
+    screen = place_screen(spec, index)
+    if top is not None:
+        why, fix = f"stacked under beat {top}, ", '; use "fresh" or shorten it'
+    elif carries[index] == "continue":
+        why, fix = f"continuing beat {index - 1}, ", '; use "fresh" or shorten it'
+    else:
+        why, fix = "", None
+    above = _texts(screen.top) if screen.top is not None else []
+    texts = _texts(screen.current) + above
+    for text in texts:
+        if text.font_size < MIN_FONT:
+            if any(text is other for other in above):
+                kind = spec["beats"][top]["visual"]["primitive"]
+                return (f"beat {index}: the {kind} from beat {top} is too big to stay on top of a stack (its text "
+                        f'"{_name(text)[:40]}" gets too small); use "fresh" for beat {index}')
+            return (f'beat {index}: {why}text "{_name(text)[:40]}" is too small once the visual fits'
+                    + (fix or "; use fewer or shorter labels"))
+    boxes = [_box(text) for text in texts]
+    for i in range(len(texts)):
+        for j in range(i + 1, len(texts)):
+            if _overlap(boxes[i], boxes[j]):
+                return (f'beat {index}: {why}labels "{_name(texts[i])[:40]}" and "{_name(texts[j])[:40]}" '
+                        "overlap" + (fix or "; shorten them or show fewer"))
+    for sentence in sentences(beat["narration"]):
+        _, scale = caption_mobject(sentence)
+        if scale < MIN_CAPTION_SCALE:
+            return f'beat {index}: the sentence "{sentence[:40]}…" is too long for the caption; split it'
+    return None

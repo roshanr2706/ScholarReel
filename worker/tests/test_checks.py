@@ -105,6 +105,13 @@ class RegressionTests(unittest.TestCase):
         self.assertIn('beat 1: carry "continue" needs the same visual type as beat 0 (byte_row), not title_card',
                       str(caught.exception))
 
+    def test_carry_inside_the_visual_moves_to_the_beat(self):  # DeepSeek wrote it there three attempts running
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"]["carry"] = "stack"
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["carry"], "stack")
+        self.assertNotIn("carry", result["beats"][2]["visual"])
+
     def test_carry_is_in_the_schema(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         spec["beats"][2]["carry"] = "stack"

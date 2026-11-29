@@ -80,6 +80,12 @@ def validate_spec(spec, course_code=None, hook_style=None):
         kept = [e for e in hints if _valid_pronunciation(e)][:20] if isinstance(hints, list) else []
         if kept:
             spec["pronunciations"] = kept
+    # A carry written inside the visual is unambiguous: move it to its beat rather than fail on a schema dump.
+    if isinstance(spec, dict) and isinstance(spec.get("beats"), list):
+        for beat in spec["beats"]:
+            if isinstance(beat, dict) and isinstance(beat.get("visual"), dict) and "carry" in beat["visual"]:
+                carry = beat["visual"].pop("carry")
+                beat.setdefault("carry", carry)
     errors = sorted(Draft7Validator(schema).iter_errors(spec), key=lambda e: str(e.path))
     if errors:
         raise ValueError("; ".join(f"{'/'.join(map(str, e.path))}: {e.message}" for e in errors[:8]))

@@ -68,5 +68,6 @@ def carry_problems(spec):
             before, now = beats[index - 1]["visual"]["primitive"], beats[index]["visual"]["primitive"]
             if before != now:
                 problems.append(f'beat {index}: carry "continue" needs the same visual type as beat {index - 1} '
-                                f'({before}), not {now}; use "stack" or "fresh"')
+                                f'({before}), not {now}; continue only changes the picture of the beat right before, '
+                                'so use "stack" or "fresh"')
     return problems
