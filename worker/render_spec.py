@@ -4,7 +4,7 @@ import textwrap
 import numpy as np
 from manim import (
     ORIGIN, Scene, VGroup, Text, Line, Rectangle, RoundedRectangle, Circle, Arrow, ArrowVectorField,
-    FadeIn, FadeOut, ReplacementTransform, ValueTracker, always_redraw, config, linear,
+    FadeIn, FadeOut, FadeTransform, ReplacementTransform, ValueTracker, always_redraw, config, linear,
     UP, DOWN, LEFT, RIGHT,
 )
 from .looks import look, use_look
@@ -235,6 +235,10 @@ def _detach(body):
     return out
 
 
+def _words(mobject):
+    return [str(getattr(m, "original_text", "")) for m in mobject.get_family() if isinstance(m, Text)]
+
+
 def _morph(old, new):
     """Animations that turn the old body into the new one: parts with the same key move (duplicate keys pair in order),
     parts only the old one had fade out, and the rest of the body morphs. Returns (animations, new-only parts,
@@ -248,7 +252,9 @@ def _morph(old, new):
             fresh.append((key, mobject, container))
         else:
             left.remove(match)
-            moves.append(ReplacementTransform(match[1], mobject))
+            # A part whose words change (a force's new size) cross-fades: morphing glyphs reads as garbage mid-way.
+            same = _words(match[1]) == _words(mobject)
+            moves.append((ReplacementTransform if same else FadeTransform)(match[1], mobject))
     # The rest first: a body without parts morphs as a whole (a highlight moving along a byte row).
     return [ReplacementTransform(old, new), *moves, *(FadeOut(m) for _, m, _ in left)], fresh, new_parts
 
@@ -264,14 +270,15 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
     item = look()
     carry = "fresh" if shown is None else resolve_carry(spec)[index]
     screen = place_screen(spec, index)
-    current, intro_anims, staged = screen.current, [], False
+    current, intro_anims, staged, leaving = screen.current, [], False, []
     if carry == "continue":
         top = shown.top
         intro_anims, reveal, attached = _morph(shown.current, current)
     elif carry == "stack":
         top = screen.top
         if shown.top is not None:
-            intro_anims.append(FadeOut(shown.top))
+            # The old top leaves first, so it never fades out under the picture rising into its place.
+            leaving = [FadeOut(shown.top, shift=UP * 0.4)]
         morph, extra, attached = _morph(shown.current, top)
         intro_anims += morph + [FadeIn(m) for _, m, _ in extra]
         reveal = _detach(current)
@@ -326,10 +333,15 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
         state["lit"] = target
 
     show_caption(0)
+    clock = 0
+    if leaving:
+        lead = max(1, min(frames(0.25), total - intro - 1))
+        advance(leaving, lead / config.frame_rate)
+        clock = lead
     # One animation per object: a wrapper group would stay in the scene after its children are removed.
     entering = [_entrance(mobject) for mobject in early]
     advance([*intro_anims, *([] if staged else entering)], intro / config.frame_rate)
-    clock = intro
+    clock += intro
     for at, _, kind, payload in events:
         if at > clock:
             advance([], (at - clock) / config.frame_rate)
@@ -338,6 +350,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
             show_caption(payload)
         elif kind == "word":
             light(*payload)
+        elif kind == "enter" and clock >= total:
+            scene.add(current, *early)
         elif kind == "enter":
             fade = max(1, min(frames(0.4), total - clock))
             advance([_entrance(current), *entering], fade / config.frame_rate)

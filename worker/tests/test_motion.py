@@ -37,7 +37,8 @@ def run_beat(spec, index, shown=None, words=()):
 
 
 def key_of(animation):
-    return getattr(animation.mobject, "key", None)
+    # FadeTransform animates a group of (old, new); the part it brings in is to_add_on_completion.
+    return getattr(getattr(animation, "to_add_on_completion", None) or animation.mobject, "key", None)
 
 
 @unittest.skipUnless(HAS_MANIM, "manim not installed")
@@ -111,6 +112,32 @@ class MotionTests(unittest.TestCase):
         play_beat(StubScene(), s, 1, rows, lambda animations, seconds: spent.append(round(seconds * config.frame_rate)),
                   place_screen(s, 0))
         self.assertEqual(sum(spent), frames(1.0))
+
+    def test_changed_label_cross_fades(self):  # a live reel morphed "net 24.5 N" glyph by glyph into "net 16 N"
+        from manim import FadeTransform, ReplacementTransform
+        from worker.render_spec import place_screen
+        s = fb_chain(["gravity 10", "normal 10"], ["gravity 20", "normal 10"])
+        anims, _, _ = run_beat(s, 1, shown=place_screen(s, 0))
+        by_key = {key_of(a): a for a in anims if key_of(a) in ("gravity", "normal")}
+        self.assertIsInstance(by_key["gravity"], FadeTransform)
+        self.assertIsInstance(by_key["normal"], ReplacementTransform)
+
+    def test_old_top_leaves_before_the_move(self):  # a live reel faded the old top out where the next one landed
+        from manim import FadeOut, Transform, config
+        from worker.render_spec import frames, place_screen, play_beat
+        term = {"primitive": "term_card", "params": {"term": "Normal force", "definition": "The push of a surface."}}
+        s = spec_of((term, None), (E, "stack"), (P1, "stack"))
+        shown, calls = place_screen(s, 1), []
+
+        def advance(animations, seconds):
+            calls.append((list(animations), round(seconds * config.frame_rate)))
+        play_beat(StubScene(), s, 2, rows_naming(), advance, shown)
+        leave = next(i for i, (call, _) in enumerate(calls) if any(isinstance(a, FadeOut) and a.mobject is shown.top
+                                                                   for a in call))
+        move = next(i for i, (call, _) in enumerate(calls)
+                    if any(isinstance(a, Transform) and a.mobject is shown.current for a in call))
+        self.assertLess(leave, move)
+        self.assertEqual(sum(n for _, n in calls), frames(2.0))
 
     def test_fresh_clears_what_was_shown(self):
         from worker.render_spec import place_screen
