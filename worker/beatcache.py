@@ -26,13 +26,19 @@ def render_version():
 
 
 def beat_key(spec, beat_index, rows, is_last, version=None):
+    from .carry import depends_on, resolve_carry
     beat = spec["beats"][beat_index]
+    carries = resolve_carry(spec)
+    # A carried or stacked beat starts from, and is placed by, the beats it builds on: their visuals and carries count.
+    context = [j for j in depends_on(spec, beat_index) if j != beat_index]
     payload = {
         "render": version or render_version(),
         "look": spec.get("look") or "night",
         "header": [spec["series"], spec["episode"], spec["total"], spec["title"]],
         "segment": beat["segment"],
         "visual": beat["visual"],
+        "carry": carries[beat_index],
+        "context": [{"visual": spec["beats"][j]["visual"], "carry": carries[j]} for j in context],
         "rows": [{"sentence": row["sentence"], "durationSec": row["durationSec"], "words": row.get("words") or []}
                  for row in rows],
         "last": bool(is_last),

@@ -61,6 +61,38 @@ class RewriteTests(unittest.TestCase):
         rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
         self.assertEqual(fix.check_layout.call_args.kwargs.get("beats"), [1])
 
+    def test_rewrite_keeps_carry_when_model_omits_it(self):
+        self.spec["beats"][1]["carry"] = "stack"
+        result = rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(result["beats"][1]["carry"], "stack")
+
+    def test_rewrite_can_set_carry(self):
+        self.good["beats"][0]["carry"] = "stack"
+        result = rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(result["beats"][1]["carry"], "stack")
+
+    def test_untouched_continue_downgrades_when_previous_type_changes(self):
+        title = {"primitive": "title_card", "params": {"text": "Little endian"}}
+        self.spec["beats"][1]["visual"] = title
+        self.spec["beats"][2]["visual"] = copy.deepcopy(title)
+        self.spec["beats"][2]["carry"] = "continue"
+        fixes = [dict(FIXES[0], beats=[1])]
+        bytes_visual = self.spec["beats"][0]["visual"]
+        reply = {"beats": [{"index": 1, "narration": self.new_narration, "visual": bytes_visual}]}
+        result = rewrite_spec(self.spec, fixes, client=StubClient([reply]))
+        self.assertEqual(result["beats"][2]["carry"], "fresh")
+
+    def test_layout_checks_beats_that_build_on_rewritten_ones(self):
+        from worker import fix
+        self.spec["beats"][2]["visual"] = copy.deepcopy(self.spec["beats"][1]["visual"])
+        self.spec["beats"][2]["carry"] = "continue"
+        rewrite_spec(self.spec, FIXES, client=StubClient([self.good]))
+        self.assertEqual(fix.check_layout.call_args.kwargs.get("beats"), [1, 2])
+
+    def test_rewrite_prompt_offers_carry(self):
+        from worker.fix import REWRITE_PROMPT
+        self.assertIn('"carry"', REWRITE_PROMPT)
+
     def test_rewrite_keeps_the_reels_look(self):
         from worker import fix
         self.spec["look"] = "chalk"

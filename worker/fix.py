@@ -12,9 +12,13 @@ REWRITE_PROMPT = (
     "For a 'fix', correct the facts in those beats. For a 'clarify', keep the facts and explain the point more clearly; "
     "viewers found it confusing, and the author's reply (when given) says what they meant. "
     "Keep every other beat's meaning intact and keep the overall length around 150–250 spoken words. "
-    "Each rewritten beat keeps its segment and has a narration and a visual that illustrates it. "
+    "Each rewritten beat keeps its segment and has a narration and a visual that illustrates it. A beat may also say "
+    'how it follows the previous one with "carry": "continue" (same visual type, changed in place), "stack" (the '
+    'previous visual moves up and this one goes below) or "fresh" (a cleared screen); leave it out to keep the beat\'s '
+    "current carry. "
     "Never mention course codes, lectures, slides, exams, midterms or professor names. "
-    'Return one JSON object only: {"beats":[{"index":int,"narration":string,"visual":{...}}]} containing exactly the '
+    'Return one JSON object only: {"beats":[{"index":int,"narration":string,"visual":{...},"carry":"continue"|"stack"|"fresh"}]} with carry '
+    "optional, containing exactly the "
     "requested indexes."
 )
 
@@ -45,13 +49,25 @@ def rewrite_spec(spec, fixes, client=None, course=None):
             merged = copy.deepcopy(spec)
             for beat in beats:
                 original = spec["beats"][beat["index"]]
-                merged["beats"][beat["index"]] = {"segment": original["segment"], "narration": beat["narration"], "visual": beat["visual"]}
+                new = {"segment": original["segment"], "narration": beat["narration"], "visual": beat["visual"]}
+                carry = beat.get("carry", original.get("carry"))
+                if carry is not None:
+                    new["carry"] = carry
+                merged["beats"][beat["index"]] = new
+            for index, beat in enumerate(merged["beats"]):
+                # An untouched beat that continued a beat whose visual type was just rewritten can't continue it.
+                if (index and index not in wanted and beat.get("carry") == "continue"
+                        and merged["beats"][index - 1]["visual"]["primitive"] != beat["visual"]["primitive"]):
+                    beat["carry"] = "fresh"
             look = spec.get("look")
             merged = validate_spec(merged, None, spec.get("hookStyle"))
             if look:
                 merged["look"] = look  # validate_spec drops model-written looks; this one is ours
             from .looks import pick_look
-            check_layout(merged, look or pick_look(merged["series"]), beats=wanted)
+            from .carry import depends_on
+            # A rewritten beat moves the beats that carry or stack it, so those are checked too.
+            touched = sorted(j for j in range(len(merged["beats"])) if set(depends_on(merged, j)) & set(wanted))
+            check_layout(merged, look or pick_look(merged["series"]), beats=touched)
             return merged
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)

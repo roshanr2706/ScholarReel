@@ -50,6 +50,29 @@ class KeyTests(unittest.TestCase):
         rows[0]["file"] = "999.wav"
         self.assertEqual(self.key(), self.key(spec, rows))
 
+    def test_key_follows_what_the_beat_builds_on(self):
+        spec = copy.deepcopy(self.spec)
+        spec["beats"][2]["visual"] = copy.deepcopy(spec["beats"][1]["visual"])
+        spec["beats"][2]["carry"] = "continue"
+        base = beat_key(spec, 2, self.rows, False)
+        changed = copy.deepcopy(spec)
+        changed["beats"][1]["visual"]["params"] = {"text": "Something else"}
+        self.assertNotEqual(base, beat_key(changed, 2, self.rows, False))
+        unrelated = copy.deepcopy(spec); unrelated["beats"][0]["visual"]["params"]["highlight"] = 3
+        self.assertEqual(base, beat_key(unrelated, 2, self.rows, False))
+
+    def test_fresh_key_ignores_previous_beat(self):
+        spec = copy.deepcopy(self.spec)
+        spec["beats"][1]["carry"] = "fresh"
+        base = self.key(spec)
+        changed = copy.deepcopy(spec); changed["beats"][0]["visual"]["params"]["highlight"] = 3
+        self.assertEqual(base, self.key(changed))
+
+    def test_key_changes_with_carry(self):
+        spec = copy.deepcopy(self.spec)
+        spec["beats"][1]["carry"] = "stack"
+        self.assertNotEqual(self.key(), self.key(spec))
+
     def test_old_spec_without_look_is_night(self):
         spec = copy.deepcopy(self.spec)
         del spec["look"]
