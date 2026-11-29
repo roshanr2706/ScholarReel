@@ -67,6 +67,13 @@
           "visual"
         ],
         "properties": {
+          "carry": {
+            "enum": [
+              "continue",
+              "stack",
+              "fresh"
+            ]
+          },
           "segment": {
             "enum": [
               "hook",

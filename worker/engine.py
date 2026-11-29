@@ -107,6 +107,8 @@ def validate_spec(spec, course_code=None, hook_style=None):
             check_beat(index, beat)
         except ValueError as error:
             problems.append(str(error))
+    from .carry import carry_problems
+    problems += carry_problems(spec)
     words = sum(len(apply_say_table(beat["narration"]).split()) for beat in spec["beats"])
     clips = sum(len(sentences(beat["narration"])) for beat in spec["beats"])
     estimate = words / 2.5 + clips * GAP_SEC + FADE_SEC

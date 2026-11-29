@@ -95,6 +95,24 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Generic-content rule violated"):
                 validate_spec(spec, "CPSC 213", "puzzle")
 
+    def test_bad_continue_is_reported_with_other_problems(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][0]["visual"]["params"]["highlight"] = 7
+        spec["beats"][1]["carry"] = "continue"  # title_card after byte_row
+        with self.assertRaises(ValueError) as caught:
+            validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertIn("byte_row: highlight is outside the data", str(caught.exception))
+        self.assertIn('beat 1: carry "continue" needs the same visual type as beat 0 (byte_row), not title_card',
+                      str(caught.exception))
+
+    def test_carry_is_in_the_schema(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["carry"] = "stack"
+        validate_spec(spec, "CPSC 213", "puzzle")
+        spec["beats"][2]["carry"] = "sideways"
+        with self.assertRaisesRegex(ValueError, "carry"):
+            validate_spec(spec, "CPSC 213", "puzzle")
+
     def test_all_problems_are_reported_together(self):  # one error per retry ran DeepSeek out of its 3 tries
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         spec["beats"][0]["visual"]["params"]["highlight"] = 7
