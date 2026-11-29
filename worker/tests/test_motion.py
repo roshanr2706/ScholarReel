@@ -100,6 +100,18 @@ class MotionTests(unittest.TestCase):
         self.assertTrue(entering)
         self.assertGreater(min(entering), move)
 
+    def test_short_stack_beat_is_frame_exact(self):  # final review: 31 frames for a 1.0 s beat at 30 fps
+        from manim import config
+        from worker.render_spec import frames, place_screen, play_beat
+        term = {"primitive": "term_card", "params": {"term": "Normal force", "definition": "The push of a surface."}}
+        from worker.prompting import EXAMPLES
+        s = spec_of((term, None), (EXAMPLES["equation"]["visual"], "stack"))  # four unnamed lines, spread evenly
+        rows = [{"sentence": "A sentence.", "durationSec": 1.0, "audioDurationSec": 0.9, "words": []}]
+        spent = []
+        play_beat(StubScene(), s, 1, rows, lambda animations, seconds: spent.append(round(seconds * config.frame_rate)),
+                  place_screen(s, 0))
+        self.assertEqual(sum(spent), frames(1.0))
+
     def test_fresh_clears_what_was_shown(self):
         from worker.render_spec import place_screen
         s = spec_of((E, None), (P1, "fresh"))

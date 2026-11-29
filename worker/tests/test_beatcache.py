@@ -61,6 +61,14 @@ class KeyTests(unittest.TestCase):
         unrelated = copy.deepcopy(spec); unrelated["beats"][0]["visual"]["params"]["highlight"] = 3
         self.assertEqual(base, beat_key(unrelated, 2, self.rows, False))
 
+    def test_stack_key_follows_the_top_it_fades_out(self):  # final review: a fix to beat 0 left beat 2's clip stale
+        spec = copy.deepcopy(self.spec)
+        spec["beats"][1]["carry"] = "stack"
+        spec["beats"][2]["carry"] = "stack"
+        base = beat_key(spec, 2, self.rows, False)
+        changed = copy.deepcopy(spec); changed["beats"][0]["visual"]["params"]["highlight"] = 3
+        self.assertNotEqual(base, beat_key(changed, 2, self.rows, False))
+
     def test_fresh_key_ignores_previous_beat(self):
         spec = copy.deepcopy(self.spec)
         spec["beats"][1]["carry"] = "fresh"

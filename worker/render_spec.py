@@ -342,6 +342,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
             fade = max(1, min(frames(0.4), total - clock))
             advance([_entrance(current), *entering], fade / config.frame_rate)
             clock += fade
+        elif kind == "part" and clock >= total:
+            scene.add(payload)  # no frames left in this beat: show it at once rather than run the clip long
         elif kind == "part":
             fade = max(1, min(frames(0.3), total - clock))
             advance([FadeIn(payload)], fade / config.frame_rate)

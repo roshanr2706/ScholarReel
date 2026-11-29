@@ -26,11 +26,15 @@ def render_version():
 
 
 def beat_key(spec, beat_index, rows, is_last, version=None):
-    from .carry import depends_on, resolve_carry
+    from .carry import chain, depends_on, resolve_carry, screen_before
     beat = spec["beats"][beat_index]
     carries = resolve_carry(spec)
     # A carried or stacked beat starts from, and is placed by, the beats it builds on: their visuals and carries count.
-    context = [j for j in depends_on(spec, beat_index) if j != beat_index]
+    built_on = set(depends_on(spec, beat_index))
+    older, _ = screen_before(spec, beat_index)
+    if carries[beat_index] == "stack" and older is not None:
+        built_on |= set(chain(spec, older))  # the older top a stack fades out, which also sized the picture it moves
+    context = sorted(j for j in built_on if j != beat_index)
     payload = {
         "render": version or render_version(),
         "look": spec.get("look") or "night",
