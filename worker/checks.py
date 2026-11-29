@@ -44,19 +44,35 @@ def _same(a, b):
     return a == b if isinstance(b, tuple) else matches(a, b)
 
 
-def _check_claim_in_narration(index, narration, derived):
+def _said(narration, derived):
+    """The values in narration that could be this result, in spoken order."""
     from .engine import apply_say_table
-    label, value, unit = derived["label"], derived["value"], derived["unit"]
+    value, unit = derived["value"], derived["unit"]
     spoken = normalize_numbers(apply_say_table(narration))
     if isinstance(value, tuple):
-        said = [r for r in ratios(spoken) if len(r) == len(value)]
-        conflicts = [r for r in said if r != value]
+        return [r for r in ratios(spoken) if len(r) == len(value)]
+    return [n for n, u in quantities(spoken) if unit is None or u == unit or (value == 0 and n == 0 and u is None)]
+
+
+def _check_claim_in_narration(index, narration, derived, also_spoken=()):
+    """The narration must say the computed result. also_spoken: the other beats of the same continued picture, any of
+    which may say it instead, so a carried picture's number isn't repeated every beat."""
+    label, value, unit = derived["label"], derived["value"], derived["unit"]
+    said = _said(narration, derived)
+    hits = [k for k, n in enumerate(said) if _same(n, value)]
+    if not hits:
+        if any(_same(n, value) for other in also_spoken for n in _said(other, derived)):
+            return
+        raise ValueError(f"beat {index}: narration never states the computed {label} ({_show(value, unit)}); say it in "
+                         "this beat, or make the visual compute what the narration talks about")
+    # Numbers before the answer are working ("the slope pulls 24.5 newtons, friction 8.5, so 16 newtons net");
+    # a different value after it contradicts the answer.
+    after = said[hits[-1] + 1:]
+    if isinstance(value, tuple):
+        conflicts = [r for r in after if r != value]
     else:
-        said = [n for n, u in quantities(spoken) if unit is None or u == unit or (value == 0 and n == 0 and u is None)]
-        conflicts = [] if unit is None else [n for n in said if not matches(n, value)
+        conflicts = [] if unit is None else [n for n in after if not matches(n, value)
                                              and not any(matches(n, given) for given in derived.get("inputs", []))]
-    if not any(_same(n, value) for n in said):
-        raise ValueError(f"beat {index}: narration never states the computed {label} ({_show(value, unit)})")
     if conflicts:
         raise ValueError(f"beat {index}: narration says {label} is {_show(conflicts[0], unit)}, "
                          f"but the visual computes {_show(value, unit)}")
@@ -68,14 +84,14 @@ def check_visual(visual):
     return check(visual["params"]) if check else None
 
 
-def check_beat(index, beat):
+def check_beat(index, beat, also_spoken=()):
     visual = beat["visual"]
     params = visual["params"]
     derived = check_visual(visual)
     if "claimed" not in params:
         return
     if derived is None:
-        raise ValueError(f"beat {index}: {visual['primitive']} shows no result to claim")
+        raise ValueError(f'beat {index}: {visual["primitive"]} shows no result to claim; remove "claimed"')
     try:
         claimed = _parse_claim(params["claimed"], derived["value"])
     except ValueError as error:
@@ -83,7 +99,7 @@ def check_beat(index, beat):
     if not _same(claimed, derived["value"]):
         raise ValueError(f"beat {index}: {visual['primitive']} claimed {derived['label']} {_show(claimed, derived['unit'])}, "
                          f"computed {_show(derived['value'], derived['unit'])}")
-    _check_claim_in_narration(index, beat["narration"], derived)
+    _check_claim_in_narration(index, beat["narration"], derived, also_spoken)
 
 
 def _highlight(name, key):

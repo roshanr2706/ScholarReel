@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 from .engine import validate_spec
@@ -17,7 +18,9 @@ PRIMITIVE_RULES = (
     "Only use the listed fixed primitives with valid parameters. No code, markup, TeX, file paths or expressions to execute. "
     "Equation expressions are plain Unicode display text. "
     "Write chemical formulas in words in narration (say 'carbon dioxide' or 'C O two'); visuals use formula strings like CO2. "
-    "When narration states a result a visual computes, put that number in the visual's claimed field. "
+    "When narration states a result a visual computes, put that number in the visual's claimed field, and only on a "
+    "beat whose narration says it. Make a worked visual compute the quantity the narration is about (if the narration "
+    "gives an acceleration, solve for a, not v). The example visuals show formats only: never copy their numbers. "
 )
 CARRY_RULES = (
     'Each beat may set "carry" to say how it follows the previous beat. "continue": the beat works on the same picture '
@@ -36,11 +39,13 @@ def make_script(job_input, client=None):
     if client is None:
         client = deepseek_client()
     code, title = job_input["courseCode"], job_input.get("courseTitle", "")
+    shape = copy.deepcopy(shape_example(menu_for(code, title)))
+    shape["params"].pop("claimed", None)  # the shape's narration never says that number
     example = {"series": "Memory", "episode": 1, "total": 1, "title": "Byte order", "hookStyle": job_input["hookStyle"],
                "topics": ["memory"], "beats": [{"segment": "hook", "narration": "Which byte comes first?",
-                                                   "visual": shape_example(menu_for(code, title))},
+                                                   "visual": shape},
                                                   {"segment": "concept", "narration": "Same picture, one step further.",
-                                                   "visual": shape_example(menu_for(code, title)), "carry": "continue"}]}
+                                                   "visual": shape, "carry": "continue"}]}
     messages = [{"role": "system", "content": (
         "Write a self-contained STEM visual explainer of about 60–90 seconds as JSON matching the schema below. "
         "Use about 150–250 spoken words in 6–10 beats (about 20–30 words per beat), "

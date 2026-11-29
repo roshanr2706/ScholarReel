@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import unittest
@@ -45,6 +46,29 @@ class ClaimTests(unittest.TestCase):
 
     def test_inputs_with_same_unit_are_not_conflicts(self):
         check_beat(0, beat("Gravity pulls 10 newtons, friction 4 newtons, leaving 6 newtons net.", claimed=6))
+
+    def test_working_before_the_answer_is_not_a_conflict(self):  # DeepSeek: "mg sine 30 is 24.5 N ... so net force is 16 N"
+        check_beat(0, beat("The slope pulls 9 newtons, friction takes 3 newtons, so the net force is 6 newtons.",
+                           claimed=6))
+
+    def test_a_number_after_the_answer_still_conflicts(self):
+        with self.assertRaisesRegex(ValueError, r"narration says net force is 9 N, but the visual computes 6 N"):
+            check_beat(0, beat("The net force is 6 newtons. Then it becomes 9 newtons.", claimed=6))
+
+    def test_unspoken_claim_says_how_to_fix_it(self):
+        with self.assertRaisesRegex(ValueError, r"never states the computed net force \(6 N\); say it in this beat, or "
+                                                r"make the visual compute what the narration talks about"):
+            check_beat(0, beat("The forces do not cancel.", claimed=6))
+
+    def test_claim_said_elsewhere_in_the_same_picture_counts(self):  # a continued beat needn't repeat the number
+        check_beat(1, beat("Friction opposes the motion.", claimed=6), also_spoken=["So the net force is 6 newtons."])
+        with self.assertRaisesRegex(ValueError, r"never states the computed net force"):
+            check_beat(1, beat("Friction opposes the motion.", claimed=6), also_spoken=["It is 7 newtons."])
+
+    def test_nothing_to_claim_says_remove_it(self):
+        with self.assertRaisesRegex(ValueError, r'beat 0: equation shows no result to claim; remove "claimed"'):
+            check_beat(0, {"segment": "concept", "narration": "F equals m a.", "visual": {
+                "primitive": "equation", "params": {"expression": "F = m·a", "claimed": 3}}})
 
     def test_no_claim_no_narration_check(self):
         check_beat(0, beat("Some forces act here."))
@@ -111,6 +135,19 @@ class RegressionTests(unittest.TestCase):
         result = validate_spec(spec, "CPSC 213", "puzzle")
         self.assertEqual(result["beats"][2]["carry"], "stack")
         self.assertNotIn("carry", result["beats"][2]["visual"])
+
+    def test_continue_chain_shares_its_spoken_result(self):
+        from worker.prompting import EXAMPLES
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        visual = EXAMPLES["free_body"]["visual"]  # computes and claims a 14.5 N net force
+        spec["beats"][1]["visual"] = copy.deepcopy(visual)
+        spec["beats"][1]["narration"] = "Down the slope, the net force comes to 14.5 newtons."
+        spec["beats"][2]["visual"] = copy.deepcopy(visual)
+        spec["beats"][2]["carry"] = "continue"
+        validate_spec(spec, "CPSC 213", "puzzle")
+        spec["beats"][2]["carry"] = "fresh"
+        with self.assertRaisesRegex(ValueError, r"beat 2: narration never states the computed net force"):
+            validate_spec(spec, "CPSC 213", "puzzle")
 
     def test_carry_is_in_the_schema(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))

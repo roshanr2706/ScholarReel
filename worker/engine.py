@@ -105,12 +105,15 @@ def validate_spec(spec, course_code=None, hook_style=None):
         raise ValueError(f"Generic-content rule violated: {match[0]}")
     if course_code and re.sub(r"\s+", "", course_code).lower() in re.sub(r"\s+", "", content).lower():
         raise ValueError("Course code must not appear in content")
+    from .carry import chain
     from .checks import check_beat
     # Collect every beat and length problem, so one model retry can fix them all instead of one per retry.
     problems = []
     for index, beat in enumerate(spec["beats"]):
+        # A result already said while its picture was on screen needn't be said again in every continued beat.
+        others = [spec["beats"][j]["narration"] for j in chain(spec, index) if j != index]
         try:
-            check_beat(index, beat)
+            check_beat(index, beat, others)
         except ValueError as error:
             problems.append(str(error))
     from .carry import carry_problems

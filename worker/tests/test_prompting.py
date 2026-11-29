@@ -70,7 +70,10 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("rejected", system)
         self.assertIn('"carry"', system)
         self.assertIn("Don't start every beat fresh", system)
-        self.assertIn("a plot never goes below", system)  # the layout check rejects every stack with a plot under it
+        self.assertIn("a plot never goes below", system)
+        self.assertIn("never copy their numbers", system)
+        shape = system.split("Shape example")[1]
+        self.assertNotIn('"claimed"', shape)  # its narration never says the number, so it taught the wrong thing  # DeepSeek pasted the example's claimed 14.5 N onto its hook  # the layout check rejects every stack with a plot under it
 
     def test_rewrite_without_course_keeps_used_primitives(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
