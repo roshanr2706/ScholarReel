@@ -88,8 +88,10 @@ and `SpecScene` (whole reel) use it, so a beat clip starts exactly where the pre
 ### Layout bands
 
 Today the body area is 7.8 × 6 units centred at `UP * 0.7`. Two bands when a top picture is present:
-- top band: full width, upper ~35% of the body area;
-- current band: full width, the rest, with a small gap.
+- top band: full width, at the top of the body area, as tall as the stacked picture needs to stay readable, capped at
+  3.6 units (60% of the body area). Built first as a fixed ~35% band; the live DeepSeek check showed it kept the
+  stacked free-body diagram it kept asking for unreadable, so the split became adaptive;
+- current band: full width, the rest, with a 0.2 unit gap.
 Without a top picture, the current picture uses the whole body area as today. Exact split is the builder's call;
 it must pass `check_layout` for the shipped examples in every look.
 

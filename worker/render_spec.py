@@ -107,9 +107,18 @@ def fit_body(body):
     return scale
 
 
-# Bands of the body area as (centre y, height), all BODY_W wide. With a stacked picture, it takes TOP and the
-# current picture takes LOWER; otherwise the current picture has FULL.
-FULL, TOP, LOWER = (0.7, 6.0), (2.75, 1.9), (-0.35, 3.9)
+# Bands of the body area as (centre y, height), all BODY_W wide. Alone, the current picture has FULL. With a stacked
+# picture, that one sits at the top and shrinks only as much as it must, to at most TOP_MAX tall, so a free-body
+# diagram stays readable; the current picture gets what is left below it, GAP lower.
+FULL = (0.7, 6.0)
+BODY_TOP, BODY_BOTTOM, TOP_MAX, GAP = 3.7, -2.3, 3.6, 0.2
+
+
+def stack_bands(above):
+    """(top band, lower band) for a natural-size picture that is moving up to the top of a stack."""
+    height = min(above.height * min(1.0, BODY_W / above.width if above.width else 1.0), TOP_MAX)
+    lower = BODY_TOP - height - GAP - BODY_BOTTOM
+    return (BODY_TOP - height / 2, height), (BODY_BOTTOM + lower / 2, lower)
 # caption: the sentence left on screen at the end of a beat (None for a screen that was only placed, not played).
 Screen = namedtuple("Screen", "top current caption", defaults=(None,))
 
@@ -169,8 +178,9 @@ def place_screen(spec, index):
     if top is None:
         return Screen(None, _placed(spec, current, FULL))
     above = primitive(spec["beats"][top]["visual"], _chain_biggest(spec, top))
-    fit_into(above, TOP)
-    return Screen(above, _placed(spec, current, LOWER))
+    band, lower = stack_bands(above)
+    fit_into(above, band)
+    return Screen(above, _placed(spec, current, lower))
 
 
 def caption_mobject(sentence):

@@ -80,16 +80,27 @@ class LayoutTests(unittest.TestCase):
             check_layout(spec, "night")
         self.assertRegex(str(caught.exception), r"^beat 0: .*; beat 1: ")
 
+    def test_free_body_can_stay_on_top_of_an_equation(self):  # what DeepSeek kept asking for
+        from worker.layout import check_layout
+        body = {"primitive": "free_body", "params": {"object": "box", "forces": [force("gravity", 270, 49),
+                                                                                 force("normal", 90, 49)]}}
+        spec = one_beat(body)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "carry": "stack",
+                              "visual": {"primitive": "equation", "params": {"formula": "newton_second", "given": [
+                                  {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2,
+                                                                             "unit": "m/s^2"}]}}})
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(spec, name)
+
     def test_tall_picture_on_top_is_named(self):
         from worker.layout import check_layout
-        body = {"primitive": "free_body", "params": {"object": "box", "forces": [force("gravity", 270, 98),
-                                                                                 force("normal", 90, 98)]}}
+        body = EXAMPLES["plot"]["visual"]
         equation = {"primitive": "equation", "params": {"formula": "newton_second", "given": [
             {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2, "unit": "m/s^2"}]}}
         spec = one_beat(body)
         spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": equation,
                               "carry": "stack"})
-        with self.assertRaisesRegex(ValueError, r'^beat 1: the free_body from beat 0 is too big to stay on top of a '
+        with self.assertRaisesRegex(ValueError, r'^beat 1: the plot from beat 0 is too big to stay on top of a '
                                                 r'stack .*; use "fresh" for beat 1'):
             check_layout(spec, "night")
 

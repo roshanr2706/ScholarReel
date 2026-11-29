@@ -25,9 +25,9 @@ CARRY_RULES = (
     'labels identical for things that stay. "stack": the next beat uses a result from this one (keep the equation up '
     "while plugging in numbers, keep the rule up while an example runs); the previous picture moves to the top. "
     '"fresh": a new idea or a new example. Don\'t start every beat fresh; most explainers mix all three. '
-    # The layout check rejects every other stack: these pictures shrink too far in the top band.
-    "Only a short picture can sit on top of a stack: an equation, term card, compare table, code block, byte row, "
-    "reaction, title card or cache state diagram. A plot never goes below another picture. "
+    # What the layout check lets through: a plot is too big to share the screen, and a diagram on top leaves little room.
+    "A plot is too big to stack: it never goes on top, and a plot never goes below another picture. Under a diagram "
+    "(free body, flow, Punnett square), stack something short: an equation, term card, compare table or reaction. "
 )
 
 

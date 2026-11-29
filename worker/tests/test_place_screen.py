@@ -89,8 +89,26 @@ class PlaceScreenTests(unittest.TestCase):
         s = spec_of((E, None), (P1, "stack"))
         screen = place_screen(s, 1)
         self.assertEqual(texts_of(screen.top), texts_of(place_screen(s, 0).current))
-        self.assertGreaterEqual(screen.top.get_bottom()[1], 2.75 - 1.9 / 2 - 1e-6)
-        self.assertLessEqual(screen.current.get_top()[1], -0.35 + 3.9 / 2 + 1e-6)
+        self.assertLessEqual(screen.top.get_top()[1], 3.7 + 1e-6)
+        self.assertLessEqual(screen.current.get_top()[1], screen.top.get_bottom()[1] - 0.2 + 1e-6)
+        self.assertGreaterEqual(screen.current.get_bottom()[1], -2.3 - 1e-6)
+
+    def test_tall_top_stays_readable(self):  # DeepSeek keeps the free-body diagram up while the equation runs
+        from manim import Text
+        from worker.layout import MIN_FONT
+        from worker.render_spec import place_screen
+        s = spec_of((free_body("gravity 49", "normal 42"), None), (E, "stack"))
+        screen = place_screen(s, 1)
+        self.assertGreaterEqual(min(t.font_size for t in screen.top.get_family() if isinstance(t, Text)), MIN_FONT)
+        self.assertLessEqual(screen.top.height, 3.6 + 1e-6)
+        self.assertLessEqual(screen.current.get_top()[1], screen.top.get_bottom()[1] - 0.2 + 1e-6)
+        self.assertGreaterEqual(screen.current.get_bottom()[1], -2.3 - 1e-6)
+
+    def test_short_top_is_not_shrunk(self):
+        from worker.render_spec import place_screen, primitive
+        title = {"primitive": "title_card", "params": {"text": "Newton's second law"}}
+        s = spec_of((title, None), (P1, "stack"))
+        self.assertAlmostEqual(place_screen(s, 1).top.height, primitive(title).height, places=6)
 
     def test_second_stack_replaces_top(self):  # Review Focus 1
         from worker.render_spec import place_screen
