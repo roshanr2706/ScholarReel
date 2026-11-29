@@ -90,10 +90,16 @@ def draw_equation(p):
     items = [text(FORMULAS[p["formula"]]["display"], 40)]
     if p.get("label"):
         items.append(text(p["label"], 24, look().muted))
-    items += [quantity_line(g["symbol"], g["value"], g["unit"], 28, look().muted) for g in p["given"]]
-    items += [text(step, 26, look().ink) for step in p.get("steps", [])]
-    items.append(quantity_line(symbol, value, unit, 40, look().accent))
-    return VGroup(*items).arrange(DOWN, buff=0.35)
+    lines = [(f"given:{g['symbol']}", quantity_line(g["symbol"], g["value"], g["unit"], 28, look().muted))
+             for g in p["given"]]
+    lines += [(f"step:{step}", text(step, 26, look().ink)) for step in p.get("steps", [])]
+    lines.append((f"result:{symbol}", quantity_line(symbol, value, unit, 40, look().accent)))
+    body = VGroup(*items, *(line for _, line in lines)).arrange(DOWN, buff=0.35)
+    for key, line in lines:
+        line.key = key
+    # No word label: the lines build up evenly in order (a symbol like "a" must never fire on the spoken article).
+    body.parts = [("", line, body) for _, line in lines]
+    return body
 
 
 def _axis_label(axis):
@@ -121,37 +127,52 @@ def draw_plot(p):
     group.add(text(_axis_label(x), 22, look().muted).next_to(axes, DOWN, buff=0.6))
     y_title = text(_axis_label(y), 22, look().muted)
     group.add(y_title)
+    parts, labels = [], []
+
+    def add(pieces, label, key):
+        """A labelled curve or marker is one part (drawing + label), so it can appear on its word and carry over."""
+        piece = VGroup(*pieces)
+        group.add(piece)
+        if label:
+            labels.append(pieces[-1])
+            piece.key = key
+            parts.append((label, piece, group))
+
     for index, curve in enumerate(p["curves"]):
         color = look().curves[index]
+        pieces = []
         if curve["family"] == "points":
-            for px, py in curve["points"]:
-                group.add(Dot(point(px, py), radius=0.06, color=color))
-            if not curve.get("fit"):
-                continue
-            curve = {**curve, "fit": True}
+            pieces += [Dot(point(px, py), radius=0.06, color=color) for px, py in curve["points"]]
+            if curve.get("fit"):
+                curve = {**curve, "fit": True}
         last = None
-        for run in visible_runs(curve, x, y, 240):
-            if len(run) > 1:
-                corners = [point(vx, vy) for vx, vy in run]
-                group.add(VMobject(color=color, stroke_width=5).set_points_as_corners(corners))
-                last = corners[-1]
-        if curve.get("label") and last is not None:
-            group.add(text(curve["label"], 20, color).next_to(last, UP + LEFT, buff=0.1))
+        if curve["family"] != "points" or curve.get("fit"):
+            for run in visible_runs(curve, x, y, 240):
+                if len(run) > 1:
+                    corners = [point(vx, vy) for vx, vy in run]
+                    pieces.append(VMobject(color=color, stroke_width=5).set_points_as_corners(corners))
+                    last = corners[-1]
+        label = curve.get("label") if last is not None else None
+        if label:
+            pieces.append(text(label, 20, color).next_to(last, UP + LEFT, buff=0.1))
+        if pieces:
+            add(pieces, label, f"curve:{label}")
     for marker in p.get("markers", []):
         kind, label = marker["kind"], marker.get("label")
+        pieces = []
         if kind in ("vline", "hline"):
             start, end = ((point(marker["x"], y["min"]), point(marker["x"], y["max"])) if kind == "vline"
                           else (point(x["min"], marker["y"]), point(x["max"], marker["y"])))
-            group.add(DashedLine(start, end, color=look().ink, stroke_width=2))
+            pieces.append(DashedLine(start, end, color=look().ink, stroke_width=2))
             if label:
-                group.add(text(label, 18, look().ink).next_to(end, UP if kind == "vline" else DOWN + LEFT, buff=0.1))
+                pieces.append(text(label, 18, look().ink).next_to(end, UP if kind == "vline" else DOWN + LEFT, buff=0.1))
         elif kind == "point":
             curve = p["curves"][marker.get("curve", 0)]
             vy = value_at(curve, marker["x"])
             if math.isfinite(vy) and inside_y(vy):
-                group.add(Dot(point(marker["x"], vy), radius=0.09, color=look().ink))
+                pieces.append(Dot(point(marker["x"], vy), radius=0.09, color=look().ink))
                 if label:
-                    group.add(text(label, 18, look().ink).next_to(point(marker["x"], vy), UP + RIGHT, buff=0.1))
+                    pieces.append(text(label, 18, look().ink).next_to(point(marker["x"], vy), UP + RIGHT, buff=0.1))
         elif kind == "area":
             curve = p["curves"][marker.get("curve", 0)]
             base = min(max(0, y["min"]), y["max"]) if not log_y else y["min"]
@@ -159,12 +180,16 @@ def draw_plot(p):
             tops = [point(vx, min(max(vy, y["min"]), y["max"])) for vx, vy in span]
             if len(tops) > 1:
                 outline = [point(span[0][0], base)] + tops + [point(span[-1][0], base)]
-                group.add(Polygon(*outline, stroke_width=0, fill_color=look().curves[marker.get("curve", 0)], fill_opacity=0.3))
+                pieces.append(Polygon(*outline, stroke_width=0, fill_color=look().curves[marker.get("curve", 0)],
+                                      fill_opacity=0.3))
                 if label:
-                    group.add(text(label, 18, look().ink).move_to(Polygon(*outline).get_center()))
-    # The y title goes above everything already drawn over the top of the axes (vertical-marker labels, curve labels).
-    above = [m for m in group if m is not y_title and m.get_bottom()[1] >= axes.get_top()[1] - 1e-6]
+                    pieces.append(text(label, 18, look().ink).move_to(Polygon(*outline).get_center()))
+        if pieces:
+            add(pieces, label if len(pieces) > 1 else None, f"marker:{label}")
+    # The y title goes above every label drawn over the top of the axes (marker and curve labels).
+    above = [m for m in labels if m.get_bottom()[1] >= axes.get_top()[1] - 1e-6]
     y_title.next_to(VGroup(axes, *above), UP, buff=0.2).align_to(axes, LEFT)
+    group.parts = parts
     return group
 
 

@@ -3,6 +3,12 @@ import unittest
 from worker.prompting import EXAMPLES
 
 HAS_MANIM = importlib.util.find_spec("manim") is not None
+RAMP_PLOT = {"x": {"label": "Ramp angle", "unit": "degrees", "min": 0, "max": 60},
+             "y": {"label": "Acceleration", "unit": "m/s^2", "min": 0, "max": 8},
+             "curves": [{"family": "linear", "coef": {"m": 0.132, "b": 0}, "label": "a at 30°"}],
+             "markers": [{"kind": "vline", "x": 30, "label": "30°"}, {"kind": "point", "x": 30, "y": 3.2, "label": "3.2 m/s^2"}]}
+NEWTON = {"formula": "newton_second", "given": [{"symbol": "m", "value": 5, "unit": "kg"},
+                                                {"symbol": "a", "value": 3.2, "unit": "m/s^2"}], "steps": ["F = m a"]}
 
 
 @unittest.skipUnless(HAS_MANIM, "manim not installed")
@@ -110,6 +116,19 @@ class RenderStemTests(unittest.TestCase):
             self.assertAlmostEqual(scene.renderer.time, 3.5, delta=0.5 / 30)
         finally:
             use_look(None)
+
+    def test_plot_has_curve_and_marker_parts(self):
+        from worker.render_stem import draw_plot
+        body = draw_plot(RAMP_PLOT)
+        self.assertEqual([m.key for _, m, _ in body.parts], ["curve:a at 30°", "marker:30°", "marker:3.2 m/s^2"])
+        self.assertEqual([label for label, _, _ in body.parts], ["a at 30°", "30°", "3.2 m/s^2"])
+        self.assertTrue(all(container is body for _, _, container in body.parts))
+
+    def test_equation_lines_are_unnamed_parts(self):
+        from worker.render_stem import draw_equation
+        body = draw_equation(NEWTON)
+        self.assertEqual([label for label, _, _ in body.parts], ["", "", "", ""])
+        self.assertEqual([m.key for _, m, _ in body.parts], ["given:m", "given:a", "step:F = m a", "result:F"])
 
     def test_section_names_are_not_drawn(self):  # "HOOK" / "TAKEAWAY" badges made every reel look like a demo
         from worker.render_spec import play_beat
