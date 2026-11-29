@@ -4,7 +4,7 @@ import textwrap
 import numpy as np
 from manim import (
     ORIGIN, Scene, VGroup, Text, Line, Rectangle, RoundedRectangle, Circle, Arrow, ArrowVectorField,
-    FadeIn, FadeOut, ValueTracker, always_redraw, config, linear,
+    FadeIn, FadeOut, ReplacementTransform, ValueTracker, always_redraw, config, linear,
     UP, DOWN, LEFT, RIGHT,
 )
 from .looks import look, use_look
@@ -110,7 +110,8 @@ def fit_body(body):
 # Bands of the body area as (centre y, height), all BODY_W wide. With a stacked picture, it takes TOP and the
 # current picture takes LOWER; otherwise the current picture has FULL.
 FULL, TOP, LOWER = (0.7, 6.0), (2.75, 1.9), (-0.35, 3.9)
-Screen = namedtuple("Screen", "top current")
+# caption: the sentence left on screen at the end of a beat (None for a screen that was only placed, not played).
+Screen = namedtuple("Screen", "top current caption", defaults=(None,))
 
 
 def fit_into(body, band):
@@ -213,45 +214,96 @@ def _entrance(body):
     return FadeIn(body, shift=UP * 0.15)
 
 
-def play_beat(scene, beat, rows, advance):
-    """Play one beat: its visual stays up for all its sentences, parts appear on the word that names them, and the
-    caption follows the narration. advance(animations, seconds) plays for exactly that long and moves the clock."""
-    from .reveal import active_word, reveal_times
-    item = look()
-    body = primitive(beat["visual"])
-    fit_body(body)
-    parts = list(getattr(body, "parts", None) or [])
-    for _, mobject, container in parts:
+def _detach(body):
+    """Take a body's parts out of their containers; returns [(key, mobject, container)]. The key (a part's own key, or
+    its label) is also set on the mobject so later beats can pair it."""
+    out = []
+    for label, mobject, container in list(getattr(body, "parts", None) or []):
+        mobject.key = getattr(mobject, "key", label)
         container.remove(mobject)
-    times = reveal_times([label for label, _, _ in parts], rows)
+        out.append((mobject.key, mobject, container))
+    return out
+
+
+def _morph(old, new):
+    """Animations that turn the old body into the new one: parts with the same key move (duplicate keys pair in order),
+    parts only the old one had fade out, and the rest of the body morphs. Returns (animations, new-only parts,
+    detached new parts). Both bodies' parts are detached."""
+    old_parts, new_parts = _detach(old), _detach(new)
+    left = list(old_parts)
+    moves, fresh = [], []
+    for key, mobject, container in new_parts:
+        match = next((item for item in left if item[0] == key), None)
+        if match is None:
+            fresh.append((key, mobject, container))
+        else:
+            left.remove(match)
+            moves.append(ReplacementTransform(match[1], mobject))
+    # The rest first: a body without parts morphs as a whole (a highlight moving along a byte row).
+    return [ReplacementTransform(old, new), *moves, *(FadeOut(m) for _, m, _ in left)], fresh, new_parts
+
+
+def play_beat(scene, spec, index, rows, advance, shown=None):
+    """Play beat index of spec and return the Screen it leaves. shown: the Screen the previous beat left (None at the
+    start). Under carry "continue" the picture changes in place: carried parts move, never re-fade; under "stack" the
+    previous picture moves up and the new one enters below; under "fresh" the screen is cleared first. New parts
+    appear on the word that names them, and the caption follows the narration. advance(animations, seconds) plays for
+    exactly that long and moves the clock."""
+    from .carry import resolve_carry
+    from .reveal import reveal_times
+    item = look()
+    carry = "fresh" if shown is None else resolve_carry(spec)[index]
+    screen = place_screen(spec, index)
+    current, intro_anims = screen.current, []
+    if carry == "continue":
+        top = shown.top
+        intro_anims, reveal, attached = _morph(shown.current, current)
+    elif carry == "stack":
+        top = screen.top
+        if shown.top is not None:
+            intro_anims.append(FadeOut(shown.top))
+        morph, extra, attached = _morph(shown.current, top)
+        intro_anims += morph + [FadeIn(m) for _, m, _ in extra]
+        reveal = _detach(current)
+        attached = attached + reveal
+        intro_anims.append(_entrance(current))
+    else:
+        if shown is not None:
+            scene.remove(*(m for m in (shown.top, shown.current) if m is not None))
+        top = screen.top
+        if top is not None:
+            scene.add(top)
+        reveal = attached = _detach(current)
+        intro_anims.append(_entrance(current))
+    times = reveal_times([key for key, _, _ in reveal], rows)
     total = frames(sum(row["durationSec"] for row in rows))
     intro = max(1, frames(min(0.5, rows[0]["durationSec"] / 3)))
     events, offset = [], 0.0
-    for index, row in enumerate(rows):
-        events.append((frames(offset), 0, "caption", index))
+    for number, row in enumerate(rows):
+        events.append((frames(offset), 0, "caption", number))
         if item.caption == "karaoke":
             for k, word in enumerate(row.get("words") or []):
-                events.append((frames(offset + word["start"]), 2, "word", (index, k)))
+                events.append((frames(offset + word["start"]), 2, "word", (number, k)))
         offset += row["durationSec"]
-    early = [mobject for (_, mobject, _), t in zip(parts, times) if frames(t) <= intro]
-    for (_, mobject, _), t in zip(parts, times):
+    early = [mobject for (_, mobject, _), t in zip(reveal, times) if frames(t) <= intro]
+    for (_, mobject, _), t in zip(reveal, times):
         if frames(t) > intro:
             events.append((min(frames(t), total - 1), 1, "part", mobject))
     events.sort(key=lambda event: (event[0], event[1]))
 
     state = {"caption": None, "words": [], "lit": None, "row": None}
 
-    def show_caption(index):
+    def show_caption(number):
         if state["caption"] is not None:
             scene.remove(state["caption"])
-        caption, _ = caption_mobject(rows[index]["sentence"])
-        state.update(caption=caption, words=_caption_words(caption, rows[index]["sentence"]), lit=None, row=index)
+        caption, _ = caption_mobject(rows[number]["sentence"])
+        state.update(caption=caption, words=_caption_words(caption, rows[number]["sentence"]), lit=None, row=number)
         scene.add(caption)
 
-    def light(index, k):
-        spoken = rows[index].get("words") or []
+    def light(number, k):
+        spoken = rows[number].get("words") or []
         words = state["words"]
-        if state["row"] != index or not words or not spoken:
+        if state["row"] != number or not words or not spoken:
             return
         # Spoken words can differ from the caption (CO2 is voiced "C O 2"): map by position when counts differ.
         target = k if len(spoken) == len(words) else min(len(words) - 1, k * len(words) // len(spoken))
@@ -262,7 +314,7 @@ def play_beat(scene, beat, rows, advance):
 
     show_caption(0)
     # One animation per object: a wrapper group would stay in the scene after its children are removed.
-    advance([_entrance(body), *(_entrance(mobject) for mobject in early)], intro / config.frame_rate)
+    advance([*intro_anims, *(_entrance(mobject) for mobject in early)], intro / config.frame_rate)
     clock = intro
     for at, _, kind, payload in events:
         if at > clock:
@@ -278,7 +330,11 @@ def play_beat(scene, beat, rows, advance):
             clock += fade
     if total > clock:
         advance([], (total - clock) / config.frame_rate)
-    return [body, state["caption"], *early, *(mobject for _, mobject, _ in parts)]
+    # Put every part back in its body, so the Screen returned is whole and the next beat can move it as one.
+    for _, mobject, container in attached:
+        scene.remove(mobject)
+        container.add(mobject)
+    return Screen(top, current, state["caption"])
 
 
 def header(spec):
@@ -313,7 +369,14 @@ class BeatScene(Scene):
                 self.play(*animations, run_time=seconds - 1e-4, rate_func=linear)
             else:
                 self.wait(seconds + 1e-4, frozen_frame=True)
-        play_beat(self, self.spec["beats"][self.beat_index], rows, advance)
+        shown = None
+        if self.beat_index > 0:
+            from .carry import resolve_carry
+            if resolve_carry(self.spec)[self.beat_index] != "fresh":
+                # Start from the end of the previous beat, so carried parts are already where they were left.
+                shown = place_screen(self.spec, self.beat_index - 1)
+                self.add(*(m for m in shown if m is not None))
+        play_beat(self, self.spec, self.beat_index, rows, advance, shown)
         if self.is_last:
             self.wait(FADE_SEC + 1e-4, frozen_frame=True)
 
@@ -343,10 +406,12 @@ class SpecScene(Scene):
             self.play(*animations, progress.animate.set_value(clock["t"]), run_time=seconds - 1e-4, rate_func=linear)
 
         order = list(dict.fromkeys(row["beatIndex"] for row in timings))
-        for number, index in enumerate(order):
+        shown = None
+        for index in order:
             rows = [row for row in timings if row["beatIndex"] == index]
-            shown = play_beat(self, spec["beats"][index], rows, advance)
-            if number < len(order) - 1:
-                self.remove(*(item for item in shown if item is not None))
+            if shown is not None and shown.caption is not None:
+                self.remove(shown.caption)
+            # Bodies stay: play_beat carries, stacks or clears them.
+            shown = play_beat(self, spec, index, rows, advance, shown)
         fill.clear_updaters()
         self.play(*(FadeOut(item) for item in list(self.mobjects)), run_time=1.5)

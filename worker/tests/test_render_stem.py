@@ -147,8 +147,10 @@ class RenderStemTests(unittest.TestCase):
         beat = {"segment": "hook", "narration": "Why does ice float?",
                 "visual": {"primitive": "title_card", "params": {"text": "Ice"}}}
         rows = [{"sentence": "Why does ice float?", "durationSec": 1.0, "words": []}]
-        drawn = play_beat(scene, beat, rows, lambda animations, seconds: [scene.add(a.mobject) for a in animations])
-        texts = [str(getattr(m, "original_text", "")) for item in [*scene.shown, *drawn] for m in item.get_family()]
+        spec = {"beats": [beat]}
+        drawn = play_beat(scene, spec, 0, rows, lambda animations, seconds: [scene.add(a.mobject) for a in animations])
+        texts = [str(getattr(m, "original_text", "")) for item in [*scene.shown, *drawn] if item is not None
+                 for m in item.get_family()]
         self.assertFalse([t for t in texts if t.strip().upper() == "HOOK"], texts)
 
     def test_caption_has_one_glyph_per_letter(self):  # review: fi/fl ligatures shifted the karaoke highlight

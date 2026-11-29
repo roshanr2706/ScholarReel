@@ -21,13 +21,25 @@ def _silence(path, seconds):
 @unittest.skipUnless(HAS_TOOLS, "manim and ffmpeg needed")
 class BeatRenderTests(unittest.TestCase):
     def test_beat_clips_concat_to_timings(self):
+        self._concat({"segment": "hook", "narration": "First.", "visual": EXAMPLES["term_card"]["visual"]},
+                     {"segment": "concept", "narration": "Second.", "visual": EXAMPLES["free_body"]["visual"]},
+                     {"segment": "takeaway", "narration": "Third.", "visual": EXAMPLES["punnett"]["visual"]})
+
+    def test_carry_clips_concat_to_timings(self):
+        import copy
+        more = copy.deepcopy(EXAMPLES["free_body"]["visual"])
+        more["params"]["forces"] = more["params"]["forces"][:2]
+        self._concat({"segment": "hook", "narration": "First.", "visual": more},
+                     {"segment": "concept", "narration": "Second.", "visual": EXAMPLES["free_body"]["visual"],
+                      "carry": "continue"},
+                     {"segment": "takeaway", "narration": "Third.", "visual": EXAMPLES["punnett"]["visual"],
+                      "carry": "stack"})
+
+    def _concat(self, *beats):
         from worker import pipeline
         from worker.engine import FADE_SEC
         spec = {"series": "Forces", "episode": 1, "total": 1, "title": "Three beats", "hookStyle": "puzzle",
-                "topics": ["forces"], "look": "paper",
-                "beats": [{"segment": "hook", "narration": "First.", "visual": EXAMPLES["term_card"]["visual"]},
-                          {"segment": "concept", "narration": "Second.", "visual": EXAMPLES["free_body"]["visual"]},
-                          {"segment": "takeaway", "narration": "Third.", "visual": EXAMPLES["punnett"]["visual"]}]}
+                "topics": ["forces"], "look": "paper", "beats": list(beats)}
         seconds = [2.0, 2.0, 3.0]
         timings = [{"beatIndex": i, "segment": b["segment"], "sentence": b["narration"], "audioDurationSec": s - 0.2,
                     "durationSec": s, "pacing": s / (s - 0.2), "file": f"{i:03}.wav", "words": []}
