@@ -68,6 +68,9 @@ class PromptTests(unittest.TestCase):
         self.assertIn("20–30 words per beat", system)
         self.assertIn("150–250 spoken words", system)
         self.assertNotIn("rejected", system)
+        self.assertIn('"carry"', system)
+        self.assertIn("Don't start every beat fresh", system)
+        self.assertIn("A plot never goes below", system)  # the layout check rejects every stack with a plot under it
 
     def test_rewrite_without_course_keeps_used_primitives(self):
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))

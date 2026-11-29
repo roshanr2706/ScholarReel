@@ -30,6 +30,8 @@ The image includes the English spaCy language package. The first voice job downl
 
 **Looks.** Every reel uses one of four looks: `night`, `paper`, `chalk` or `bold`. The look sets its colours, fonts, caption style and transition. It is picked from the series name, so every episode of a series matches. The model never chooses it.
 
+**Carry-over.** A beat can build on the one before it. With `"carry": "continue"` the same picture stays and changes in place: parts that stay don't move or fade, and new parts appear on the word that names them. With `"stack"` the previous picture moves to a band at the top and the new one goes below, so an equation can stay up while its numbers are used. `"fresh"` clears the screen. The layout check covers what is actually drawn, so a stack too crowded to read is sent back with a hint to use `"fresh"`. A beat's cache key includes the beats it builds on.
+
 **Render cache.** Each beat renders as its own clip, and the clips are joined with the progress bar drawn by ffmpeg. Clips are cached in `/data/cache/beats`, keyed by everything that decides how a beat looks: the render code, Manim version, look, header, visual, sentences and timings. Sentence audio is cached in `/data/cache/audio`. "Regenerate with fixes" re-renders only the beats that changed. Beat clips unused for 30 days are deleted, and that cache is capped at 2 GB.
 
 Without `DEEPSEEK_API_KEY`, browsing, settings and existing videos still work. The Add Video form explains why generation is disabled, and `POST /api/jobs` returns 503. Set `DEEPSEEK_MODEL` to a model available to your account; the model name is configurable. Secrets are runtime environment variables, never frontend build variables.
@@ -100,7 +102,7 @@ npm run typecheck:server
 npm test
 python -m unittest discover -s worker/tests -v
 # Exercise every primitive in the real renderer, in every look:
-docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/primitive-smoke worker/tests/render_smoke.py PrimitiveSmokeNight PrimitiveSmokePaper PrimitiveSmokeChalk PrimitiveSmokeBold
+docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/primitive-smoke worker/tests/render_smoke.py PrimitiveSmokeNight PrimitiveSmokePaper PrimitiveSmokeChalk PrimitiveSmokeBold CarrySmoke
 docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --media_dir /tmp/timeline-smoke worker/tests/timeline_smoke.py TimelineSmoke
 ```
 

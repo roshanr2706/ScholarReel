@@ -89,6 +89,7 @@ Scene spec shape:
 ```
 
 - **Primitives (v1):** `byte_row`, `code_block`, `pipeline_grid`, `cache_fsm`, `vector_field`, plus `title_card` and `equation` as general fallbacks. The bio, chem and physics primitives are designed in `docs/superpowers/specs/2026-11-26-stem-primitives-design.md`; batch 1 (`plot`, `flow`, `reaction`, `free_body`, `punnett`, `term_card`, `compare`, worked `equation`) is built.
+- **Carry-over:** each beat may set `carry`. `continue` keeps the same picture and changes it in place (carried parts move, never fade back in), `stack` moves the previous picture to a top band and puts the new one below, and `fresh` clears the screen. A missing `carry` continues an identical visual and is otherwise fresh. The design is `docs/superpowers/specs/2026-11-27-carry-over-visuals-design.md`.
 - The LLM only chooses a primitive and fills its parameters. A fixed, hand-written `worker/render_spec.py` draws validated data with Manim. Nothing the model writes is executed.
 
 ### 3.2 Checks before spending render time

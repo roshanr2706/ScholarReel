@@ -19,6 +19,16 @@ PRIMITIVE_RULES = (
     "Write chemical formulas in words in narration (say 'carbon dioxide' or 'C O two'); visuals use formula strings like CO2. "
     "When narration states a result a visual computes, put that number in the visual's claimed field. "
 )
+CARRY_RULES = (
+    'Each beat may set "carry" to say how it follows the previous beat. "continue": the beat works on the same picture '
+    "(add a force, mark a point, fill the next row, move the highlight); repeat the visual with the change and keep "
+    'labels identical for things that stay. "stack": the next beat uses a result from this one (keep the equation up '
+    "while plugging in numbers, keep the rule up while an example runs); the previous picture moves to the top. "
+    '"fresh": a new idea or a new example. Don\'t start every beat fresh; most explainers mix all three. '
+    # The layout check rejects every other stack: these pictures shrink too far in the top band.
+    "Only a short picture can sit on top of a stack: an equation, term card, compare table, code block, byte row, "
+    "reaction, title card or cache state diagram. A plot never goes below another picture. "
+)
 
 
 def make_script(job_input, client=None):
@@ -28,13 +38,15 @@ def make_script(job_input, client=None):
     code, title = job_input["courseCode"], job_input.get("courseTitle", "")
     example = {"series": "Memory", "episode": 1, "total": 1, "title": "Byte order", "hookStyle": job_input["hookStyle"],
                "topics": ["memory"], "beats": [{"segment": "hook", "narration": "Which byte comes first?",
-                                                   "visual": shape_example(menu_for(code, title))}]}
+                                                   "visual": shape_example(menu_for(code, title))},
+                                                  {"segment": "concept", "narration": "Same picture, one step further.",
+                                                   "visual": shape_example(menu_for(code, title)), "carry": "continue"}]}
     messages = [{"role": "system", "content": (
         "Write a self-contained STEM visual explainer of about 60–90 seconds as JSON matching the schema below. "
         "Use about 150–250 spoken words in 6–10 beats (about 20–30 words per beat), "
         "in hook, concept, walkthrough, takeaway order. "
         "Be accurate, concrete and clear. Use the requested opening hook. Every visual must illustrate its narration. "
-        f"{PRIMITIVE_RULES}"
+        f"{PRIMITIVE_RULES}{CARRY_RULES}"
         "Never mention course codes, lectures, slides, exams, midterms or professor names in any output string. "
         "List up to 20 terms in the narration that a text-to-speech voice might mispronounce (jargon, names, acronyms) in "
         "pronunciations. Give US English IPA, or spell for acronyms read letter by letter (e.g. htonl -> 'H to N L'). "
