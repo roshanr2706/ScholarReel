@@ -264,7 +264,7 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
     item = look()
     carry = "fresh" if shown is None else resolve_carry(spec)[index]
     screen = place_screen(spec, index)
-    current, intro_anims = screen.current, []
+    current, intro_anims, staged = screen.current, [], False
     if carry == "continue":
         top = shown.top
         intro_anims, reveal, attached = _morph(shown.current, current)
@@ -276,7 +276,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
         intro_anims += morph + [FadeIn(m) for _, m, _ in extra]
         reveal = _detach(current)
         attached = attached + reveal
-        intro_anims.append(_entrance(current))
+        # The new picture enters only after the old one has moved up out of its way, so their text never collides.
+        staged = True
     else:
         if shown is not None:
             scene.remove(*(m for m in (shown.top, shown.current) if m is not None))
@@ -299,6 +300,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
     for (_, mobject, _), t in zip(reveal, times):
         if frames(t) > intro:
             events.append((min(frames(t), total - 1), 1, "part", mobject))
+    if staged:
+        events.append((intro, -1, "enter", None))
     events.sort(key=lambda event: (event[0], event[1]))
 
     state = {"caption": None, "words": [], "lit": None, "row": None}
@@ -324,7 +327,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
 
     show_caption(0)
     # One animation per object: a wrapper group would stay in the scene after its children are removed.
-    advance([*intro_anims, *(_entrance(mobject) for mobject in early)], intro / config.frame_rate)
+    entering = [_entrance(mobject) for mobject in early]
+    advance([*intro_anims, *([] if staged else entering)], intro / config.frame_rate)
     clock = intro
     for at, _, kind, payload in events:
         if at > clock:
@@ -334,6 +338,10 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
             show_caption(payload)
         elif kind == "word":
             light(*payload)
+        elif kind == "enter":
+            fade = max(1, min(frames(0.4), total - clock))
+            advance([_entrance(current), *entering], fade / config.frame_rate)
+            clock += fade
         elif kind == "part":
             fade = max(1, min(frames(0.3), total - clock))
             advance([FadeIn(payload)], fade / config.frame_rate)

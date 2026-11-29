@@ -87,6 +87,19 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(len(moved), 1)
         self.assertTrue(np.allclose(end.top.get_center(), place_screen(s, 1).top.get_center(), atol=1e-3))
 
+    def test_stack_enters_after_the_move(self):  # a live reel showed old and new text colliding mid-move
+        from manim import Transform
+        from worker.render_spec import place_screen, play_beat
+        s = spec_of((E, None), (P1, "stack"))
+        shown, calls = place_screen(s, 0), []
+        end = play_beat(StubScene(), s, 1, rows_naming(), lambda animations, seconds: calls.append(list(animations)),
+                        shown)
+        move = next(i for i, call in enumerate(calls)
+                    if any(isinstance(a, Transform) and a.mobject is shown.current for a in call))
+        entering = [i for i, call in enumerate(calls) if any(a.mobject is end.current for a in call)]
+        self.assertTrue(entering)
+        self.assertGreater(min(entering), move)
+
     def test_fresh_clears_what_was_shown(self):
         from worker.render_spec import place_screen
         s = spec_of((E, None), (P1, "fresh"))
