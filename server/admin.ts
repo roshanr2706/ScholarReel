@@ -5,6 +5,8 @@ import type { Job } from '../src/types.js'
 import { endAllSessions, httpError, userById } from './auth.js'
 import { requireAdmin } from './auth-routes.js'
 import { setConfig, toReport } from './feedback.js'
+import { normalizeQuizName, quizKey, topicKey } from './study-lib.js'
+import { recomputeDate, quizRow } from './study.js'
 
 export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
 
@@ -47,13 +49,19 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
 
   app.get('/api/admin/requests', admin, (req, res) => {
     const state = z.enum(['pending', 'approved', 'declined']).default('pending').parse(req.query.state)
-    const rows = db.sql.prepare(`SELECT r.*, u.username FROM requests r JOIN users u ON u.id = r.owner_id
+    const rows = db.sql.prepare(`SELECT r.*, u.username, q.course_code || ' · ' || q.name AS quiz_label FROM requests r
+      JOIN users u ON u.id = r.owner_id LEFT JOIN quizzes q ON q.id = r.quiz_id
       WHERE r.state=? ORDER BY r.created_at`).all(state)
+    // Requests for the same quiz topic are grouped so the admin sees how many people want it.
+    const group = (row: Record<string, unknown>) => row.quiz_id && row.topic ? `${row.quiz_id}|${topicKey(row.topic as string)}` : `#${row.id}`
+    const wants = new Map<string, number>()
+    for (const row of rows) wants.set(group(row), (wants.get(group(row)) ?? 0) + 1)
     res.json(rows.map(row => {
       const input = JSON.parse(row.input as string)
       const regen = input.kind === 'regenerate'
       return { id: row.id, title: row.title, state: row.state, username: row.username, courseCode: input.courseCode,
-        kind: regen ? 'regenerate' : 'new',
+        kind: regen ? 'regenerate' : 'new', quizLabel: (row.quiz_label as string | null) ?? undefined,
+        topic: (row.topic as string | null) ?? undefined, wantCount: wants.get(group(row)) ?? 1,
         notesPreview: regen ? (input.fixes as { action: string; change: string }[]).map(f => `${f.action === 'fix' ? 'Fix' : 'Clarify'}: ${f.change}`).join('\n')
           : String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
     }))
@@ -70,7 +78,11 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const job = db.transaction(() => {
       const row = pendingRequest(req.params.id as string)
       const job = enqueue(JSON.parse(row.input as string), row.owner_id as string)!
-      db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id)
+      db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id as string)
+      // Everyone else waiting on the same quiz topic sees this reel being made.
+      if (row.quiz_id && row.topic) for (const other of db.sql.prepare("SELECT id, topic FROM requests WHERE state='pending' AND quiz_id=?").all(row.quiz_id as string))
+        if (topicKey(other.topic as string ?? '') === topicKey(row.topic as string))
+          db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), other.id as string)
       return job
     })
     res.json({ ok: true, job })
@@ -125,5 +137,65 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const input = z.object({ feedbackThreshold: z.number().int().min(1).max(50) }).strict().parse(req.body)
     setConfig(db, 'feedbackThreshold', String(input.feedbackThreshold))
     res.json({ feedbackThreshold: db.feedbackThreshold() })
+  })
+
+  // ---- Quizzes: fix what people got wrong ----
+  app.get('/api/admin/quizzes', admin, (_req, res) => {
+    res.json(db.sql.prepare(`SELECT q.*, u.username,
+      (SELECT COUNT(*) FROM quiz_members m WHERE m.quiz_id = q.id) AS members,
+      (SELECT COUNT(DISTINCT c.video_id) FROM classifications c WHERE c.quiz_id = q.id) AS reels
+      FROM quizzes q LEFT JOIN users u ON u.id = q.created_by ORDER BY q.term DESC, q.course_code, q.date`).all()
+      .map(row => ({ id: row.id, courseCode: row.course_code, term: row.term, name: row.name, date: row.date,
+        createdBy: row.username ?? '', members: Number(row.members), reels: Number(row.reels) })))
+  })
+
+  app.patch('/api/admin/quizzes/:id', admin, (req, res) => {
+    const input = z.object({ name: z.string().trim().min(1).max(60).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict().parse(req.body)
+    const quiz = quizRow(db, req.params.id as string)
+    if (!quiz) throw httpError(404, 'Quiz not found.')
+    db.transaction(() => {
+      if (input.name) {
+        const name = normalizeQuizName(input.name)
+        const clash = db.sql.prepare('SELECT id FROM quizzes WHERE course_code=? AND term=? AND name_key=? AND id<>?')
+          .get(quiz.course_code as string, quiz.term as string, quizKey(name), quiz.id as string)
+        if (clash) throw httpError(409, 'Another quiz already has that name. Merge them instead.')
+        db.sql.prepare('UPDATE quizzes SET name=?, name_key=? WHERE id=?').run(name, quizKey(name), quiz.id as string)
+      }
+      // The admin's date wins: every member's vote is set to it.
+      if (input.date) {
+        db.sql.prepare('UPDATE quiz_members SET date_vote=? WHERE quiz_id=?').run(input.date, quiz.id as string)
+        db.sql.prepare('UPDATE quizzes SET date=? WHERE id=?').run(input.date, quiz.id as string)
+      }
+    })
+    res.json({ ok: true })
+  })
+
+  /** Moves members, votes, topics and requests into another quiz; duplicates collapse. */
+  app.post('/api/admin/quizzes/:id/merge', admin, (req, res) => {
+    const { into } = z.object({ into: z.string().min(1) }).parse(req.body)
+    const from = quizRow(db, req.params.id as string), target = quizRow(db, into)
+    if (!from || !target) throw httpError(404, 'Quiz not found.')
+    if (from.id === target.id) throw httpError(400, 'Pick a different quiz to merge into.')
+    db.transaction(() => {
+      const [a, b] = [from.id as string, target.id as string]
+      db.sql.prepare('INSERT OR IGNORE INTO quiz_members SELECT ?, user_id, date_vote, joined_at FROM quiz_members WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO classifications SELECT user_id, video_id, ?, source, created_at FROM classifications WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO quiz_topics SELECT ?, topic, topic_key, added_by, created_at FROM quiz_topics WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO topic_reels SELECT ?, topic_key, video_id FROM topic_reels WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('UPDATE requests SET quiz_id=? WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('DELETE FROM quizzes WHERE id=?').run(a)
+      recomputeDate(db, b)
+    })
+    res.json({ ok: true })
+  })
+
+  app.delete('/api/admin/quizzes/:id', admin, (req, res) => {
+    if (!db.sql.prepare('DELETE FROM quizzes WHERE id=?').run(req.params.id as string).changes) throw httpError(404, 'Quiz not found.')
+    res.sendStatus(204)
+  })
+
+  app.delete('/api/admin/users/:id/tags', admin, (req, res) => {
+    const removed = db.sql.prepare("DELETE FROM classifications WHERE user_id=? AND source='tag'").run(req.params.id as string)
+    res.json({ removed: Number(removed.changes) })
   })
 }

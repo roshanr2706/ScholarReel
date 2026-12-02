@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Course, Job, JobInput, JobState, PublicUser, ReelRequest, UploadInput, Video, Voice } from './types'
+import type { Course, FeedTab, Job, JobInput, JobState, PublicUser, ReelRequest, UploadInput, Video, Voice } from './types'
 import { request } from './lib/api'
 import { useAuth } from './components/AuthGate'
 
@@ -12,6 +12,7 @@ interface State {
   saved: string[]
   disliked: string[]
   voice: Voice
+  hiddenFeeds: FeedTab[]
   generationEnabled: boolean
   generationReason?: string
   user?: PublicUser
@@ -24,7 +25,9 @@ interface Store {
   error: string
   clearError: () => void
   toggleLike: (id: string) => Promise<boolean>
-  toggleSave: (id: string) => Promise<boolean>
+  /** quizId: the quiz being studied, so the save counts as a vote for it. */
+  toggleSave: (id: string, quizId?: string) => Promise<boolean>
+  setHiddenFeeds: (hidden: FeedTab[]) => Promise<boolean>
   removeDislike: (id: string) => Promise<boolean>
   toggleCourse: (code: string) => Promise<boolean>
   addCourse: (code: string, title?: string) => Promise<boolean>
@@ -39,7 +42,7 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', generationEnabled: false, requests: [] }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], generationEnabled: false, requests: [] }
 const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
@@ -111,7 +114,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return mutate('/api/videos/upload', 'POST', body)
     },
     toggleLike: id => mutate(`/api/videos/${id}/like`),
-    toggleSave: id => mutate(`/api/videos/${id}/save`),
+    toggleSave: (id, quizId) => mutate(`/api/videos/${id}/save`, 'POST', quizId ? { quizId } : undefined),
+    setHiddenFeeds: hidden => mutate('/api/settings', 'PUT', { hiddenFeeds: hidden }),
     removeDislike: id => mutate(`/api/videos/${id}/dislike`),
     toggleCourse: code => mutate('/api/settings', 'PUT', () => ({ myCourses: current.current.myCourses.includes(code)
       ? current.current.myCourses.filter(c => c !== code) : [...current.current.myCourses, code] })),
