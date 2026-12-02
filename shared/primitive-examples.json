@@ -557,5 +557,18 @@
         "claimed": 0.48
       }
     }
+  },
+  "wave": {
+    "hint": "A wave in metres. traveling: amplitude and wavelength (with frequency in Hz it computes the speed v = fλ). standing: a string of length L in its nth harmonic; it marks nodes and antinodes and computes λ = 2L/n. superpose: the wave plus second (amplitude, wavelength, phaseDeg) and their sum; it computes the resultant amplitude. Set claimed to the computed value when the narration states it.",
+    "visual": {
+      "primitive": "wave",
+      "params": {
+        "mode": "standing",
+        "amplitude": 0.1,
+        "length": 1.2,
+        "harmonic": 3,
+        "claimed": 0.8
+      }
+    }
   }
 }

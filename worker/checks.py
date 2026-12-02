@@ -309,3 +309,9 @@ def _pedigree(params):
 def _hardy_weinberg(params):
     from .genetics import check_hardy_weinberg
     return check_hardy_weinberg(params)
+
+
+@register("wave")
+def _wave(params):
+    from .waves import check_wave
+    return check_wave(params)

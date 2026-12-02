@@ -1813,6 +1813,89 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "wave"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "amplitude"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "traveling",
+                    "standing",
+                    "superpose"
+                  ]
+                },
+                "amplitude": {
+                  "type": "number",
+                  "maximum": 10,
+                  "exclusiveMinimum": 0
+                },
+                "wavelength": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "frequency": {
+                  "type": "number",
+                  "maximum": 1000000000.0,
+                  "exclusiveMinimum": 0
+                },
+                "length": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "harmonic": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "second": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "amplitude",
+                    "wavelength"
+                  ],
+                  "properties": {
+                    "amplitude": {
+                      "type": "number",
+                      "maximum": 10,
+                      "exclusiveMinimum": 0
+                    },
+                    "wavelength": {
+                      "type": "number",
+                      "maximum": 10000,
+                      "exclusiveMinimum": 0
+                    },
+                    "phaseDeg": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 360
+                    }
+                  }
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }
