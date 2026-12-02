@@ -342,5 +342,16 @@
         "claimed": "3:1"
       }
     }
+  },
+  "molecule": {
+    "hint": "A molecule drawn from its SMILES string (at most 30 heavy atoms; style full shows every atom and fits at most 12). highlight takes atom indexes in SMILES order. It computes the molar mass in g/mol; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "molecule",
+      "params": {
+        "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+        "label": "aspirin",
+        "claimed": 180.2
+      }
+    }
   }
 }

@@ -255,3 +255,9 @@ def _punnett(params):
             raise ValueError("punnett: every offspring has the same phenotype, so there's no ratio to claim")
         return None
     return {"label": "phenotype ratio", "value": result.ratio, "unit": None, "inputs": []}
+
+
+@register("molecule")
+def _molecule(params):
+    from .molecules import check_molecule
+    return check_molecule(params)
