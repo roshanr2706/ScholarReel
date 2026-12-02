@@ -115,8 +115,10 @@ function People({ run }: { run: Run }) {
                 setReset({ id: person.id, url: (await request<{ url: string }>(`/api/admin/users/${person.id}/reset-link`, { method: 'POST' })).url }))}>
                 <KeyRound className="h-4 w-4" /> Reset link
               </button>
-              <button type="button" className={btn('ghost', 'sm')} onClick={() => void run(() =>
-                request(`/api/admin/users/${person.id}/tags`, { method: 'DELETE' }))}>
+              <button type="button" className={btn('ghost', 'sm')} onClick={() => {
+                if (window.confirm(`Remove every quiz tag ${person.username} added by hand?`)) void run(() =>
+                  request(`/api/admin/users/${person.id}/tags`, { method: 'DELETE' }))
+              }}>
                 <Eraser className="h-4 w-4" /> Clear tags
               </button>
             </div>
@@ -177,7 +179,7 @@ function Quizzes({ run }: { run: Run }) {
         return (
           <Card key={q.id}>
             <p className="font-display text-lg font-semibold text-ink">{q.courseCode} · {q.name}</p>
-            <p className="text-xs text-soft">{q.term} · {q.date} · {q.members} studying · {q.reels} reels · made by {q.createdBy || 'unknown'}</p>
+            <p className="text-xs text-soft">{q.term} · {q.date} · {q.members} studying · {q.reels} reel{q.reels === 1 ? '' : 's'} · made by {q.createdBy || 'unknown'}</p>
             <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
               <input className={`${field} text-sm`} aria-label="Quiz name" value={e.name ?? q.name} onChange={ev => edit(q.id, { name: ev.target.value })} />
               <input className={`${field} text-sm`} aria-label="Quiz date" type="date" value={e.date ?? q.date} onChange={ev => edit(q.id, { date: ev.target.value })} />
