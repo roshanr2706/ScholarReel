@@ -285,3 +285,15 @@ def _energy_diagram(params):
 def _dimensional_analysis(params):
     from .units import check_dimensional_analysis
     return check_dimensional_analysis(params)
+
+
+@register("sequence")
+def _sequence(params):
+    from .molbio import check_sequence
+    check_sequence(params)
+
+
+@register("gel")
+def _gel(params):
+    from .molbio import check_gel
+    check_gel(params)

@@ -38,7 +38,9 @@
         "molecule",
         "periodic_table",
         "energy_diagram",
-        "dimensional_analysis"
+        "dimensional_analysis",
+        "sequence",
+        "gel"
       ]
     },
     "chemistry": {

@@ -420,5 +420,56 @@
         "claimed": 2
       }
     }
+  },
+  "sequence": {
+    "hint": "A DNA, RNA or protein sequence (3-24 letters, written 5' to 3'). op complement pairs a DNA strand; transcribe makes the mRNA (strand says whether the DNA given is the coding or template strand); translate reads codons from the first base with the standard genetic code; mutate applies a substitution, insertion or deletion at a 1-based position and names it silent, missense, nonsense or frameshift.",
+    "visual": {
+      "primitive": "sequence",
+      "params": {
+        "kind": "dna",
+        "residues": "ATGGCCTTTAAAGGCTAA",
+        "op": "translate"
+      }
+    }
+  },
+  "gel": {
+    "hint": "A gel electrophoresis result: a ladder of known sizes in bp and up to 6 lanes of fragment sizes. Bands are placed by log(size), so every band must lie within the ladder's range.",
+    "visual": {
+      "primitive": "gel",
+      "params": {
+        "ladder": [
+          100,
+          250,
+          500,
+          1000,
+          2500,
+          5000
+        ],
+        "lanes": [
+          {
+            "label": "uncut",
+            "bands": [
+              4000
+            ]
+          },
+          {
+            "label": "EcoRI",
+            "bands": [
+              3000,
+              1000
+            ]
+          },
+          {
+            "label": "BamHI",
+            "bands": [
+              2200,
+              1200,
+              600
+            ]
+          }
+        ],
+        "label": "restriction digest of a 4 kb plasmid"
+      }
+    }
   }
 }
