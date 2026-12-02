@@ -176,3 +176,94 @@ def draw_orbital_diagram(p):
     body = VGroup(*items).arrange(DOWN, buff=0.4)
     body.parts = [(name, piece, body) for name, piece in parts]
     return body
+
+
+def species_label(value, size=24, color=None):
+    """A label that is a formula or formulas joined by ' + ' is typeset as formulas; anything else is plain text."""
+    from .chem import formula_segments, parse_formula
+    color = color or look().ink
+    pieces = [piece.strip() for piece in value.split(" + ")]
+    try:
+        for piece in pieces:
+            parse_formula(piece)
+    except ValueError:
+        return text(value, size, color)
+    segments = []
+    for index, piece in enumerate(pieces):
+        segments += ([(" + ", "base")] if index else []) + formula_segments(piece)
+    return rich(segments, size, color)
+
+
+def double_arrow(start, end, color, width=3):
+    return VGroup(Arrow(start, end, buff=0, color=color, stroke_width=width, tip_length=0.14,
+                        max_tip_length_to_length_ratio=0.3),
+                  Arrow(end, start, buff=0, color=color, stroke_width=width, tip_length=0.14,
+                        max_tip_length_to_length_ratio=0.3))
+
+
+@draw("energy_diagram")
+def draw_energy_diagram(p):
+    from .physchem import energy_profile
+    from .render_charts import chart_axes
+    profile = energy_profile(p)
+    unit = p.get("unit", "kJ/mol")
+    react, prod = p["reactant"]["energy"], p["product"]["energy"]
+    top = max(y for _, y in profile["points"])
+    bottom = min(react, prod, *(y for _, y in profile["points"]))
+    span = top - bottom
+    x_axis = {"label": "reaction progress", "min": 0, "max": 1.08}
+    y_axis = {"label": "energy", "unit": unit, "min": bottom - 0.18 * span, "max": top + 0.12 * span}
+    group, point, axes = chart_axes(x_axis, y_axis, (6.2, 4.4), [], [])
+    curve = VMobject(color=look().curves[0], stroke_width=5).set_points_as_corners([point(x, y) for x, y in profile["points"]])
+    group.add(curve)
+    parts = []
+    if profile["catalysed"]:
+        cat = VMobject(stroke_width=4).set_points_as_corners([point(x, y) for x, y in profile["catalysed"]])
+        dashed = VGroup(*[seg for seg in _dash(cat, look().curves[1])])
+        # Under the reactant level on the left, clear of the Ea arrow that runs through both peaks.
+        tag = text("catalysed", 18, look().curves[1]).next_to(point(0.3, react), DOWN, buff=0.2)
+        piece = VGroup(dashed, tag)
+        group.add(piece)
+        parts.append(("catalysed", piece))
+    group.add(species_label(p["reactant"]["label"], 22).next_to(point(0.06, react), UP, buff=0.12))
+    group.add(species_label(p["product"]["label"], 22).next_to(point(0.94, prod), UP, buff=0.12))
+    for mid, (x, y) in zip(p.get("intermediates", []), profile["extrema"][2::2]):
+        if mid.get("label"):
+            group.add(text(mid["label"], 16, look().muted).next_to(point(x, y), DOWN, buff=0.12))
+    # Ea: from the reactant level up to the first peak; ΔH: from the reactant level to the products, at the right.
+    peak_x, peak_y = profile["extrema"][1]
+    group.add(DashedLine(point(0, react), point(1.06, react), color=look().muted, stroke_width=2, dash_length=0.08))
+    ea = VGroup(double_arrow(point(peak_x, react), point(peak_x, peak_y), look().ink))
+    ea.add(text("Ea", 22, look().ink).next_to(ea, RIGHT, buff=0.1))
+    group.add(ea)
+    parts.append(("activation", ea))
+    if abs(profile["dH"]) > 1e-9:
+        dh = double_arrow(point(1.04, react), point(1.04, prod), look().accent)
+        group.add(dh, text("ΔH", 22, look().accent).next_to(dh, RIGHT, buff=0.08))
+    sign = fmt(profile["dH"]).replace("-", "−")
+    kind = "exothermic" if profile["dH"] < 0 else "endothermic" if profile["dH"] > 0 else "thermoneutral"
+    lines = [text(f"Ea = {fmt(p['ea'])} {unit}", 22, look().ink)]
+    if "catalysedEa" in p:
+        lines.append(text(f"catalysed Ea = {fmt(p['catalysedEa'])} {unit}", 22, look().curves[1]))
+    lines.append(text(f"ΔH = {sign} {unit} ({kind})", 26, look().accent))
+    body = VGroup(group, VGroup(*lines).arrange(DOWN, buff=0.15)).arrange(DOWN, buff=0.3)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+def _dash(path, color, dash=0.12):
+    """A dashed copy of a polyline, as short line segments."""
+    points = path.get_anchors()
+    pieces, carry, on = [], 0.0, True
+    for a, b in zip(points[:-1], points[1:]):
+        length = float(np.linalg.norm(b - a))
+        at = 0.0
+        while at < length - 1e-9:
+            step = min(dash - carry, length - at)
+            if on:
+                pieces.append(Line(a + (b - a) * at / length, a + (b - a) * (at + step) / length, color=color, stroke_width=4))
+            at += step
+            carry += step
+            if carry >= dash - 1e-9:
+                carry, on = 0.0, not on
+    return pieces

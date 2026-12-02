@@ -73,7 +73,9 @@ def normalize_numbers(text):
 
     def parse(i):
         k, sign = i, 1
-        if word(k) == "negative" and joined(k):
+        # "minus" is a sign only where no number comes right before it ("fifty minus twenty" stays a sum).
+        if (word(k) == "negative" or word(k) == "minus" and not re.search(r"\d\s*$", text[:words[k].start()])
+                and (k == 0 or word(k - 1) not in {**UNITS, **TENS, **SCALES})) and joined(k):
             sign, k = -1, k + 1
         if word(k) == "a" and joined(k) and fraction_at(k + 1):
             return sign / FRACTIONS[word(k + 1)], k + 2

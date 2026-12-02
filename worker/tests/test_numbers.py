@@ -29,6 +29,11 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(quantities("0.8 m, 500 nm, 440 hertz, 3 km, 1000 bp, 2 eV, 4 kJ"),
                          [(0.8, "m"), (500.0, "nm"), (440.0, "Hz"), (3.0, "km"), (1000.0, "bp"), (2.0, "eV"), (4.0, "kJ")])
 
+    def test_minus_is_a_sign_only_before_a_number(self):
+        self.assertEqual(quantities("Delta H is minus fifty kilojoules per mole"), [(-50.0, "kJ/mol")])
+        self.assertEqual(normalize_numbers("fifty minus twenty"), "50 minus 20")
+        self.assertEqual(normalize_numbers("50 minus twenty"), "50 minus 20")
+
     def test_new_units_do_not_shadow_old(self):
         self.assertEqual(quantities("5 mol, 3 m/s, 10 min, 2 M and 9.8 meters per second squared"),
                          [(5.0, "mol"), (3.0, "m/s"), (10.0, None), (2.0, "M"), (9.8, "m/s^2")])

@@ -36,7 +36,8 @@
         "reaction",
         "punnett",
         "molecule",
-        "periodic_table"
+        "periodic_table",
+        "energy_diagram"
       ]
     },
     "chemistry": {
@@ -61,7 +62,8 @@
         "reaction",
         "molecule",
         "periodic_table",
-        "orbital_diagram"
+        "orbital_diagram",
+        "energy_diagram"
       ]
     },
     "physics": {

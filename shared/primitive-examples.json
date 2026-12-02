@@ -375,5 +375,24 @@
         "claimed": 4
       }
     }
+  },
+  "energy_diagram": {
+    "hint": "A reaction energy profile: reactant and product energies, the activation energy ea above the reactants, an optional lower catalysedEa (dashed path) and up to 2 intermediates (each a valley energy and the barrier ea out of it). It computes ΔH = products − reactants (negative is exothermic); set claimed to ΔH when the narration states it (say 'minus fifty kilojoules per mole' for −50).",
+    "visual": {
+      "primitive": "energy_diagram",
+      "params": {
+        "reactant": {
+          "label": "H2O2",
+          "energy": 0
+        },
+        "product": {
+          "label": "H2O + O2",
+          "energy": -98
+        },
+        "ea": 75,
+        "catalysedEa": 23,
+        "claimed": -98
+      }
+    }
   }
 }

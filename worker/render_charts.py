@@ -20,11 +20,13 @@ def chart_axes(x, y, size=(6.4, 4.4), ticks_x=None, ticks_y=None, tick_size=18):
     fx = math.log10 if log_x else (lambda v: v)
     fy = math.log10 if log_y else (lambda v: v)
     x0, x1, y0, y1 = fx(x["min"]), fx(x["max"]), fy(y["min"]), fy(y["max"])
-    axes = Axes(x_range=[x0, x1, (x1 - x0) / 4], y_range=[y0, y1, (y1 - y0) / 4], x_length=size[0], y_length=size[1],
-                tips=False, axis_config={"include_numbers": False, "color": look().muted, "stroke_width": 2})
+    # Ranges start at 0 so the axes always meet at the bottom-left corner, never at a zero inside the range.
+    axes = Axes(x_range=[0, x1 - x0, (x1 - x0) / 4], y_range=[0, y1 - y0, (y1 - y0) / 4], x_length=size[0],
+                y_length=size[1], tips=False,
+                axis_config={"include_numbers": False, "include_ticks": False, "color": look().muted, "stroke_width": 2})
 
     def point(vx, vy):
-        return axes.c2p(fx(vx), fy(vy))
+        return axes.c2p(fx(vx) - x0, fy(vy) - y0)
 
     def mid(a, log):
         return math.sqrt(a["min"] * a["max"]) if log else (a["min"] + a["max"]) / 2

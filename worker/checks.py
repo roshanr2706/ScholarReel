@@ -273,3 +273,9 @@ def _periodic_table(params):
 def _orbital_diagram(params):
     from .atoms import check_orbital_diagram
     return check_orbital_diagram(params)
+
+
+@register("energy_diagram")
+def _energy_diagram(params):
+    from .physchem import check_energy_diagram
+    return check_energy_diagram(params)
