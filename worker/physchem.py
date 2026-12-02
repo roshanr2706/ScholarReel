@@ -209,3 +209,133 @@ def check_ice(params):
     if match[0] is None:
         raise ValueError(f"ice_table: {find} is a solid or liquid, so it has no concentration")
     return {"label": f"[{find}] at equilibrium", "value": match[0], "unit": "M", "inputs": inputs}
+
+
+# Phase diagrams ------------------------------------------------------------------------------------------------
+# Drawn the way textbooks do, not to scale: real T (°C) and P (atm) map piecewise-linearly (P in log) onto a 0-1
+# square, with knots at the key points, so the triple point, normal melting and boiling points and the critical
+# point all sit where the curves pass through them.
+
+def _interp(knots, value, log=False):
+    f = math.log10 if log else (lambda v: v)
+    xs, ys = [f(k) for k, _ in knots], [s for _, s in knots]
+    v = f(value)
+    for i in range(len(xs) - 1):
+        if xs[i] <= v <= xs[i + 1] or i == len(xs) - 2:
+            return ys[i] + (ys[i + 1] - ys[i]) * (v - xs[i]) / (xs[i + 1] - xs[i])
+    return ys[0]
+
+
+def _quadratic(points):
+    """v(u) through three points (Lagrange), for a smooth vaporisation curve."""
+    (x0, y0), (x1, y1), (x2, y2) = points
+
+    def curve(u):
+        return (y0 * (u - x1) * (u - x2) / ((x0 - x1) * (x0 - x2)) + y1 * (u - x0) * (u - x2) / ((x1 - x0) * (x1 - x2))
+                + y2 * (u - x0) * (u - x1) / ((x2 - x0) * (x2 - x1)))
+    return curve
+
+
+class Substance:
+    def __init__(self, name, t_knots, p_knots, log_p, triple, critical, sublimation_via, vapor_via, fusion_via,
+                 t_unit, p_unit, t_ticks, p_ticks):
+        self.name, self.t_knots, self.p_knots, self.log_p = name, t_knots, p_knots, log_p
+        self.t_unit, self.p_unit, self.t_ticks, self.p_ticks = t_unit, p_unit, t_ticks, p_ticks
+        self.t_range, self.p_range = (t_knots[0][0], t_knots[-1][0]), (p_knots[0][0], p_knots[-1][0])
+        self.triple, self.critical = self.map(*triple), self.map(*critical)
+        self.vapor = _quadratic([self.triple, self.map(*vapor_via), self.critical])
+        ut, vt = self.triple
+        su, sv = self.map(*sublimation_via)
+        self.sub_slope = (vt - sv) / (ut - su)  # the sublimation curve is a line through the triple point
+        fu, fv = self.map(*fusion_via)
+        self.fusion_slope = (fu - ut) / (fv - vt)  # du per dv; negative leans left (water)
+
+    def map(self, t, p):
+        return _interp(self.t_knots, t), _interp(self.p_knots, p, self.log_p)
+
+    def sublimation(self, u):
+        return self.triple[1] - self.sub_slope * (self.triple[0] - u)
+
+    def fusion(self, v):
+        return self.triple[0] + self.fusion_slope * (v - self.triple[1])
+
+    def phase(self, u, v, eps=0.006):
+        (ut, vt), (uc, vc) = self.triple, self.critical
+        if abs(u - ut) < eps and abs(v - vt) < eps:
+            return "boundary:triple point"
+        if u >= uc and v >= vc:
+            return "supercritical"
+        if v >= vt:
+            uf = self.fusion(v)
+            if abs(u - uf) < eps:
+                return "boundary:solid/liquid"
+            if u < uf:
+                return "solid"
+            if u <= uc:
+                gap = v - self.vapor(u)
+                if abs(gap) < eps:
+                    return "boundary:liquid/gas"
+                return "liquid" if gap > 0 else "gas"
+            return "gas"
+        if u < ut:
+            gap = v - self.sublimation(u)
+            if abs(gap) < eps:
+                return "boundary:solid/gas"
+            return "solid" if gap > 0 else "gas"
+        gap = v - self.vapor(u) if u <= uc else -1
+        return "gas" if gap < -eps else "boundary:liquid/gas"
+
+
+PHASES = {
+    "water": Substance("water", [(-50, 0.0), (0, 0.27), (0.01, 0.3), (100, 0.55), (374, 0.8), (450, 1.0)],
+                       [(0.001, 0.0), (0.006, 0.18), (1, 0.45), (218, 0.78), (1000, 1.0)], True,
+                       (0.01, 0.006), (374, 218), (-20, 0.00102), (100, 1), (0, 1), "°C", "atm",
+                       [(0, "0"), (100, "100"), (374, "374")], [(0.006, "0.006"), (1, "1"), (218, "218")]),
+    "co2": Substance("CO₂", [(-120, 0.0), (-78.5, 0.2), (-56.6, 0.35), (31, 0.8), (80, 1.0)],
+                     [(0.1, 0.0), (1, 0.22), (5.11, 0.4), (72.8, 0.78), (1000, 1.0)], True,
+                     (-56.6, 5.11), (31, 72.8), (-78.5, 1), (0, 34.9), (-40, 1000), "°C", "atm",
+                     [(-78.5, "−78.5"), (-56.6, "−56.6"), (31, "31")], [(1, "1"), (5.11, "5.11"), (72.8, "72.8")]),
+    "generic": Substance("generic", [(0, 0.0), (100, 1.0)], [(0, 0.0), (100, 1.0)], False,
+                         (30, 25), (80, 78), (0, 3), (55, 45), (36, 100), None, None, [], []),
+}
+
+
+def phase_at(substance, t, p):
+    s = PHASES[substance]
+    return s.phase(*s.map(t, p))
+
+
+def path_phases(substance, a, b, samples=400):
+    """The phases met along a straight path (straight on the schematic diagram), boundaries left out."""
+    s = PHASES[substance]
+    (ua, va), (ub, vb) = s.map(a["T"], a["P"]), s.map(b["T"], b["P"])
+    seen = []
+    for i in range(samples + 1):
+        t = i / samples
+        phase = s.phase(ua + (ub - ua) * t, va + (vb - va) * t, eps=0)
+        if not phase.startswith("boundary") and (not seen or seen[-1] != phase):
+            seen.append(phase)
+    return seen
+
+
+def _in_range(substance, point):
+    s = PHASES[substance]
+    unit_t = f" {s.t_unit}" if s.t_unit else ""
+    unit_p = f" {s.p_unit}" if s.p_unit else ""
+    name = "generic" if substance == "generic" else s.name
+    (t0, t1), (p0, p1) = s.t_range, s.p_range
+    if not t0 <= point["T"] <= t1:
+        raise ValueError(f"phase_diagram: point at {fmt(point['T'])}{unit_t} is outside the {name} diagram "
+                         f"({fmt(t0)}–{fmt(t1)}{unit_t})".replace("-", "−"))
+    if not p0 <= point["P"] <= p1:
+        raise ValueError(f"phase_diagram: pressure {fmt(point['P'])}{unit_p} is outside the {name} diagram "
+                         f"({fmt(p0)}–{fmt(p1)}{unit_p})")
+
+
+def check_phase_diagram(params):
+    substance = params["substance"]
+    for point in ([params["point"]] if "point" in params else []) + params.get("path", []):
+        _in_range(substance, point)
+    if "path" in params and params["path"][0] == params["path"][1]:
+        raise ValueError("phase_diagram: the path starts and ends at the same point")
+    return None

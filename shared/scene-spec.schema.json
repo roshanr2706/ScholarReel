@@ -2657,6 +2657,85 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "phase_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "substance"
+              ],
+              "properties": {
+                "substance": {
+                  "enum": [
+                    "water",
+                    "co2",
+                    "generic"
+                  ]
+                },
+                "point": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "T",
+                    "P"
+                  ],
+                  "properties": {
+                    "T": {
+                      "type": "number",
+                      "minimum": -300,
+                      "maximum": 5000
+                    },
+                    "P": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000
+                    }
+                  }
+                },
+                "path": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "T",
+                      "P"
+                    ],
+                    "properties": {
+                      "T": {
+                        "type": "number",
+                        "minimum": -300,
+                        "maximum": 5000
+                      },
+                      "P": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
         }
       ]
     }

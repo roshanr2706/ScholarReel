@@ -807,5 +807,24 @@
         "claimed": 104.5
       }
     }
+  },
+  "phase_diagram": {
+    "hint": "A phase diagram (schematic, not to scale) for water, CO2 or a generic substance, with the triple and critical points marked. point (T in °C, P in atm; 0-100 units for generic) is labelled with the phase it is in; path is an arrow labelled with the phases it crosses, such as heating ice at 1 atm. Water: -50 to 450 °C, 0.001 to 1000 atm. CO2: -120 to 80 °C, 0.1 to 1000 atm.",
+    "visual": {
+      "primitive": "phase_diagram",
+      "params": {
+        "substance": "water",
+        "path": [
+          {
+            "T": -20,
+            "P": 1
+          },
+          {
+            "T": 120,
+            "P": 1
+          }
+        ]
+      }
+    }
   }
 }

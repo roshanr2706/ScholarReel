@@ -1,7 +1,7 @@
 import unittest
 from worker.checks import check_beat
 from worker.engine import validate_visual
-from worker.physchem import energy_profile, solve_ice, titration, titration_ph
+from worker.physchem import PHASES, energy_profile, path_phases, phase_at, solve_ice, titration, titration_ph
 
 
 def energy(react=50, prod=0, ea=75, **extra):
@@ -103,6 +103,29 @@ class IceTests(unittest.TestCase):
         params["reactants"] = [species(1, "H2", 0), species(1, "I2", 0)]
         with self.assertRaisesRegex(ValueError, "nothing can react"):
             validate_visual({"primitive": "ice_table", "params": params})
+
+
+class PhaseDiagramTests(unittest.TestCase):
+    def test_water(self):
+        self.assertEqual(phase_at("water", 25, 1), "liquid")
+        self.assertEqual(phase_at("water", -10, 1), "solid")
+        self.assertEqual(phase_at("water", 150, 1), "gas")
+        self.assertEqual(phase_at("water", 400, 250), "supercritical")
+        self.assertEqual(phase_at("water", 100, 1), "boundary:liquid/gas")
+        self.assertEqual(path_phases("water", {"T": -20, "P": 1}, {"T": 120, "P": 1}), ["solid", "liquid", "gas"])
+
+    def test_carbon_dioxide(self):
+        self.assertEqual(phase_at("co2", 25, 1), "gas")
+        self.assertEqual(phase_at("co2", -60, 10), "solid")
+        self.assertEqual(path_phases("co2", {"T": -100, "P": 1}, {"T": 20, "P": 1}), ["solid", "gas"])
+
+    def test_fusion_lines_lean_opposite_ways(self):
+        self.assertLess(PHASES["water"].fusion_slope, 0)
+        self.assertGreater(PHASES["co2"].fusion_slope, 0)
+
+    def test_range(self):
+        with self.assertRaisesRegex(ValueError, "point at 900 °C is outside the water diagram \\(−50–450 °C\\)"):
+            validate_visual({"primitive": "phase_diagram", "params": {"substance": "water", "point": {"T": 900, "P": 1}}})
 
 
 if __name__ == "__main__":

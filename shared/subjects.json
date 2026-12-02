@@ -75,7 +75,8 @@
         "titration_curve",
         "ice_table",
         "lewis_structure",
-        "vsepr_shape"
+        "vsepr_shape",
+        "phase_diagram"
       ]
     },
     "physics": {

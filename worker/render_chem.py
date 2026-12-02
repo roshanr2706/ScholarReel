@@ -530,3 +530,69 @@ def draw_vsepr_shape(p):
     lines = [text(shape, 30, look().accent),
              text(f"{domains} domains: {result['geometry']}", 22, look().muted)]
     return VGroup(group, *lines).arrange(DOWN, buff=0.4)
+
+
+@draw("phase_diagram")
+def draw_phase_diagram(p):
+    from .physchem import PHASES, path_phases, phase_at
+    s = PHASES[p["substance"]]
+    width, height = 6.0, 4.4
+    origin = np.array([-width / 2, -height / 2, 0.0])
+    at = lambda u, v: origin + np.array([u * width, v * height, 0.0])
+    real = lambda t, pressure: at(*s.map(t, pressure))
+    group = VGroup(Line(at(0, 0), at(1, 0), color=look().muted, stroke_width=2),
+                   Line(at(0, 0), at(0, 1), color=look().muted, stroke_width=2))
+    (ut, vt), (uc, vc) = s.triple, s.critical
+    # Key-value guides and ticks.
+    for t, label in s.t_ticks:
+        u = s.map(t, s.p_range[0])[0]
+        group.add(text(label, 17, look().muted).next_to(at(u, 0), DOWN, buff=0.12))
+    for pressure, label in s.p_ticks:
+        v = s.map(s.t_range[0], pressure)[1]
+        group.add(text(label, 17, look().muted).next_to(at(0, v), LEFT, buff=0.12))
+        if label == "1":
+            group.add(DashedLine(at(0, v), at(1, v), color=look().track, stroke_width=1.5, dash_length=0.08))
+    curve = lambda points: VMobject(color=look().ink, stroke_width=4).set_points_smoothly([at(u, v) for u, v in points])
+    low = max(0.0, ut - vt / s.sub_slope)  # where the sublimation line leaves the bottom edge
+    group.add(curve([(low + (ut - low) * k / 10, s.sublimation(low + (ut - low) * k / 10)) for k in range(11)]),
+              curve([(ut + (uc - ut) * k / 30, s.vapor(ut + (uc - ut) * k / 30)) for k in range(31)]),
+              Line(at(ut, vt), at(s.fusion(1.0), 1.0), color=look().ink, stroke_width=4))
+    for (u, v), name, side in ((s.triple, "triple point", DOWN + RIGHT), (s.critical, "critical point", DOWN + RIGHT)):
+        group.add(Dot(at(u, v), radius=0.07, color=look().ink),
+                  text(name, 17, look().muted).next_to(at(u, v), side, buff=0.1))
+    liquid_u = (s.fusion(0.65) + uc) / 2
+    regions = {"solid": (max(0.06, s.fusion(0.8) / 2), 0.8),
+               "liquid": (liquid_u, min(0.9, max(0.62, s.vapor(liquid_u) + 0.14))), "gas": (0.78, 0.08)}
+    for name, (u, v) in regions.items():
+        group.add(text(name, 24, look().muted).move_to(at(u, v)))
+    group.add(text("supercritical\nfluid", 15, look().muted).move_to(at((uc + 1) / 2, vc + (1 - vc) * 0.45)))
+    parts, lines = [], []
+    if "point" in p:
+        point = real(p["point"]["T"], p["point"]["P"])
+        phase = phase_at(p["substance"], p["point"]["T"], p["point"]["P"])
+        shown = phase.split(":")[1] if phase.startswith("boundary") else phase
+        unit_t = f" {s.t_unit}" if s.t_unit else ""
+        unit_p = f" {s.p_unit}" if s.p_unit else ""
+        where = f"{fmt(p['point']['T'])}{unit_t}, {fmt(p['point']['P'])}{unit_p}".replace("-", "−")
+        piece = VGroup(Dot(point, radius=0.1, color=look().accent))
+        group.add(piece)
+        lines.append(text(f"{where}: {shown}", 22, look().accent))
+        parts.append(("point", piece))
+    if "path" in p:
+        a, b = p["path"]
+        start, end = real(a["T"], a["P"]), real(b["T"], b["P"])
+        arrow = Arrow(start, end, buff=0, color=look().accent, stroke_width=5, tip_length=0.2,
+                      max_tip_length_to_length_ratio=0.2)
+        piece = VGroup(arrow)
+        group.add(piece)
+        lines.append(text(" → ".join(path_phases(p["substance"], a, b)), 22, look().accent))
+        parts.append(("path", piece))
+    unit_t, unit_p = (f" ({s.t_unit})" if s.t_unit else ""), (f" ({s.p_unit})" if s.p_unit else "")
+    y_title = text(f"pressure{unit_p}", 20, look().muted).next_to(at(0, 1), UP, buff=0.2).align_to(at(0, 1), LEFT)
+    x_title = text(f"temperature{unit_t}", 20, look().muted).next_to(group, DOWN, buff=0.2)
+    group.add(y_title, x_title)
+    title = p.get("label") or ("phase diagram" if p["substance"] == "generic" else f"phase diagram of {s.name}")
+    note = text("not to scale", 16, look().muted)
+    body = VGroup(text(title, 24, look().ink), group, *lines, note).arrange(DOWN, buff=0.3)
+    body.parts = [(word, piece, body) for word, piece in parts]
+    return body

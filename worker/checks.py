@@ -383,3 +383,9 @@ def _lewis_structure(params):
 def _vsepr_shape(params):
     from .bonding import check_vsepr
     return check_vsepr(params)
+
+
+@register("phase_diagram")
+def _phase_diagram(params):
+    from .physchem import check_phase_diagram
+    return check_phase_diagram(params)
