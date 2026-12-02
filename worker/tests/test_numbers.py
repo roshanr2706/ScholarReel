@@ -20,6 +20,19 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(quantities("6 N, 4.5 Ω and 1,200 joules"), [(6.0, "N"), (4.5, "Ω"), (1200.0, "J")])
         self.assertEqual(quantities("it moves at 3 metres per second for 2 s"), [(3.0, "m/s"), (2.0, "s")])
 
+    def test_batch_2_3_units(self):
+        self.assertEqual(quantities("30 centimeters and 0.1 molar"), [(30.0, "cm"), (0.1, "M")])
+        self.assertEqual(quantities("an angle of 104.5 degrees"), [(104.5, "°")])
+        self.assertEqual(quantities("180 grams per mole, 36 g"), [(180.0, "g/mol"), (36.0, "g")])
+        self.assertEqual(quantities("-50 kJ/mol or 75 kilojoules per mole"), [(-50.0, "kJ/mol"), (75.0, "kJ/mol")])
+        self.assertEqual(quantities("25 mL at 25 degrees Celsius"), [(25.0, "mL"), (25.0, "°C")])
+        self.assertEqual(quantities("0.8 m, 500 nm, 440 hertz, 3 km, 1000 bp, 2 eV, 4 kJ"),
+                         [(0.8, "m"), (500.0, "nm"), (440.0, "Hz"), (3.0, "km"), (1000.0, "bp"), (2.0, "eV"), (4.0, "kJ")])
+
+    def test_new_units_do_not_shadow_old(self):
+        self.assertEqual(quantities("5 mol, 3 m/s, 10 min, 2 M and 9.8 meters per second squared"),
+                         [(5.0, "mol"), (3.0, "m/s"), (10.0, None), (2.0, "M"), (9.8, "m/s^2")])
+
     def test_ratios(self):
         self.assertEqual(ratios("a 9:3:3:1 split, or three to one"), [(9, 3, 3, 1), (3, 1)])
         self.assertEqual(ratios("from 3 to 5 newtons"), [(3, 5)])
