@@ -87,6 +87,7 @@ function People({ run }: { run: Run }) {
   const { items, reload } = useList<Person>('/api/admin/users')
   const [invite, setInvite] = useState('')
   const [reset, setReset] = useState<{ id: string; url: string } | null>(null)
+  const [cleared, setCleared] = useState<{ id: string; removed: number } | null>(null)
   const patch = (id: string, body: object) => run(() => request(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) })).then(() => reload())
   return (
     <div className="space-y-3">
@@ -116,13 +117,14 @@ function People({ run }: { run: Run }) {
                 <KeyRound className="h-4 w-4" /> Reset link
               </button>
               <button type="button" className={btn('ghost', 'sm')} onClick={() => {
-                if (window.confirm(`Remove every quiz tag ${person.username} added by hand?`)) void run(() =>
-                  request(`/api/admin/users/${person.id}/tags`, { method: 'DELETE' }))
+                if (window.confirm(`Remove every quiz tag ${person.username} added by hand?`)) void run(async () =>
+                  setCleared({ id: person.id, removed: (await request<{ removed: number }>(`/api/admin/users/${person.id}/tags`, { method: 'DELETE' })).removed }))
               }}>
                 <Eraser className="h-4 w-4" /> Clear tags
               </button>
             </div>
           )}
+          {cleared?.id === person.id && <p role="status" className="mt-2 text-sm font-semibold text-[#25936a]">Cleared {cleared.removed} tag{cleared.removed === 1 ? '' : 's'}.</p>}
           {reset?.id === person.id && <CopyLink url={reset.url} note={`Send this to ${person.username}. It lets them set a new password once, within 24 hours.`} />}
         </Card>
       ))}
