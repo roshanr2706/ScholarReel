@@ -88,5 +88,25 @@ class LayoutTests(unittest.TestCase):
         self.assertLess(tiers["rabbit"][1], tiers["fox"][1])
 
 
+class DagTierTests(unittest.TestCase):
+    def test_merges_get_levels_with_sources_on_top(self):
+        from worker.flowgraph import dag_tiers
+        # Live runs: two stages forwarding into Decode; VPN and offset both feeding the physical address.
+        forward = flow("branch", ["e", "m", "d"], [("e", "d"), ("m", "d")])
+        self.assertEqual(dag_tiers(forward), {"e": 1, "m": 1, "d": 0})
+        address = flow("chain", ["va", "vpn", "off", "pte", "pa"],
+                       [("va", "vpn"), ("vpn", "pte"), ("pte", "pa"), ("off", "pa")])
+        tiers = dag_tiers(address)
+        self.assertEqual((tiers["va"], tiers["vpn"], tiers["pte"], tiers["pa"]), (3, 2, 1, 0))
+        self.assertLess(tiers["off"], tiers["va"])
+
+    def test_no_levels_for_loops_strays_or_deep_graphs(self):
+        from worker.flowgraph import dag_tiers
+        self.assertIsNone(dag_tiers(flow("chain", ["a", "b", "c"], [("a", "b"), ("b", "c"), ("c", "a")])))
+        self.assertIsNone(dag_tiers(flow("chain", ["a", "b", "c"], [("a", "b")])))
+        self.assertIsNone(dag_tiers(flow("chain", list("abcde"), [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e"),
+                                                                    ("a", "e")])))
+
+
 if __name__ == "__main__":
     unittest.main()

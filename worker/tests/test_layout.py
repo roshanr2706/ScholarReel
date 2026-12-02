@@ -112,6 +112,41 @@ class LayoutTests(unittest.TestCase):
         for name in ("night", "paper", "chalk", "bold"):
             check_layout(one_beat(visual), name)
 
+    def test_merging_flow_in_levels_fits_every_look(self):  # what _repair makes of a chain with two parents
+        from worker.flowgraph import dag_tiers
+        from worker.layout import check_layout
+        params = {"layout": "chain", "nodes": [
+            {"id": "va", "label": "Virtual address"}, {"id": "vpn", "label": "Virtual page number"},
+            {"id": "offset", "label": "Offset"}, {"id": "pte", "label": "Page table entry"},
+            {"id": "pa", "label": "Physical address"}],
+            "edges": [{"from": "va", "to": "vpn"}, {"from": "vpn", "to": "pte"}, {"from": "pte", "to": "pa"},
+                      {"from": "offset", "to": "pa"}]}
+        tiers = dag_tiers(params)
+        params["layout"] = "tiers"
+        for node in params["nodes"]:
+            node["tier"] = tiers[node["id"]]
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat({"primitive": "flow", "params": params}), name)
+
+    def test_net_force_along_gravity_keeps_labels_apart(self):  # live projectile runs: a ball at its apex
+        from worker.layout import check_layout
+        visual = {"primitive": "free_body", "params": {"object": "ball", "forces": [
+            {"name": "gravity", "magnitude": 9.8, "angleDeg": 270}], "showNet": True}}
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(visual), name)
+        visual["params"]["forces"].append({"name": "drag", "magnitude": 2, "angleDeg": 90})  # net 7.8 N, still down
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(visual), name)
+
+    def test_working_without_an_answer_fits_every_look(self):  # what _show_working leaves on screen
+        from worker.layout import check_layout
+        visual = {"primitive": "equation", "params": {
+            "expression": "F_net = m g sin θ − μ m g cos θ", "label": "Net force down the slope",
+            "steps": ["a = g (sin θ − μ cos θ) = 9.8 × (0.5 − 0.173)", "a = 9.8 × 0.327 ≈ 3.2 m/s² down the ramp now",
+                      "v = v₀ + a t = 0 + 3.2 × 2 = 6.4 m/s after 2 s"]}}
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(visual), name)
+
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])

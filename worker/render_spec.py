@@ -39,7 +39,8 @@ def primitive(visual, biggest=None):
         items = [text(p["expression"], 42)]
         if p.get("label"):
             items.append(text(p["label"], 26, look().muted))
-        return VGroup(*items).arrange(DOWN, buff=0.5)
+        items += [text(step, 30, look().ink) for step in p.get("steps", [])]  # working shown without an answer
+        return VGroup(*items).arrange(DOWN, buff=0.5 if len(items) < 4 else 0.35)
     if name == "byte_row":
         cells = VGroup()
         for index, value in enumerate(p["bytes"]):

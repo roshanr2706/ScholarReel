@@ -127,8 +127,21 @@ def letter_a(text):
                   lambda m: "A" if _is_article(text, m.start(), m.end()) else LETTER_A, text)
 
 
+def hex_digits(text):
+    """After "hex", each digit on its own, in fours from the right: Kokoro read "hex 00 40 3A 7C" as "hex forty three
+    A seven C" and "hex 00403" as "four hundred three". Groups after the first need a digit, so a following "a" or
+    "be" stays a word."""
+    def say(match):
+        digits = re.sub(r"[\s,]", "", match[1])
+        groups = [digits[max(0, end - 4):end] for end in range(len(digits), 0, -4)][::-1]
+        return "hex " + ", ".join(" ".join(LETTER_A if c in "aA" else c.upper() for c in group) for group in groups)
+    return re.sub(r"\bhex((?:\s+[0-9A-Fa-f]+\b)(?:,?\s+(?=[0-9A-F]*\d)[0-9A-F]+\b)*)", say, text)
+
+
 def speakable(text):
+    text = hex_digits(re.sub(r"0x([0-9a-fA-F]+)", r"hex \1", text))  # before units read 3A as amps
     text = text.translate(SUBSCRIPTS)
+    text = re.sub(r"(?<=[A-Za-z])_(?=[A-Za-z0-9])", " ", text)  # F_net, mu_k, v_0
     for mark, caret in SUPERSCRIPTS.items():
         text = text.replace(mark, caret)
     text = _units(text)

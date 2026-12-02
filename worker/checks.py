@@ -54,7 +54,7 @@ def _said(narration, derived):
     return [n for n, u in quantities(spoken) if unit is None or u == unit or (value == 0 and n == 0 and u is None)]
 
 
-def _check_claim_in_narration(index, narration, derived, also_spoken=()):
+def _check_claim_in_narration(index, narration, derived, also_spoken=(), known=()):
     """The narration must say the computed result. also_spoken: the other beats of the same continued picture, any of
     which may say it instead, so a carried picture's number isn't repeated every beat."""
     label, value, unit = derived["label"], derived["value"], derived["unit"]
@@ -71,8 +71,11 @@ def _check_claim_in_narration(index, narration, derived, also_spoken=()):
     if isinstance(value, tuple):
         conflicts = [r for r in after if r != value]
     else:
+        # Inputs are working; values from the notes or another visual are other facts ("7.2 volts across the six
+        # ohm one"), not a second answer.
+        excused = [*derived.get("inputs", []), *known]
         conflicts = [] if unit is None else [n for n in after if not matches(n, value)
-                                             and not any(matches(n, given) for given in derived.get("inputs", []))]
+                                             and not any(matches(n, other) for other in excused)]
     if conflicts:
         raise ValueError(f"beat {index}: narration says {label} is {_show(conflicts[0], unit)}, "
                          f"but the visual computes {_show(value, unit)}")
@@ -84,10 +87,14 @@ def check_visual(visual):
     return check(visual["params"]) if check else None
 
 
-def check_beat(index, beat, also_spoken=()):
+def check_beat(index, beat, also_spoken=(), known=None):
+    """known: unit -> values the notes state or other visuals compute, which a narration may mention after a result."""
     visual = beat["visual"]
     params = visual["params"]
-    derived = check_visual(visual)
+    try:
+        derived = check_visual(visual)
+    except ValueError as error:
+        raise ValueError(f"beat {index}: {error}") from None
     if "claimed" not in params:
         return
     if derived is None:
@@ -99,7 +106,7 @@ def check_beat(index, beat, also_spoken=()):
     if not _same(claimed, derived["value"]):
         raise ValueError(f"beat {index}: {visual['primitive']} claimed {derived['label']} {_show(claimed, derived['unit'])}, "
                          f"computed {_show(derived['value'], derived['unit'])}")
-    _check_claim_in_narration(index, beat["narration"], derived, also_spoken)
+    _check_claim_in_narration(index, beat["narration"], derived, also_spoken, (known or {}).get(derived["unit"], ()))
 
 
 def _highlight(name, key):
@@ -113,8 +120,71 @@ register("byte_row")(_highlight("byte_row", "bytes"))
 register("code_block")(_highlight("code_block", "lines"))
 
 
+_UNIT_WORDS = {"cycles", "cycle", "B", "bytes", "bits", "bit", "°", "°C", "M", "h", "min", "m/s²", "kg·m/s"}
+_SCALED = {"KB", "MB", "GB", "kB", "km", "cm", "mm", "nm", "ms", "ns", "μs", "kJ", "kPa", "mL", "mg", "kg", "kHz", "MHz",
+           "GHz", "mA", "kW", "%", "min", "h"}
+_ARITHMETIC = re.compile(r"[\d.\s+\-−×*/÷()^²³]+")
+
+
+def _unit_pattern():
+    from .speech import UNITS
+    words = sorted(set(UNITS) | _UNIT_WORDS | {"%"}, key=len, reverse=True)
+    # A unit sits right after a number or a closing bracket; a bare letter like the x in "2x" is a variable.
+    return re.compile(r"(?<=[\d.)])\s*(" + "|".join(re.escape(w) for w in words) + r")(?![\w/^²³])")
+
+
+def _evaluate(text):
+    """The value of plain arithmetic (numbers, + − × ÷ / ^ ² ³, brackets), or None for anything else."""
+    import ast
+    import operator
+    if not _ARITHMETIC.fullmatch(text) or not re.search(r"\d", text):
+        return None
+    source = (text.replace("−", "-").replace("×", "*").replace("÷", "/").replace("^", "**")
+              .replace("²", "**2").replace("³", "**3"))
+    source = re.sub(r"([\d.)])\s*\(", r"\1*(", source)  # 9.8 (0.5 − 0.173)
+    source = re.sub(r"\)\s*([\d.])", r")*\1", source)
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+           ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+    def walk(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+            return ops[type(node.op)](walk(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            left, right = walk(node.left), walk(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 64:
+                raise ValueError("exponent")
+            return ops[type(node.op)](left, right)
+        raise ValueError("not arithmetic")
+    try:
+        return walk(ast.parse(source.strip(), mode="eval").body)
+    except (SyntaxError, ValueError, ArithmeticError, TypeError):
+        return None
+
+
+def check_working(lines):
+    """Shown working must add up: wherever both sides of an = or ≈ are plain arithmetic (units aside), the written
+    result matches the arithmetic to the figures it gives. Sides in differently scaled units (2^20 × 4 B = 4 MB) are
+    conversions and are left alone."""
+    units = _unit_pattern()
+    for line in lines:
+        sides = [side.strip() for side in re.split(r"=|≈", line)]
+        for left, right in zip(sides, sides[1:]):
+            left_units, right_units = set(units.findall(left)), set(units.findall(right))
+            if (left_units & _SCALED) != (right_units & _SCALED):
+                continue
+            left_bare, right_bare = units.sub("", left).strip(), units.sub("", right).strip()
+            computed, written = _evaluate(left_bare), _evaluate(right_bare)
+            if computed is None or written is None:
+                continue
+            if not matches(written, computed):
+                raise ValueError(f'equation: "{line}" doesn\'t add up: {left_bare} is {fmt(computed)}, not {right_bare}')
+
+
 @register("equation")
 def _equation(params):
+    check_working([*([params["expression"]] if "expression" in params else []), *params.get("steps", [])])
     if "formula" not in params:
         return None
     from .formulas import solve

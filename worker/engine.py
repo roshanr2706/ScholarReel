@@ -30,11 +30,6 @@ def _spell_formulas(text):
 def apply_say_table(text):
     from .speech import speakable
     text = speakable(text)
-    def hex_literal(match):
-        value = match[1]
-        return "hex " + (" ".join(value[i:i + 2] for i in range(0, len(value), 2))
-                         if len(value) > 2 and len(value) % 2 == 0 else value)
-    text = re.sub(r"0x([0-9a-fA-F]+)", hex_literal, text)
     text = re.sub(r"%([a-z0-9]+)", lambda m: "register " + " ".join(m[1].upper()), text)
     text = _spell_formulas(text)
     for table in (SAY_TABLE["instructions"], SAY_TABLE["words"]):
@@ -109,7 +104,7 @@ def _explain(error, schema):
     return f"{path}: {error.message}"
 
 
-def _repair(spec):
+def _repair(spec, known):
     """Mend what the model gets wrong but the worker can settle without guessing, so retries go to real mistakes:
     a "claimed" on a visual that computes nothing (nothing on screen can contradict it), a claim that differs from
     the computed result when the narration already says that result, a right claim on a beat whose narration doesn't
@@ -119,12 +114,32 @@ def _repair(spec):
     from .checks import _parse_claim, _said, _same, check_visual
     from .numbers import matches
     beats = spec["beats"]
+    from .flowgraph import check_flow, dag_tiers
     for index, beat in enumerate(beats):
         if index and beat.get("carry") == "continue" and beats[index - 1]["visual"]["primitive"] != beat["visual"]["primitive"]:
             beat["carry"] = "fresh"
+        # A chain or branch can't give a node two parents ("E and M both forward to D"); levels can.
+        params = beat["visual"]["params"]
+        if beat["visual"]["primitive"] == "flow" and params["layout"] in ("chain", "branch"):
+            try:
+                check_flow(params)
+            except ValueError:
+                tree = dict(params, layout="branch")
+                try:
+                    check_flow(tree)  # one step feeding two ("the chain feeds the gradient and O2"): a tree
+                    params["layout"] = "branch"
+                    continue
+                except ValueError:
+                    pass
+                tiers = dag_tiers(params)
+                if tiers:
+                    params["layout"] = "tiers"
+                    for node in params["nodes"]:
+                        node["tier"] = tiers[node["id"]]
     for index, beat in enumerate(beats):
         visual, params = beat["visual"], beat["visual"]["params"]
-        if "claimed" not in params:
+        worked = visual["primitive"] == "equation" and "formula" in params
+        if "claimed" not in params and not worked:
             continue
         try:
             derived = check_visual(visual)
@@ -137,22 +152,89 @@ def _repair(spec):
         said = _said(beat["narration"], derived)
         heard = said + [n for j in chain(spec, index) if j != index for n in _said(beats[j]["narration"], derived)]
         if any(_same(n, value) for n in heard):
-            if not isinstance(value, tuple):
+            if "claimed" in params and not isinstance(value, tuple):
                 params["claimed"] = float(f"{value:.4g}")  # 14.500043 -> 14.5
             continue
         try:
-            right = _same(_parse_claim(params["claimed"], value), value)
+            right = "claimed" not in params or _same(_parse_claim(params["claimed"], value), value)
         except ValueError:
             continue
         # The beat lists forces or gives another quantity and says the result later, if at all. Numbers that are the
         # visual's own inputs are working; any other value in the result's unit contradicts it and is left to fail.
-        contradicted = [n for n in said if isinstance(value, tuple)
-                        or not any(matches(n, given) for given in derived.get("inputs", []))]
-        if right and not contradicted:
-            del params["claimed"]
+        excused = [*derived.get("inputs", []), *known.get(derived["unit"], ())]
+        contradicted = [n for n in said if isinstance(value, tuple) or not any(matches(n, other) for other in excused)]
+        if contradicted:
+            if worked:
+                params.setdefault("claimed", float(f"{value:.4g}"))  # so check_beat reports the contradiction
+            continue
+        if not right:
+            continue
+        if worked and not any(_same(n, value) for n in (_said(beats[index + 1]["narration"], derived)
+                                                        if index + 1 < len(beats) else [])):
+            _show_working(params)
+        else:
+            params.pop("claimed", None)
 
 
-def validate_spec(spec, course_code=None, hook_style=None):
+def _misfit_formula(visual):
+    """An equation forced into a formula it isn't (AMAT as v = v0 + a·t with cycles, a range claimed through it), when
+    the model also wrote the real working as steps: the formula doesn't solve with its givens, or solves to something
+    other than the claimed number while the steps reach that number."""
+    from .formulas import solve
+    from .numbers import matches, quantities
+    params = visual.get("params") if isinstance(visual, dict) and visual.get("primitive") == "equation" else None
+    if not isinstance(params, dict) or "formula" not in params:
+        return False
+    steps = params.get("steps")
+    if not isinstance(steps, list) or not steps or not all(isinstance(s, str) and s for s in steps):
+        return False
+    try:
+        _, value, _ = solve(params["formula"], params.get("given") or [])
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        return True
+    claimed = params.get("claimed")
+    if isinstance(claimed, bool) or not isinstance(claimed, (int, float)) or matches(claimed, value):
+        return False
+    return any(matches(n, claimed) and matches(claimed, n) for step in steps for n, _ in quantities(step))
+
+
+def _show_working(params):
+    """A worked equation whose answer nobody says, now or in the next beat, drew a number the narration never reaches,
+    often from invented inputs (v from a made-up t while the beat is about a). Show the model's own working, or the
+    formula's symbolic form, instead."""
+    from .formulas import FORMULAS
+    steps = list(params.pop("steps", []))
+    display = FORMULAS.get(params.pop("formula"), {}).get("display", "")
+    for key in ("given", "claimed"):
+        params.pop(key, None)
+    label = params.pop("label", None)
+    params["expression"] = steps.pop(0) if steps else display
+    if steps:
+        params["steps"] = steps
+    if label:
+        params["label"] = label
+
+
+def _known_values(spec, notes):
+    """unit -> values the notes state or any visual computes: facts a narration may give after another result."""
+    from .checks import check_visual
+    from .numbers import quantities
+    known = {}
+    for number, unit in quantities(apply_say_table(notes)) if notes else []:
+        if unit:
+            known.setdefault(unit, []).append(number)
+    for beat in spec["beats"]:
+        try:
+            derived = check_visual(beat["visual"])
+        except ValueError:
+            continue
+        if derived and derived["unit"] and not isinstance(derived["value"], tuple):
+            known.setdefault(derived["unit"], []).append(derived["value"])
+    return known
+
+
+def validate_spec(spec, course_code=None, hook_style=None, notes=""):
+    """notes: the source notes, whose numbers a narration may state alongside a visual's result."""
     from jsonschema import Draft7Validator
     schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
     if isinstance(spec, dict):
@@ -174,6 +256,13 @@ def validate_spec(spec, course_code=None, hook_style=None):
             for entry in given if isinstance(given, list) else []:
                 if isinstance(entry, dict) and isinstance(entry.get("symbol"), str):
                     entry["symbol"] = entry["symbol"].translate(SUBSCRIPTS)
+            if isinstance(beat, dict) and _misfit_formula(beat.get("visual")):
+                _show_working(beat["visual"]["params"])
+            # Givens without a formula compute nothing; the model dropped the formula and kept them.
+            params = beat.get("visual", {}).get("params") if isinstance(beat, dict) else None
+            if (isinstance(params, dict) and beat["visual"].get("primitive") == "equation" and "given" in params
+                    and "formula" not in params and "expression" in params):
+                params.pop("given")
     # The hook style is what was asked for; the model only writes it out. Set it rather than spend a retry.
     if isinstance(spec, dict) and hook_style:
         spec["hookStyle"] = hook_style
@@ -195,14 +284,15 @@ def validate_spec(spec, course_code=None, hook_style=None):
         raise ValueError("Course code must not appear in content")
     from .carry import chain
     from .checks import check_beat
-    _repair(spec)
+    known = _known_values(spec, notes)
+    _repair(spec, known)
     # Collect every beat and length problem, so one model retry can fix them all instead of one per retry.
     problems = []
     for index, beat in enumerate(spec["beats"]):
         # A result already said while its picture was on screen needn't be said again in every continued beat.
         others = [spec["beats"][j]["narration"] for j in chain(spec, index) if j != index]
         try:
-            check_beat(index, beat, others)
+            check_beat(index, beat, others, known)
         except ValueError as error:
             problems.append(str(error))
     from .carry import carry_problems
@@ -213,7 +303,7 @@ def validate_spec(spec, course_code=None, hook_style=None):
     if not MIN_SEC <= estimate <= MAX_SEC:
         change = f"cut about {words - TARGET_WORDS} words" if estimate > MAX_SEC else f"add about {TARGET_WORDS - words} words"
         problems.append(f"Estimated duration {estimate:.1f}s is outside {MIN_SEC}–{MAX_SEC}s; the narration has {words} "
-                        f"spoken words; {change} to reach about {TARGET_WORDS} (150–250)")
+                        f"spoken words; {change} to reach about {TARGET_WORDS} (170–220)")
     if problems:
         raise ValueError("; ".join(problems))
     return spec

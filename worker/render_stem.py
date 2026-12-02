@@ -353,7 +353,14 @@ def draw_free_body(p, biggest=None):
             tip = centre + unit * max(MIN_ARROW, 2.6 * magnitude / biggest)
             net = DashedLine(centre, tip, color=look().accent, stroke_width=5, dash_length=0.12)
             net.add_tip(tip_length=0.2)
-            piece = VGroup(net, text(f"net {fmt(magnitude)} N", 22, look().accent).next_to(tip, unit, buff=0.12))
+            # A net force along another force (only gravity on a ball in flight) would print its label over that
+            # force's label: put it beside the tip instead, and name the force when the two are the same.
+            along = [f for f in p["forces"] if abs((f["angleDeg"] - angle + 180) % 360 - 180) < 15]
+            same = [f for f in along if abs(f["magnitude"] - magnitude) <= 0.02 * magnitude]
+            label = text(f"net = {same[0]['name']}" if same else f"net {fmt(magnitude)} N", 22, look().accent)
+            side = np.array([-unit[1], unit[0], 0.0])
+            label.next_to(tip, side if along else unit, buff=0.25 if along else 0.12)
+            piece = VGroup(net, label)
             group.add(piece)
             parts.append(("net", piece, group))
     group.parts = parts

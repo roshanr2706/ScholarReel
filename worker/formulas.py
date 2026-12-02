@@ -41,6 +41,11 @@ def _non_negative(value):
     return value
 
 
+def _other(formula_id):
+    return (f" ({formula_id} is only {FORMULAS[formula_id]['display']}; for any other calculation drop formula and "
+            "given and write the working as expression and steps)")
+
+
 def solve(formula_id, given):
     """given: [{symbol, value, unit}] for all but one symbol. Returns (symbol, value, unit) for the missing one."""
     if formula_id not in FORMULAS:
@@ -51,13 +56,13 @@ def solve(formula_id, given):
     for item in given:
         symbol = item["symbol"]
         if symbol not in symbols:
-            raise ValueError(f"equation: {formula_id} has no symbol {symbol}")
+            raise ValueError(f"equation: {formula_id} has no symbol {symbol}{_other(formula_id)}")
         if str(item["unit"]).replace("²", "^2").replace("³", "^3") != symbols[symbol]:
-            raise ValueError(f"equation: {symbol} must be in {symbols[symbol]}, got {item['unit']}")
+            raise ValueError(f"equation: {symbol} must be in {symbols[symbol]}, got {item['unit']}{_other(formula_id)}")
         values[symbol] = float(item["value"])
     missing = [symbol for symbol in symbols if symbol not in values]
     if len(missing) != 1 or len(values) != len(given):
-        raise ValueError(f"equation: {formula_id} needs all but one of {', '.join(symbols)}")
+        raise ValueError(f"equation: {formula_id} needs all but one of {', '.join(symbols)}{_other(formula_id)}")
     unknown = missing[0]
     try:
         value = formula["solve"][unknown](values)

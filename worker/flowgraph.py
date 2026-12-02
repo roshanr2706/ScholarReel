@@ -71,6 +71,34 @@ def _tier_levels(params):
     return [tiers[t] for t in sorted(tiers)]
 
 
+def dag_tiers(params, levels=4):
+    """Tiers for a graph a chain or branch can't draw (a node with two parents): each node's tier is its longest path
+    to an end node, so ends sit at the bottom and sources above them. None for loops, nodes on no edge, or more than
+    `levels` levels."""
+    try:
+        ids, outs, ins = _graph(params)
+    except ValueError:
+        return None
+    if any(not outs[n] and not ins[n] for n in ids):
+        return None
+    height, visiting = {}, set()
+
+    def depth(node):
+        if node in height:
+            return height[node]
+        if node in visiting:
+            raise ValueError("loop")
+        visiting.add(node)
+        height[node] = max((depth(child) + 1 for child in outs[node]), default=0)
+        visiting.discard(node)
+        return height[node]
+    try:
+        tiers = {n: depth(n) for n in ids}
+    except ValueError:
+        return None
+    return tiers if max(tiers.values()) < levels else None
+
+
 def check_flow(params):
     ids, outs, ins = _graph(params)
     kind = params["layout"]

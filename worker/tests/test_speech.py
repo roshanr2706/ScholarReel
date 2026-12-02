@@ -27,6 +27,10 @@ class SpeakableTests(unittest.TestCase):
                     ("At 300 K and 2 atm", "At 300 kelvin and 2 atmospheres"),
                     ("A 4 m² room", "A 4 square meters room"), ("Light at 500 nm", "Light at 500 nanometers")])
 
+    def test_underscored_names_are_spaced(self):  # F_net, v_0, mu_k
+        self.check([("F_net equals m a", "F net equals m a"), ("mu_k is 0.2", "mu k is 0.2"),
+                    ("from v_0 up", "from v 0 up")])
+
     def test_unit_letters_without_a_number_are_left_alone(self):
         self.check([("N is the normal force", "N is the normal force"), ("mass m and time s", "mass m and time s")])
 
@@ -78,3 +82,16 @@ class ChecksStillReadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HexTests(unittest.TestCase):
+    """Kokoro read "hex 00 40 3A 7C" as "hex forty three A seven C" and "hex 00403" as "four hundred three"."""
+    def test_hex_is_said_digit_by_digit_in_fours(self):
+        for written, spoken in [
+                ("Take virtual address hex 00 40 3A 7C.", f"Take virtual address hex 0 0 4 0, 3 {A} 7 C."),
+                ("The VPN is hex 00403.", "The VPN is hex 0, 0 4 0 3."),
+                ("Number hex 1F2, then a hit", "Number hex 1 F 2, then a hit"),
+                ("hex A7C be", f"hex {A} 7 C be"), ("Load 0x01020304 now", "Load hex 0 1 0 2, 0 3 0 4 now"),
+                ("at 0xff.", "at hex F F.")]:
+            with self.subTest(written=written):
+                self.assertEqual(apply_say_table(written), spoken)

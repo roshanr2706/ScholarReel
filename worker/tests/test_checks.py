@@ -186,6 +186,7 @@ class RegressionTests(unittest.TestCase):
         spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"formula": "kinematics_v", "given": [
             {"symbol": "v₀", "value": 0, "unit": "m/s"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"},
             {"symbol": "t", "value": 2, "unit": "s"}]}}
+        spec["beats"][2]["narration"] = "After two seconds it moves at 6.4 meters per second."
         result = validate_spec(spec, "CPSC 213", "puzzle")
         self.assertEqual(result["beats"][2]["visual"]["params"]["given"][0]["symbol"], "v0")
 
@@ -232,15 +233,116 @@ class RegressionTests(unittest.TestCase):
         self.assertNotIn("claimed", result["beats"][1]["visual"]["params"])
         self.assertTrue(result["beats"][1]["visual"]["params"]["showNet"])
 
-    def test_right_claim_on_an_equation_about_another_quantity_is_dropped(self):
-        # Live phys run: kinematics_v drew v = 6.4 m/s while the narration gave the acceleration, 3.2 m/s².
+    def test_equation_whose_answer_nobody_says_shows_its_working(self):
+        # Live phys run: kinematics_v drew v = 6.4 m/s from an invented t = 2 s while the narration gave the
+        # acceleration. The working the model wrote is what the narration talks about; the unspoken answer goes.
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        given = [{"symbol": "v0", "value": 0, "unit": "m/s"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"},
+                 {"symbol": "t", "value": 2, "unit": "s"}]
+        spec["beats"][2]["visual"] = {"primitive": "equation", "params": {
+            "formula": "kinematics_v", "given": given, "steps": ["a = 9.8 × (0.5 − 0.173)", "a ≈ 3.2 m/s²"],
+            "label": "Down the ramp", "claimed": 6.4}}
+        spec["beats"][2]["narration"] = "So the acceleration is about 3.2 meters per second squared."
+        result = validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["visual"]["params"], {
+            "expression": "a = 9.8 × (0.5 − 0.173)", "steps": ["a ≈ 3.2 m/s²"], "label": "Down the ramp"})
+        # Without working, the formula itself is shown.
+        spec["beats"][2]["visual"]["params"] = {"formula": "kinematics_v", "given": given}
+        result = validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["visual"]["params"], {"expression": "v = v₀ + a·t"})
+
+    def test_equation_answer_said_now_or_next_beat_is_kept(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        visual = {"primitive": "equation", "params": {"formula": "newton_second", "given": [
+            {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"}]}}
+        spec["beats"][1]["visual"] = copy.deepcopy(visual)
+        spec["beats"][1]["narration"] = "A five kilogram block speeds up at 3.2 meters per second squared."
+        spec["beats"][2]["narration"] = "So the net force is 16 newtons."
+        result = validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][1]["visual"], visual)
+        spec["beats"][1]["narration"] = "That takes a net force of 16 newtons."
+        spec["beats"][2]["narration"] = "Each address holds one byte."
+        self.assertEqual(validate_spec(spec, "CPSC 213", "puzzle")["beats"][1]["visual"], visual)
+
+    def test_misfit_formula_becomes_its_working(self):
+        # Live cache runs wrote AMAT as kinematics_v (v0 in cycles, a with no unit); a projectile run claimed a range
+        # of 35.3 through kinematics_v. Their steps are the real working.
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"formula": "kinematics_v", "given": [
-            {"symbol": "v0", "value": 0, "unit": "m/s"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"},
-            {"symbol": "t", "value": 2, "unit": "s"}], "claimed": 6.4}}
-        spec["beats"][2]["narration"] = "So the acceleration is about 3.2 meters per second squared."
-        result = validate_spec(spec, "CPSC 213", "puzzle")
-        self.assertNotIn("claimed", result["beats"][2]["visual"]["params"])
+            {"symbol": "v0", "value": 4, "unit": "cycles"}, {"symbol": "a", "value": 0.05, "unit": ""},
+            {"symbol": "t", "value": 100, "unit": "cycles"}], "steps": ["AMAT = 4 + 0.05 × 100 = 9 cycles"],
+            "claimed": 9}}
+        result = validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["visual"]["params"], {"expression": "AMAT = 4 + 0.05 × 100 = 9 cycles"})
+        spec["beats"][2]["visual"]["params"] = {"formula": "kinematics_v", "given": [
+            {"symbol": "v0", "value": 17.3, "unit": "m/s"}, {"symbol": "a", "value": 0, "unit": "m/s²"},
+            {"symbol": "t", "value": 2.04, "unit": "s"}], "steps": ["R = 17.3 m/s × 2.04 s ≈ 35.3 m"], "claimed": 35.3}
+        result = validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["visual"]["params"], {"expression": "R = 17.3 m/s × 2.04 s ≈ 35.3 m"})
+
+    def test_working_arithmetic_must_add_up(self):
+        from worker.checks import check_working
+        for good in ("AMAT = 4 + 0.05 × 100 = 9 cycles", "R = 17.3 m/s × 2.04 s ≈ 35.3 m", "a = 9.8 (0.5 − 0.173)",
+                     "a = 9.8 × 0.327 ≈ 3.2 m/s²", "t = 10 / 9.8 ≈ 1.02 s", "(2x)² / (1−x)² = 49", "x = 0.78",
+                     "P = 2.00 × 0.08206 × 298.15 / 10.0 = 4.89 atm", "1/16 = 1/4 × 1/4", "2^20 × 4 B = 4 MB"):
+            check_working([good])
+        with self.assertRaisesRegex(ValueError, r'equation: "AMAT = 4 \+ 0.05 × 100 = 8 cycles" doesn\'t add up: '
+                                                r'4 \+ 0.05 × 100 is 9, not 8'):
+            check_working(["AMAT = 4 + 0.05 × 100 = 8 cycles"])
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"expression": "F = m a",
+                                                                          "steps": ["F = 5 × 3.2 = 15 N"]}}
+        with self.assertRaisesRegex(ValueError, r"beat 2: .*doesn't add up: 5 × 3.2 is 16, not 15"):
+            validate_spec(spec, "CPSC 213", "puzzle")
+
+    def test_flow_that_merges_is_drawn_in_levels(self):  # a chain or branch can't give a node two parents
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "flow", "params": {"layout": "branch", "nodes": [
+            {"id": "E", "label": "Execute"}, {"id": "M", "label": "Memory"}, {"id": "D", "label": "Decode"}],
+            "edges": [{"from": "E", "to": "D", "label": "Forward"}, {"from": "M", "to": "D", "label": "Forward"}]}}
+        params = validate_spec(spec, "CPSC 213", "puzzle")["beats"][2]["visual"]["params"]
+        self.assertEqual(params["layout"], "tiers")
+        self.assertEqual([n["tier"] for n in params["nodes"]], [1, 1, 0])
+
+    def test_flow_tree_called_a_chain_is_a_branch(self):  # live respiration run: the chain feeds two things
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        nodes = ["nadh", "etc", "gradient", "synthase", "atp", "o2"]
+        edges = [("nadh", "etc"), ("etc", "gradient"), ("gradient", "synthase"), ("synthase", "atp"), ("etc", "o2")]
+        spec["beats"][2]["visual"] = {"primitive": "flow", "params": {
+            "layout": "chain", "nodes": [{"id": n, "label": n.upper()} for n in nodes],
+            "edges": [{"from": a, "to": b} for a, b in edges]}}
+        self.assertEqual(validate_spec(spec, "CPSC 213", "puzzle")["beats"][2]["visual"]["params"]["layout"], "branch")
+
+    def test_givens_left_without_a_formula_are_dropped(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"expression": "R = v0x × t", "given": [
+            {"symbol": "t", "value": 2.04, "unit": "s"}]}}
+        self.assertEqual(validate_spec(spec, "CPSC 213", "puzzle")["beats"][2]["visual"]["params"],
+                         {"expression": "R = v0x × t"})
+
+    def test_later_values_from_the_notes_are_not_contradictions(self):
+        # Live circuits run: "4.8 volts across the four ohm resistor, and 7.2 volts across the six ohm one" failed as
+        # "narration says V is 7.2 V, but the visual computes 4.8 V". 7.2 V is in the notes; 9 V is nowhere.
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["visual"] = {"primitive": "equation", "params": {"formula": "ohms_law", "given": [
+            {"symbol": "I", "value": 1.2, "unit": "A"}, {"symbol": "R", "value": 4, "unit": "Ω"}], "claimed": 4.8}}
+        spec["beats"][1]["narration"] = ("That current gives 4.8 volts across the four ohm resistor, and 7.2 volts "
+                                         "across the six ohm one. Together they make 12 volts.")
+        notes = "12 V battery, 4 Ω and 6 Ω in series: I = 1.2 A, V across 4Ω = 4.8 V, across 6Ω = 7.2 V"
+        validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle", notes)
+        with self.assertRaisesRegex(ValueError, r"beat 1: narration says V is 7.2 V, but the visual computes 4.8 V"):
+            validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        spec["beats"][1]["narration"] = "That current gives 4.8 volts. Then it becomes 9 volts."
+        with self.assertRaisesRegex(ValueError, r"narration says V is 9 V, but the visual computes 4.8 V"):
+            validate_spec(spec, "CPSC 213", "puzzle", notes)
+
+    def test_equation_contradicted_by_its_narration_still_fails(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["visual"] = {"primitive": "equation", "params": {"formula": "newton_second", "given": [
+            {"symbol": "m", "value": 5, "unit": "kg"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"}]}}
+        spec["beats"][1]["narration"] = "That takes a net force of 25 newtons."
+        with self.assertRaisesRegex(ValueError, r"beat 1: narration never states the computed F \(16 N\)"):
+            validate_spec(spec, "CPSC 213", "puzzle")
 
     def test_claim_still_fails_when_the_narration_contradicts_or_the_claim_is_wrong(self):
         from worker.prompting import EXAMPLES

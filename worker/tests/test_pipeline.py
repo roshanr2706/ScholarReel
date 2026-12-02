@@ -112,7 +112,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_say_and_sync(self):
         self.assertEqual(apply_say_table("MESI uses %rax and irmovq at 0x01020304."),
-                         "M E S I uses register R [A](/ˈA/) X and immediate to register move Q at hex 01 02 03 04.")
+                         "M E S I uses register R [A](/ˈA/) X and immediate to register move Q at hex 0 1 0 2, 0 3 0 4.")
         rows = [{"audioDurationSec": 10, "durationSec": 10.2}] * 5
         self.assertAlmostEqual(check_sync(rows, 52.5), 52.5)
         with self.assertRaises(ValueError): check_sync(rows, 53)

@@ -50,7 +50,9 @@ def make_script(job_input, client=None):
                                                    "visual": shape, "carry": "continue"}]}
     messages = [{"role": "system", "content": (
         "Write a self-contained STEM visual explainer of about 60–90 seconds as JSON matching the schema below. "
-        "Use about 150–250 spoken words in 6–10 beats (about 20–30 words per beat), "
+        "Use about 170–220 spoken words, never more than 240, in 6–9 beats (about 20–30 words per beat). Words count as "
+        "they are spoken: symbols, units and genotypes are said in full (Pp is 'big P little p', m/s² is 'meters per "
+        "second squared'), so notation-heavy narration needs fewer written words. Write the beats "
         "in hook, concept, walkthrough, takeaway order. "
         "Be accurate, concrete and clear. Use the requested opening hook. Every visual must illustrate its narration. "
         f"{PRIMITIVE_RULES}{CARRY_RULES}"
@@ -67,7 +69,8 @@ def make_script(job_input, client=None):
             messages=messages, response_format={"type": "json_object"}, max_tokens=5000, temperature=TEMPERATURE)
         content = response.choices[0].message.content or ""
         try:
-            spec = validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"])
+            spec = validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"],
+                                 job_input.get("rawNotes", ""))
             from .looks import pick_look
             relax_carries(spec, pick_look(spec["series"]))
             check_layout(spec, pick_look(spec["series"]))

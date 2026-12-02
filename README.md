@@ -108,6 +108,13 @@ docker compose exec backend python -m manim -ql -r 270,480 --disable_caching --m
 
 The API tests cover persistence, validation, queue submission, draft exclusion, publication, range requests, settings, reactions, CORS and hook ordering. Python tests cover schema/content checks, SAY substitutions, synchronization limits, source-export safety and job lease recovery.
 
+To measure script quality against live DeepSeek, run a round over the notes corpus in `scripts/live-notes/` (two to four notes per subject; each starts with a `<!-- CODE | title | hook -->` line). Then hear-check what the passing scripts will say with Kokoro's phonemizer. Anything misread belongs in `worker/speech.py`, with a test:
+
+```sh
+python scripts/live-round.py ../rounds/r1 --runs 3            # or --only "phys-*"; needs DEEPSEEK_API_KEY
+python scripts/speech-audit.py ../rounds/r1                    # needs KOKORO_BASE_URL
+```
+
 For an isolated, end-to-end Docker test without a live DeepSeek key, set a disposable container's `DEEPSEEK_API_KEY=smoke-test` and `DEEPSEEK_BASE_URL=http://127.0.0.1:8765/v1`. Start `scripts/mock-deepseek.py` inside it and submit notes normally. That fixture replaces only the provider's JSON script response. Kokoro downloads/synthesis, Manim, ffmpeg, queue transitions and draft creation all remain real. Never use that fixture configuration for normal generation.
 
 See [PLAN.md](PLAN.md) for the product plan and remaining work.
