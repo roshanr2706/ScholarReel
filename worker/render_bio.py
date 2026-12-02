@@ -213,3 +213,122 @@ def draw_hardy_weinberg(p):
     body = VGroup(head, rule, bars).arrange(DOWN, buff=0.45)
     body.parts = [(name, piece, body) for name, piece in parts]
     return body
+
+
+@draw("tree")
+def draw_tree(p):
+    from manim import Line
+    from .biology import leaves, trait_paths, tree_layout
+    nodes, edges = tree_layout(p["tree"])
+    names = leaves(p["tree"])
+    depth = max(x for x, _ in nodes.values()) or 1
+    sx = 4.6 / depth
+    sy = min(0.7, 4.2 / max(1, len(names) - 1))
+    at = lambda x, y: np.array([x * sx - 3.0, y * sy, 0.0])
+    group = VGroup()
+    color = look().ink
+    for parent, child in edges:
+        (px, py), (cx, cy) = nodes[parent], nodes[child]
+        group.add(Line(at(px, py), at(px, cy), color=color, stroke_width=3),
+                  Line(at(px, cy), at(cx, cy), color=color, stroke_width=3))
+    root_x, root_y = nodes[()]
+    group.add(Line(at(root_x, root_y) + LEFT * 0.35, at(root_x, root_y), color=color, stroke_width=3))
+    parts = []
+    leaf_paths = sorted((path for path in nodes if path not in {e[0] for e in edges}), key=lambda q: -nodes[q][1])
+    for name, path in zip(names, leaf_paths):
+        label = text(name, 22, look().ink).next_to(at(*nodes[path]), RIGHT, buff=0.15)
+        group.add(label)
+        parts.append((name, label))
+    for path, labels in trait_paths(p).items():
+        (cx, cy) = nodes[path]
+        px = nodes[path[:-1]][0]
+        middle = at((px + cx) / 2, cy)
+        tick = Line(middle + UP * 0.16, middle + DOWN * 0.16, color=look().accent, stroke_width=5)
+        words = VGroup(*(text(label, 16, look().accent) for label in labels)).arrange(UP, buff=0.04)
+        words.next_to(middle, UP, buff=0.18)
+        backing = Rectangle(width=words.width + 0.12, height=words.height + 0.08, stroke_width=0, fill_color=look().bg,
+                            fill_opacity=1).move_to(words)
+        piece = VGroup(tick, backing, words)
+        group.add(piece)
+        parts.append((labels[0], piece))
+    items = [group]
+    if p.get("label"):
+        items.insert(0, text(p["label"], 24, look().muted))
+    body = VGroup(*items).arrange(DOWN, buff=0.4)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+def _jitter(count, x0, x1, y0, y1, seed, avoid=0.6):
+    """count positions on a fixed jittered grid (6 x 2 slots), the same every render, clear of the centre column."""
+    slots = []
+    xs = [x for x in np.linspace(x0, x1, 7) if abs(x) > avoid][:6]
+    for row, y in enumerate((y0, y1)):
+        for col, x in enumerate(xs):
+            slots.append((x, y, row, col))
+    state = seed
+    out = []
+    order = sorted(range(len(slots)), key=lambda i: ((i * 7 + seed) % len(slots)))
+    for i in order[:count]:
+        x, y, row, col = slots[i]
+        state = (state * 1103515245 + 12345) % 2 ** 31
+        dx = (state % 1000 / 1000 - 0.5) * 0.3
+        state = (state * 1103515245 + 12345) % 2 ** 31
+        dy = (state % 1000 / 1000 - 0.5) * 0.25
+        out.append(np.array([x + dx, y + dy, 0.0]))
+    return out
+
+
+@draw("membrane_transport")
+def draw_membrane_transport(p):
+    from manim import Line
+    from .biology import MODE_NAMES, net_direction
+    mode = p["mode"]
+    net = net_direction(mode, p["outside"], p["inside"], p.get("direction"))
+    width, gap = 7.0, (0.55 if mode in ("facilitated", "active") else 0.0)
+    group = VGroup()
+    head_color, tail_color = look().curves[1], look().muted
+    for x in np.arange(-width / 2 + 0.12, width / 2, 0.26):
+        if gap and abs(x) < gap:
+            continue
+        for y, sign in ((0.36, -1), (-0.36, 1)):
+            group.add(Line([x, y, 0], [x, y + sign * 0.26, 0], color=tail_color, stroke_width=2),
+                      Circle(0.1, stroke_width=0, fill_color=head_color, fill_opacity=1).move_to([x, y, 0]))
+    if mode == "facilitated":
+        for side in (-1, 1):
+            group.add(RoundedRectangle(corner_radius=0.12, width=0.32, height=1.1, stroke_width=2, color=look().ink,
+                                       fill_color=look().panel, fill_opacity=1).move_to([side * 0.33, 0, 0]))
+    if mode == "active":
+        pump = RoundedRectangle(corner_radius=0.18, width=0.9, height=1.2, stroke_width=2, color=look().ink,
+                                fill_color=look().panel, fill_opacity=1)
+        group.add(pump, text("ATP", 18, look().accent).next_to(pump, DOWN + RIGHT, buff=0.08))
+    particle = look().curves[0]
+    for count, (y0, y1), seed in ((p["outside"], (1.05, 1.65), 3), (p["inside"], (-1.05, -1.65), 11)):
+        for point in _jitter(int(round(count)), -width / 2 + 0.4, width / 2 - 0.4, y0, y1, seed):
+            group.add(Circle(0.11, stroke_width=0, fill_color=particle, fill_opacity=1).move_to(point))
+    group.add(text("outside", 18, look().muted).move_to([-width / 2 + 0.55, 2.1, 0]),
+              text("inside", 18, look().muted).move_to([-width / 2 + 0.5, -2.1, 0]))
+    parts = []
+    if net:
+        sign = -1 if net == "in" else 1
+        arrow = Arrow([0, -sign * 1.2, 0], [0, sign * 1.2, 0], buff=0, color=look().accent, stroke_width=7,
+                      tip_length=0.25, max_tip_length_to_length_ratio=0.3)
+        if mode == "osmosis":
+            arrow.add(text("H₂O", 18, look().accent).next_to(arrow.get_start(), RIGHT, buff=0.15))
+        group.add(arrow)
+        parts.append(("net", arrow))
+    name = MODE_NAMES[mode] + ("" if mode == "osmosis" else f" of {p['particle']}")
+    if mode == "osmosis":
+        caption = {"in": "water moves into the cell", "out": "water moves out of the cell",
+                   None: "no net movement of water"}[net]
+        key = text(f"dots: {p['particle']} (solute)", 18, look().muted)
+    else:
+        caption = {"in": "net movement: into the cell", "out": "net movement: out of the cell",
+                   None: "no net movement"}[net]
+        key = None
+    items = [text(p.get("label") or name, 24, look().ink), group, text(caption, 24, look().accent)]
+    if key is not None:
+        items.append(key)
+    body = VGroup(*items).arrange(DOWN, buff=0.35)
+    body.parts = [(word, piece, body) for word, piece in parts]
+    return body

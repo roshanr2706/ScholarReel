@@ -395,3 +395,15 @@ def _phase_diagram(params):
 def _ray_diagram(params):
     from .optics import check_ray_diagram
     return check_ray_diagram(params)
+
+
+@register("tree")
+def _tree(params):
+    from .biology import check_tree
+    return check_tree(params)
+
+
+@register("membrane_transport")
+def _membrane_transport(params):
+    from .biology import check_membrane
+    return check_membrane(params)

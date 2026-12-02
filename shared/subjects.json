@@ -42,7 +42,9 @@
         "sequence",
         "gel",
         "pedigree",
-        "hardy_weinberg"
+        "hardy_weinberg",
+        "tree",
+        "membrane_transport"
       ]
     },
     "chemistry": {

@@ -840,5 +840,62 @@
         "claimed": 30
       }
     }
+  },
+  "tree": {
+    "hint": "A cladogram. tree is nested arrays of leaf names, such as [\"lamprey\", [\"frog\", [\"lizard\", \"bird\"]]] (2-8 leaves, 2-4 children per branch). traits mark a shared derived trait on the branch into the clade of the leaves listed, which must be exactly one clade and not the whole tree.",
+    "visual": {
+      "primitive": "tree",
+      "params": {
+        "tree": [
+          "lamprey",
+          [
+            "shark",
+            [
+              "frog",
+              [
+                "mouse",
+                [
+                  "lizard",
+                  "bird"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "traits": [
+          {
+            "label": "jaws",
+            "clade": [
+              "shark",
+              "frog",
+              "mouse",
+              "lizard",
+              "bird"
+            ]
+          },
+          {
+            "label": "amniotic egg",
+            "clade": [
+              "mouse",
+              "lizard",
+              "bird"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "membrane_transport": {
+    "hint": "Particles crossing a cell membrane: outside and inside are relative concentrations (0-12 dots each). Simple and facilitated diffusion run down the gradient, osmosis moves water toward more solute (particle is the solute), and active transport needs direction and must go against the gradient. A direction that contradicts the gradient fails.",
+    "visual": {
+      "primitive": "membrane_transport",
+      "params": {
+        "mode": "active",
+        "particle": "Na+",
+        "outside": 9,
+        "inside": 3,
+        "direction": "out"
+      }
+    }
   }
 }

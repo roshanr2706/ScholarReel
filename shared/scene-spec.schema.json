@@ -2800,6 +2800,142 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "tree"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tree"
+              ],
+              "properties": {
+                "tree": {
+                  "$ref": "#/definitions/clade"
+                },
+                "traits": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "clade"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      },
+                      "clade": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 16
+                        }
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "membrane_transport"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "particle",
+                "outside",
+                "inside"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "diffusion",
+                    "facilitated",
+                    "active",
+                    "osmosis"
+                  ]
+                },
+                "particle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "outside": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                },
+                "inside": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                },
+                "direction": {
+                  "enum": [
+                    "in",
+                    "out"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "clade": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/definitions/clade"
+          }
         }
       ]
     }
