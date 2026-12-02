@@ -1409,6 +1409,118 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "dimensional_analysis"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "factors",
+                "target"
+              ],
+              "properties": {
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": -1e+30,
+                      "maximum": 1e+30
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 16
+                    }
+                  }
+                },
+                "factors": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "num",
+                      "den"
+                    ],
+                    "properties": {
+                      "num": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "number",
+                            "minimum": -1e+30,
+                            "maximum": 1e+30
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 16
+                          }
+                        }
+                      },
+                      "den": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "number",
+                            "minimum": -1e+30,
+                            "maximum": 1e+30
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 16
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 16
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

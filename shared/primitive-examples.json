@@ -394,5 +394,31 @@
         "claimed": -98
       }
     }
+  },
+  "dimensional_analysis": {
+    "hint": "A unit conversion by factor-label: a start quantity times up to 4 conversion fractions, with units struck through as they cancel. Units are like g, km/h, m^2 or 'mol H2O' (a qualifier keeps different substances apart). The units left over must equal target. It computes the result; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "dimensional_analysis",
+      "params": {
+        "start": {
+          "value": 36,
+          "unit": "g H2O"
+        },
+        "factors": [
+          {
+            "num": {
+              "value": 1,
+              "unit": "mol H2O"
+            },
+            "den": {
+              "value": 18.02,
+              "unit": "g H2O"
+            }
+          }
+        ],
+        "target": "mol H2O",
+        "claimed": 2
+      }
+    }
   }
 }

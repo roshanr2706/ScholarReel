@@ -37,7 +37,8 @@
         "punnett",
         "molecule",
         "periodic_table",
-        "energy_diagram"
+        "energy_diagram",
+        "dimensional_analysis"
       ]
     },
     "chemistry": {
@@ -63,7 +64,8 @@
         "molecule",
         "periodic_table",
         "orbital_diagram",
-        "energy_diagram"
+        "energy_diagram",
+        "dimensional_analysis"
       ]
     },
     "physics": {
@@ -88,7 +90,8 @@
         "compare",
         "term_card",
         "vector_field",
-        "free_body"
+        "free_body",
+        "dimensional_analysis"
       ]
     },
     "math": {
@@ -110,7 +113,8 @@
         "flow",
         "compare",
         "term_card",
-        "vector_field"
+        "vector_field",
+        "dimensional_analysis"
       ]
     },
     "cs": {
@@ -138,7 +142,8 @@
         "byte_row",
         "code_block",
         "pipeline_grid",
-        "cache_fsm"
+        "cache_fsm",
+        "dimensional_analysis"
       ]
     },
     "general": {

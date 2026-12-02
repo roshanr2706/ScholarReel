@@ -279,3 +279,9 @@ def _orbital_diagram(params):
 def _energy_diagram(params):
     from .physchem import check_energy_diagram
     return check_energy_diagram(params)
+
+
+@register("dimensional_analysis")
+def _dimensional_analysis(params):
+    from .units import check_dimensional_analysis
+    return check_dimensional_analysis(params)
