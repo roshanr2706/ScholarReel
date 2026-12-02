@@ -217,7 +217,41 @@ class RegressionTests(unittest.TestCase):
         spec["beats"][2]["carry"] = "continue"
         validate_spec(spec, "CPSC 213", "puzzle")
         spec["beats"][2]["carry"] = "fresh"
+        spec["beats"][2]["narration"] = "So the block feels 17 newtons down the slope."
         with self.assertRaisesRegex(ValueError, r"beat 2: narration never states the computed net force"):
+            validate_spec(spec, "CPSC 213", "puzzle")
+
+    def test_right_claim_on_a_beat_that_doesnt_say_it_is_dropped(self):
+        # Live phys runs: the free body showed the net force while its beat listed the forces, and the next beat said
+        # "so the net force is about sixteen newtons". The picture is computed, so nothing spoken contradicts it.
+        from worker.prompting import EXAMPLES
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["visual"] = copy.deepcopy(EXAMPLES["free_body"]["visual"])  # computes and claims 14.5 N
+        spec["beats"][1]["narration"] = "Gravity pulls 49 newtons; the ramp pushes back with 42.4 newtons."
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertNotIn("claimed", result["beats"][1]["visual"]["params"])
+        self.assertTrue(result["beats"][1]["visual"]["params"]["showNet"])
+
+    def test_right_claim_on_an_equation_about_another_quantity_is_dropped(self):
+        # Live phys run: kinematics_v drew v = 6.4 m/s while the narration gave the acceleration, 3.2 m/s².
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"formula": "kinematics_v", "given": [
+            {"symbol": "v0", "value": 0, "unit": "m/s"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"},
+            {"symbol": "t", "value": 2, "unit": "s"}], "claimed": 6.4}}
+        spec["beats"][2]["narration"] = "So the acceleration is about 3.2 meters per second squared."
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertNotIn("claimed", result["beats"][2]["visual"]["params"])
+
+    def test_claim_still_fails_when_the_narration_contradicts_or_the_claim_is_wrong(self):
+        from worker.prompting import EXAMPLES
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["visual"] = copy.deepcopy(EXAMPLES["free_body"]["visual"])
+        spec["beats"][1]["narration"] = "Down the slope that leaves 17 newtons."
+        with self.assertRaisesRegex(ValueError, r"beat 1: narration never states the computed net force \(14.5 N\)"):
+            validate_spec(copy.deepcopy(spec), "CPSC 213", "puzzle")
+        spec["beats"][1]["narration"] = "Three forces act on the block."
+        spec["beats"][1]["visual"]["params"]["claimed"] = 16  # a wrong belief that later beats may repeat
+        with self.assertRaisesRegex(ValueError, "beat 1: free_body claimed net force 16 N, computed 14.5 N"):
             validate_spec(spec, "CPSC 213", "puzzle")
 
     def test_carry_is_in_the_schema(self):

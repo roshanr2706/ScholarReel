@@ -112,14 +112,18 @@ def _explain(error, schema):
 def _repair(spec):
     """Mend what the model gets wrong but the worker can settle without guessing, so retries go to real mistakes:
     a "claimed" on a visual that computes nothing (nothing on screen can contradict it), a claim that differs from
-    the computed result when the narration already says that result, and a continue onto a different visual type
+    the computed result when the narration already says that result, a right claim on a beat whose narration doesn't
+    say it and says nothing against it (as if the claim were left out), and a continue onto a different visual type
     (it can only start fresh)."""
-    from .checks import _said, _same, check_visual
+    from .carry import chain
+    from .checks import _parse_claim, _said, _same, check_visual
+    from .numbers import matches
     beats = spec["beats"]
     for index, beat in enumerate(beats):
-        visual, params = beat["visual"], beat["visual"]["params"]
-        if index and beat.get("carry") == "continue" and beats[index - 1]["visual"]["primitive"] != visual["primitive"]:
+        if index and beat.get("carry") == "continue" and beats[index - 1]["visual"]["primitive"] != beat["visual"]["primitive"]:
             beat["carry"] = "fresh"
+    for index, beat in enumerate(beats):
+        visual, params = beat["visual"], beat["visual"]["params"]
         if "claimed" not in params:
             continue
         try:
@@ -128,9 +132,24 @@ def _repair(spec):
             continue  # check_beat reports the visual's own problem
         if derived is None:
             del params["claimed"]
-        elif not isinstance(derived["value"], tuple) and any(_same(n, derived["value"])
-                                                             for n in _said(beat["narration"], derived)):
-            params["claimed"] = float(f'{derived["value"]:.4g}')  # 14.500043 -> 14.5
+            continue
+        value = derived["value"]
+        said = _said(beat["narration"], derived)
+        heard = said + [n for j in chain(spec, index) if j != index for n in _said(beats[j]["narration"], derived)]
+        if any(_same(n, value) for n in heard):
+            if not isinstance(value, tuple):
+                params["claimed"] = float(f"{value:.4g}")  # 14.500043 -> 14.5
+            continue
+        try:
+            right = _same(_parse_claim(params["claimed"], value), value)
+        except ValueError:
+            continue
+        # The beat lists forces or gives another quantity and says the result later, if at all. Numbers that are the
+        # visual's own inputs are working; any other value in the result's unit contradicts it and is left to fail.
+        contradicted = [n for n in said if isinstance(value, tuple)
+                        or not any(matches(n, given) for given in derived.get("inputs", []))]
+        if right and not contradicted:
+            del params["claimed"]
 
 
 def validate_spec(spec, course_code=None, hook_style=None):
