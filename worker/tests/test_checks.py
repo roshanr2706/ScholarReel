@@ -119,15 +119,60 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Generic-content rule violated"):
                 validate_spec(spec, "CPSC 213", "puzzle")
 
-    def test_bad_continue_is_reported_with_other_problems(self):
+    def test_continue_onto_another_type_becomes_fresh(self):  # DeepSeek used it to go back to an older picture
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-        spec["beats"][0]["visual"]["params"]["highlight"] = 7
         spec["beats"][1]["carry"] = "continue"  # title_card after byte_row
+        self.assertEqual(validate_spec(spec, "CPSC 213", "puzzle")["beats"][1]["carry"], "fresh")
+
+    # Live baseline, 4 subjects x 3 runs: 1/12 passed first try. These are the retries the worker can repair itself.
+    def test_numbers_are_not_course_codes(self):  # "705 purple and 224 white, out of 929" failed as a course code
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["narration"] += " Mendel counted 705 purple out of 929 plants."
+        validate_spec(spec, "CPSC 213", "puzzle")
+        spec["beats"][1]["narration"] += " As in BIOL 121."
+        with self.assertRaisesRegex(ValueError, "Generic-content rule violated: BIOL 121"):
+            validate_spec(spec, "CPSC 213", "puzzle")
+
+    def test_hook_style_is_set_not_failed(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["hookStyle"] = "analogy"
+        self.assertEqual(validate_spec(spec, "CPSC 213", "question")["hookStyle"], "question")
+
+    def test_segments_are_put_in_order(self):  # segments aren't drawn any more; only their order mattered
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        for beat, segment in zip(spec["beats"], ["concept", "hook", "walkthrough", "walkthrough"]):
+            beat["segment"] = segment
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertEqual([b["segment"] for b in result["beats"]], ["hook", "concept", "walkthrough", "takeaway"])
+
+    def test_claim_on_a_visual_that_computes_nothing_is_dropped(self):
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][3]["visual"]["params"]["claimed"] = 3
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertNotIn("claimed", result["beats"][3]["visual"]["params"])
+
+    def test_wrong_claim_is_corrected_when_the_narration_is_right(self):
+        from worker.prompting import EXAMPLES
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][1]["visual"] = copy.deepcopy(EXAMPLES["free_body"]["visual"])  # computes 14.5 N
+        spec["beats"][1]["visual"]["params"]["claimed"] = 16
+        spec["beats"][1]["narration"] = "Down the slope, the net force comes to 14.5 newtons."
+        self.assertEqual(validate_spec(spec, "CPSC 213", "puzzle")["beats"][1]["visual"]["params"]["claimed"], 14.5)
+        spec["beats"][1]["visual"]["params"]["claimed"] = 16
+        spec["beats"][1]["narration"] = "Down the slope, the net force comes to 16 newtons."
+        with self.assertRaisesRegex(ValueError, "beat 1: free_body claimed net force 16 N, computed 14.5 N"):
+            validate_spec(spec, "CPSC 213", "puzzle")
+
+    def test_bad_params_get_a_precise_error(self):  # was "{...} is not valid under any of the given schemas"
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "pipeline_grid", "params": {
+            "instructions": ["a", "b", "c", "d", "e"], "stages": ["F", "D", "E", "M", "W"], "cycles": 9}}
         with self.assertRaises(ValueError) as caught:
             validate_spec(spec, "CPSC 213", "puzzle")
-        self.assertIn("byte_row: highlight is outside the data", str(caught.exception))
-        self.assertIn('beat 1: carry "continue" needs the same visual type as beat 0 (byte_row), not title_card',
-                      str(caught.exception))
+        message = str(caught.exception)
+        self.assertNotIn("is not valid under any of the given schemas", message)
+        self.assertIn("beats/2/visual/params/instructions", message)
+        self.assertIn("beats/2/visual/params/cycles", message)
 
     def test_carry_inside_the_visual_moves_to_the_beat(self):  # DeepSeek wrote it there three attempts running
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))

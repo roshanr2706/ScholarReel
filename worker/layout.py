@@ -46,6 +46,38 @@ def check_layout(spec, look_name=None, beats=None):
         raise ValueError("; ".join(problems))
 
 
+def relax_carries(spec, look_name=None, beats=None):
+    """Set "fresh" on every carried or stacked beat that only fails layout because of its carry: fresh always draws a
+    beat on its own, the way reels looked before carry-over. Returns the indexes changed. A beat that also fails
+    when fresh keeps its carry, and check_layout reports its own problem."""
+    from .looks import use_look
+    from .engine import sentences
+    from .carry import resolve_carry, screen_at
+    from .render_spec import caption_mobject, place_screen
+    use_look(look_name or spec.get("look"))
+    changed = []
+    while True:  # one at a time: a beat's carry moves the beats that continue or stack on it
+        carries = resolve_carry(spec)
+        for index in range(len(spec["beats"])):
+            if carries[index] == "fresh" or (beats is not None and index not in beats):
+                continue
+            if not _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject, sentences):
+                continue
+            beat = spec["beats"][index]
+            had = beat.get("carry")
+            beat["carry"] = "fresh"
+            if _beat_problem(spec, index, resolve_carry(spec), screen_at, place_screen, caption_mobject, sentences):
+                if had is None:
+                    del beat["carry"]
+                else:
+                    beat["carry"] = had
+                continue
+            changed.append(index)
+            break
+        else:
+            return changed
+
+
 def _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject, sentences):
     beat = spec["beats"][index]
     # Check what is actually drawn: a stacked picture shrinks into the top band and squeezes the current one.

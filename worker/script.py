@@ -2,7 +2,7 @@ import copy
 import json
 import os
 from .engine import validate_spec
-from .layout import check_layout
+from .layout import check_layout, relax_carries
 
 
 def deepseek_client():
@@ -22,6 +22,8 @@ PRIMITIVE_RULES = (
     "beat whose narration says it. Make a worked visual compute the quantity the narration is about (if the narration "
     "gives an acceleration, solve for a, not v). The example visuals show formats only: never copy their numbers. "
 )
+# DeepSeek's default 1.0 made the same notes pass on one run and fail three attempts on the next.
+TEMPERATURE = 0.6
 CARRY_RULES = (
     'Each beat may set "carry" to say how it follows the previous beat. "continue": the beat works on the same picture '
     "(add a force, mark a point, fill the next row, move the highlight); repeat the visual with the change and keep "
@@ -62,11 +64,12 @@ def make_script(job_input, client=None):
     last_error = ""
     for _ in range(3):
         response = client.chat.completions.create(model=os.environ.get("DEEPSEEK_MODEL", "deepseek-chat"),
-            messages=messages, response_format={"type": "json_object"}, max_tokens=5000)
+            messages=messages, response_format={"type": "json_object"}, max_tokens=5000, temperature=TEMPERATURE)
         content = response.choices[0].message.content or ""
         try:
             spec = validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"])
             from .looks import pick_look
+            relax_carries(spec, pick_look(spec["series"]))
             check_layout(spec, pick_look(spec["series"]))
             return spec
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:

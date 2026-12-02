@@ -69,6 +69,66 @@ def validate_visual(visual):
     check_visual(visual)
 
 
+SEGMENTS = ("hook", "concept", "walkthrough", "takeaway")
+
+
+def _order_segments(beats):
+    """Segments aren't drawn; they only mark the explainer's order. Put them in order instead of failing: the first
+    beat is the hook, the last the takeaway, and the middle runs concept then walkthrough."""
+    rank = {name: i for i, name in enumerate(SEGMENTS)}
+    middle, at = [], 1
+    for beat in beats[1:-1]:
+        at = max(at, min(2, max(1, rank[beat["segment"]])))
+        middle.append(SEGMENTS[at])
+    if "walkthrough" not in middle:
+        middle[-1] = "walkthrough"
+    if "concept" not in middle:
+        middle[0] = "concept"
+    for beat, segment in zip(beats, ["hook", *middle, "takeaway"]):
+        beat["segment"] = segment
+
+
+def _explain(error, schema):
+    """One schema error as a fix the model can act on. A visual that matches no primitive gets the errors of the
+    primitive it names, instead of a dump of the whole visual."""
+    path = "/".join(map(str, error.path))
+    visual = error.instance
+    if error.validator == "oneOf" and isinstance(visual, dict) and "primitive" in visual:
+        from jsonschema import Draft7Validator
+        branches = schema["definitions"]["visual"]["oneOf"]
+        branch = next((b for b in branches if b["properties"]["primitive"].get("const") == visual["primitive"]), None)
+        if branch is None:
+            names = ", ".join(b["properties"]["primitive"]["const"] for b in branches)
+            return f'{path}: unknown primitive "{visual["primitive"]}"; use one of {names}'
+        inner = sorted(Draft7Validator(branch).iter_errors(visual), key=lambda e: str(e.path))
+        return "; ".join(f"{'/'.join(map(str, [*error.path, *e.path]))}: {e.message}" for e in inner)
+    return f"{path}: {error.message}"
+
+
+def _repair(spec):
+    """Mend what the model gets wrong but the worker can settle without guessing, so retries go to real mistakes:
+    a "claimed" on a visual that computes nothing (nothing on screen can contradict it), a claim that differs from
+    the computed result when the narration already says that result, and a continue onto a different visual type
+    (it can only start fresh)."""
+    from .checks import _said, _same, check_visual
+    beats = spec["beats"]
+    for index, beat in enumerate(beats):
+        visual, params = beat["visual"], beat["visual"]["params"]
+        if index and beat.get("carry") == "continue" and beats[index - 1]["visual"]["primitive"] != visual["primitive"]:
+            beat["carry"] = "fresh"
+        if "claimed" not in params:
+            continue
+        try:
+            derived = check_visual(visual)
+        except ValueError:
+            continue  # check_beat reports the visual's own problem
+        if derived is None:
+            del params["claimed"]
+        elif not isinstance(derived["value"], tuple) and any(_same(n, derived["value"])
+                                                             for n in _said(beat["narration"], derived)):
+            params["claimed"] = float(f'{derived["value"]:.4g}')  # 14.500043 -> 14.5
+
+
 def validate_spec(spec, course_code=None, hook_style=None):
     from jsonschema import Draft7Validator
     schema = json.loads((SHARED / "scene-spec.schema.json").read_text(encoding="utf-8"))
@@ -86,20 +146,20 @@ def validate_spec(spec, course_code=None, hook_style=None):
             if isinstance(beat, dict) and isinstance(beat.get("visual"), dict) and "carry" in beat["visual"]:
                 carry = beat["visual"].pop("carry")
                 beat.setdefault("carry", carry)
+    # The hook style is what was asked for; the model only writes it out. Set it rather than spend a retry.
+    if isinstance(spec, dict) and hook_style:
+        spec["hookStyle"] = hook_style
     errors = sorted(Draft7Validator(schema).iter_errors(spec), key=lambda e: str(e.path))
     if errors:
-        raise ValueError("; ".join(f"{'/'.join(map(str, e.path))}: {e.message}" for e in errors[:8]))
+        raise ValueError("; ".join(_explain(error, schema) for error in errors)[:3000])
     if spec["episode"] > spec["total"]:
         raise ValueError("episode cannot exceed total")
-    if hook_style and spec["hookStyle"] != hook_style:
-        raise ValueError(f"hookStyle must be {hook_style}")
-    segments = [beat["segment"] for beat in spec["beats"]]
-    order = {name: i for i, name in enumerate(("hook", "concept", "walkthrough", "takeaway"))}
-    if set(segments) != set(order) or segments != sorted(segments, key=order.get):
-        raise ValueError("beats must contain hook, concept, walkthrough, takeaway in that order")
-    # Course association belongs in metadata, never in any visible or spoken strings.
+    _order_segments(spec["beats"])
+    # Course association belongs in metadata, never in any visible or spoken strings. Course codes are upper case
+    # ("BIOL 121"); matching them case-blind flagged ordinary numbers ("out of 929").
     content = json.dumps(spec, ensure_ascii=False)
-    forbidden = re.compile(r"\b(?:[A-Z]{2,5}\s*\d{3}[A-Z]?|lecture\s*\d+|slide\s*\d+|exams?\b|midterm\w*|final\s+exam|professor\b)", re.I)
+    forbidden = re.compile(r"\b[A-Z]{2,5}\s*\d{3}[A-Z]?\b|(?i:\blecture\s*\d+|\bslide\s*\d+|\bexams?\b|\bmidterm\w*"
+                           r"|\bfinal\s+exam|\bprofessor\b)")
     match = forbidden.search(content)
     if match:
         raise ValueError(f"Generic-content rule violated: {match[0]}")
@@ -107,6 +167,7 @@ def validate_spec(spec, course_code=None, hook_style=None):
         raise ValueError("Course code must not appear in content")
     from .carry import chain
     from .checks import check_beat
+    _repair(spec)
     # Collect every beat and length problem, so one model retry can fix them all instead of one per retry.
     problems = []
     for index, beat in enumerate(spec["beats"]):

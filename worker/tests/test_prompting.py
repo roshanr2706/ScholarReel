@@ -14,7 +14,9 @@ CS_ONLY = {"byte_row", "code_block", "pipeline_grid", "cache_fsm"}
 def setUpModule():
     # check_layout builds Manim objects; these tests cover prompting and retries, so it is stubbed here.
     global _layout_patches
-    _layout_patches = [mock.patch("worker.script.check_layout"), mock.patch("worker.fix.check_layout")]
+    _layout_patches = [mock.patch("worker.script.check_layout"), mock.patch("worker.fix.check_layout"),
+                       mock.patch("worker.script.relax_carries", return_value=[]),
+                       mock.patch("worker.fix.relax_carries", return_value=[])]
     for patcher in _layout_patches:
         patcher.start()
 

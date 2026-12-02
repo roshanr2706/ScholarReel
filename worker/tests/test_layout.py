@@ -120,6 +120,32 @@ class LayoutTests(unittest.TestCase):
             check_layout(one_beat(EXAMPLES["term_card"]["visual"], sentence), "night")
 
 
+@unittest.skipUnless(HAS_MANIM, "manim not installed")
+class RelaxTests(unittest.TestCase):
+    def tearDown(self):
+        from worker.looks import use_look
+        use_look(None)
+
+    def test_carry_that_does_not_fit_falls_back_to_fresh(self):
+        from worker.layout import check_layout, relax_carries
+        crowded = {"primitive": "code_block", "params": {"lines": [f"value_{i} = compute_something(argument_{i})"
+                                                                   for i in range(8)]}}
+        spec = one_beat(EXAMPLES["equation"]["visual"])
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": crowded,
+                              "carry": "stack"})
+        self.assertEqual(relax_carries(spec, "night"), [1])
+        self.assertEqual(spec["beats"][1]["carry"], "fresh")
+        check_layout(spec, "night")
+
+    def test_carry_that_fits_is_kept(self):
+        from worker.layout import relax_carries
+        spec = one_beat(EXAMPLES["equation"]["visual"])
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.",
+                              "visual": EXAMPLES["term_card"]["visual"], "carry": "stack"})
+        self.assertEqual(relax_carries(spec, "night"), [])
+        self.assertEqual(spec["beats"][1]["carry"], "stack")
+
+
 class RetryTests(unittest.TestCase):
     def test_layout_error_is_retried(self):
         from worker.script import make_script
@@ -137,10 +163,28 @@ class RetryTests(unittest.TestCase):
                 return mock.Mock(choices=[mock.Mock(message=message)])
         stub = Stub()
         failures = [ValueError('beat 0: labels "a" and "b" overlap; shorten them or show fewer'), None]
-        with mock.patch("worker.script.check_layout", side_effect=failures) as layout:
+        with mock.patch("worker.script.check_layout", side_effect=failures) as layout, \
+                mock.patch("worker.script.relax_carries", return_value=[]):
             make_script({"courseCode": "CPSC 213", "hookStyle": memory["hookStyle"], "rawNotes": "x"}, client=stub)
         self.assertEqual(stub.calls, 2)
         self.assertEqual(layout.call_count, 2)
+
+    def test_script_asks_for_a_steady_temperature(self):  # default 1.0 made the same notes pass or fail at random
+        from worker.script import make_script
+        memory = json.loads(MEMORY.read_text(encoding="utf-8"))
+        sent = {}
+
+        class Stub:
+            def __init__(self):
+                self.chat = self
+                self.completions = self
+
+            def create(self, **kwargs):
+                sent.update(kwargs)
+                return mock.Mock(choices=[mock.Mock(message=mock.Mock(content=json.dumps(memory)))])
+        with mock.patch("worker.script.check_layout"), mock.patch("worker.script.relax_carries", return_value=[]):
+            make_script({"courseCode": "CPSC 213", "hookStyle": memory["hookStyle"], "rawNotes": "x"}, client=Stub())
+        self.assertLessEqual(sent.get("temperature", 1.0), 0.7)
 
 
 if __name__ == "__main__":

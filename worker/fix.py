@@ -3,7 +3,8 @@ import copy
 import json
 import os
 from .engine import validate_spec
-from .layout import check_layout
+from .layout import check_layout, relax_carries
+from .script import TEMPERATURE
 
 REWRITE_PROMPT = (
     "You revise specific beats of an existing STEM visual explainer. You get the full current script as JSON, the beat "
@@ -40,7 +41,7 @@ def rewrite_spec(spec, fixes, client=None, course=None):
     last_error = ""
     for _ in range(3):
         response = client.chat.completions.create(model=os.environ.get("DEEPSEEK_MODEL", "deepseek-chat"),
-            messages=messages, response_format={"type": "json_object"}, max_tokens=4000)
+            messages=messages, response_format={"type": "json_object"}, max_tokens=4000, temperature=TEMPERATURE)
         content = response.choices[0].message.content or ""
         try:
             beats = json.loads(content)["beats"]
@@ -67,6 +68,7 @@ def rewrite_spec(spec, fixes, client=None, course=None):
             from .carry import depends_on
             # A rewritten beat moves the beats that carry or stack it, so those are checked too.
             touched = sorted(j for j in range(len(merged["beats"])) if set(depends_on(merged, j)) & set(wanted))
+            relax_carries(merged, look or pick_look(merged["series"]), beats=wanted)
             check_layout(merged, look or pick_look(merged["series"]), beats=touched)
             return merged
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
