@@ -209,3 +209,241 @@ def draw_field_lines(p):
     if p.get("label"):
         items.append(text(p["label"], 24, look().muted))
     return VGroup(*items).arrange(DOWN, buff=0.3)
+
+
+def _arrow(start, end, color, width=5, tip=0.2):
+    return Arrow(start, end, buff=0, color=color, stroke_width=width, tip_length=tip, max_tip_length_to_length_ratio=0.35)
+
+
+def _dashed_arrow(start, end, color):
+    line = DashedLine(start, end, color=color, stroke_width=5, dash_length=0.12)
+    line.add_tip(tip_length=0.2)
+    return line
+
+
+@draw("vector_add")
+def draw_vector_add(p):
+    from .mechanics import resultant
+    unit = p["unit"]
+    tips, x, y = [np.zeros(3)], 0.0, 0.0
+    for v in p["vectors"]:
+        x += v["magnitude"] * math.cos(math.radians(v["angleDeg"]))
+        y += v["magnitude"] * math.sin(math.radians(v["angleDeg"]))
+        tips.append(np.array([x, y, 0.0]))
+    xs, ys = [t[0] for t in tips], [t[1] for t in tips]
+    scale = min(6.0 / max(1e-9, max(xs) - min(xs)), 4.2 / max(1e-9, max(ys) - min(ys)))
+    points = [t * scale for t in tips]
+    centre = sum(points) / len(points)
+    group, parts = VGroup(), []
+    for index, (v, a, b) in enumerate(zip(p["vectors"], points[:-1], points[1:])):
+        color = look().curves[index]
+        direction = (b - a) / max(1e-9, np.linalg.norm(b - a))
+        normal = np.array([-direction[1], direction[0], 0.0])
+        middle = (a + b) / 2
+        if np.dot(normal, middle - centre) < 0:
+            normal = -normal
+        piece = VGroup(_arrow(a, b, color), text(f"{v['label']} {fmt(v['magnitude'])} {unit}", 20, color)
+                       .next_to(middle, normal, buff=0.12))
+        group.add(piece)
+        parts.append((v["label"], piece))
+    magnitude, angle = resultant(p["vectors"])
+    end = points[-1]
+    if magnitude > 1e-9:
+        rx, ry = end[0], end[1]
+        if p.get("showComponents"):
+            group.add(DashedLine(points[0], [rx, 0, 0], color=look().muted, stroke_width=2),
+                      DashedLine([rx, 0, 0], end, color=look().muted, stroke_width=2))
+        net = _dashed_arrow(points[0], end, look().accent)
+        piece = VGroup(net)
+        group.add(piece)
+        parts.append(("resultant", piece))
+    group.add(Dot(points[0], radius=0.06, color=look().ink))
+    lines = [text(f"R = {fmt(magnitude)} {unit} at {fmt(angle)}°", 28, look().accent)]
+    if p.get("showComponents"):
+        rx, ry = sum(v["magnitude"] * math.cos(math.radians(v["angleDeg"])) for v in p["vectors"]), \
+            sum(v["magnitude"] * math.sin(math.radians(v["angleDeg"])) for v in p["vectors"])
+        lines.append(text(f"Rx = {fmt(rx)} {unit}    Ry = {fmt(ry)} {unit}", 22, look().muted))
+    body = VGroup(group, *lines).arrange(DOWN, buff=0.35)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+@draw("projectile")
+def draw_projectile(p):
+    from .mechanics import trajectory
+    height, g = p.get("height", 0), p.get("g", 9.81)
+    path = trajectory(p["v0"], p["angleDeg"], height, g)
+    span_x, span_y = max(path["range"], 1e-6), max(path["max_height"], 1e-6)
+    sx, sy = 6.2 / span_x, 3.4 / span_y
+    origin = np.array([-3.1, -1.7, 0.0])
+    at = lambda x, y: origin + np.array([x * sx, y * sy, 0.0])
+    group, parts = VGroup(), []
+    group.add(Line(at(-0.04 * span_x, 0), at(1.04 * span_x, 0), color=look().muted, stroke_width=3))
+    if height > 0:
+        group.add(Rectangle(width=0.5, height=height * sy, stroke_width=2, color=look().muted, fill_color=look().panel,
+                            fill_opacity=1).move_to(at(0, height / 2)).shift(LEFT * 0.25))
+    group.add(VMobject(color=look().curves[0], stroke_width=5).set_points_as_corners([at(x, y) for x, y in path["points"]]))
+    theta = math.radians(p["angleDeg"])
+    direction = np.array([math.cos(theta) * sx, math.sin(theta) * sy, 0.0])
+    direction /= np.linalg.norm(direction)
+    start = at(0, height)
+    launch = VGroup(_arrow(start, start + direction * 1.1, look().ink),
+                    text(f"v0 = {fmt(p['v0'])} m/s at {fmt(p['angleDeg'])}°", 20, look().ink))
+    launch[1].next_to(at(0, 0), DOWN, buff=0.15).align_to(at(0, 0), LEFT)
+    group.add(launch)
+    find = p.get("find", "range")
+    color = lambda key: look().accent if key == find else look().ink
+    if path["max_height"] > height + 1e-9:
+        apex = at(path["apex_x"], path["max_height"])
+        piece = VGroup(DashedLine(apex, at(path["apex_x"], 0), color=look().muted, stroke_width=2),
+                       Dot(apex, radius=0.08, color=color("max_height")),
+                       text(f"max height {fmt(path['max_height'])} m", 20, color("max_height")).next_to(apex, UP, buff=0.12))
+        group.add(piece)
+        parts.append(("height", piece))
+    land = at(path["range"], 0)
+    piece = VGroup(Dot(land, radius=0.08, color=color("range")),
+                   text(f"range {fmt(path['range'])} m", 20, color("range")).next_to(land, DOWN, buff=0.15))
+    group.add(piece)
+    parts.append(("range", piece))
+    time = text(f"flight time {fmt(path['flight_time'])} s", 24, color("flight_time"))
+    body = VGroup(group, time).arrange(DOWN, buff=0.35)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+def _cart(label, mass, width, color):
+    box = Rectangle(width=width, height=0.6, color=color, fill_color=look().panel, fill_opacity=1, stroke_width=3)
+    return VGroup(box, text(f"{fmt(mass)} kg", 16, look().ink).move_to(box),
+                  text(label, 18, look().muted).next_to(box, UP, buff=0.1))
+
+
+def _velocity(cart, v, biggest, color):
+    """An arrow from the cart's leading face and its speed under the track, below the arrow."""
+    below = -0.28
+    if abs(v) < 1e-9:
+        return text("at rest", 17, look().muted).move_to([cart[0].get_center()[0], below, 0])
+    length = max(0.3, 0.85 * abs(v) / biggest)
+    side = RIGHT if v > 0 else LEFT
+    start = cart[0].get_edge_center(side)
+    arrow = _arrow(start, start + side * length, color, 4, 0.16)
+    return VGroup(arrow, text(f"{fmt(abs(v))} m/s", 17, color).move_to([arrow.get_center()[0], below, 0]))
+
+
+@draw("collision")
+def draw_collision(p):
+    from .mechanics import collide
+    (a, b), kind = p["bodies"], p["type"]
+    v1, v2, lost = collide(a["mass"], a["velocity"], b["mass"], b["velocity"], kind)
+    heaviest = max(a["mass"], b["mass"])
+    width = lambda m: 0.95 + 0.45 * (m / heaviest) ** (1 / 3)
+    biggest = max(abs(a["velocity"]), abs(b["velocity"]), abs(v1), abs(v2), 1e-9)
+
+    def panel(title, carts, speeds):
+        track = Line(LEFT * 3.5, RIGHT * 3.5, color=look().muted, stroke_width=2)
+        row = VGroup()
+        for cart, x in zip(carts, (-1.75, 1.75) if len(carts) == 2 else (0,)):
+            cart.shift(np.array([x - cart[0].get_center()[0], 0.02 - cart[0].get_bottom()[1], 0.0]))
+            row.add(cart)
+        arrows = VGroup(*(_velocity(cart, v, biggest, look().accent) for cart, v in zip(carts, speeds)))
+        return VGroup(text(title, 22, look().muted).move_to([-3.2, 1.3, 0], aligned_edge=LEFT), track, row, arrows)
+
+    before = panel("before", [_cart(a["label"], a["mass"], width(a["mass"]), look().curves[0]),
+                              _cart(b["label"], b["mass"], width(b["mass"]), look().curves[1])],
+                   [a["velocity"], b["velocity"]])
+    if kind == "perfectly_inelastic":
+        after = panel("after", [_cart(f"{a['label']} + {b['label']}", a["mass"] + b["mass"],
+                                      width(a["mass"]) + width(b["mass"]), look().curves[2])], [v1])
+    else:
+        after = panel("after", [_cart(a["label"], a["mass"], width(a["mass"]), look().curves[0]),
+                                _cart(b["label"], b["mass"], width(b["mass"]), look().curves[1])], [v1, v2])
+    momentum = a["mass"] * a["velocity"] + b["mass"] * b["velocity"]
+    lines = [text(f"p = {fmt(momentum)} kg·m/s before and after", 24, look().accent)]
+    lines.append(text(f"KE lost {fmt(lost)} J" if kind == "perfectly_inelastic" else "kinetic energy conserved", 22,
+                      look().muted))
+    return VGroup(before, after, *lines).arrange(DOWN, buff=0.45)
+
+
+@draw("energy_bars")
+def draw_energy_bars(p):
+    from .mechanics import ENERGY_KINDS, energy_total
+    snapshots = p["snapshots"]
+    kinds = [k for k in ENERGY_KINDS if any(s.get(k, 0) > 0 for s in snapshots)] or ["KE"]
+    names = {"KE": "kinetic", "PEg": "gravitational", "PEs": "spring", "thermal": "thermal"}
+    colors = dict(zip(ENERGY_KINDS, (*look().curves, look().muted)))
+    largest = max(max(s.get(k, 0) for k in kinds) for s in snapshots) or 1
+    bar, gap, group_gap = 0.42, 0.06, 0.6
+    group, parts = VGroup(), []
+    x = 0.0
+    for snapshot in snapshots:
+        cluster = VGroup()
+        for k in kinds:
+            value = snapshot.get(k, 0)
+            rect = Rectangle(width=bar, height=max(0.02, 3.0 * value / largest), stroke_width=0, fill_color=colors[k],
+                             fill_opacity=1).move_to([x + bar / 2, 0, 0], aligned_edge=DOWN)
+            cluster.add(rect, text(fmt(value), 15, look().ink).next_to(rect, UP, buff=0.06))
+            x += bar + gap
+        width = len(kinds) * (bar + gap) - gap
+        cluster.add(text(snapshot["label"], 20, look().ink).move_to([x - gap - width / 2, -0.3, 0]),
+                    text(f"total {fmt(energy_total(snapshot))} J", 15, look().muted).move_to([x - gap - width / 2, -0.62, 0]))
+        group.add(cluster)
+        parts.append((snapshot["label"], cluster))
+        x += group_gap - gap
+    group.add(Line([-0.2, 0, 0], [x - group_gap + 0.2, 0, 0], color=look().muted, stroke_width=2))
+    legend = VGroup(*(VGroup(Square(0.22, stroke_width=0, fill_color=colors[k], fill_opacity=1),
+                             text(names[k], 18, look().muted)).arrange(RIGHT, buff=0.1) for k in kinds)).arrange(RIGHT, buff=0.35)
+    body = VGroup(legend, group, text("energy in J", 18, look().muted)).arrange(DOWN, buff=0.4)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+@draw("oscillator")
+def draw_oscillator(p):
+    from .mechanics import oscillator_state
+    state = oscillator_state(p["phase"])
+    group = VGroup()
+    v_color, a_color = look().accent, look().curves[1]
+
+    def arrows(origin, direction_v, direction_a):
+        out = VGroup()
+        for sign, direction, color, name in ((state["v"], direction_v, v_color, "v"), (state["a"], direction_a, a_color, "a")):
+            if sign == 0:
+                continue
+            end = origin + direction * sign * 1.1
+            out.add(_arrow(origin, end, color, 5, 0.18), text(name, 22, color).next_to(end, UP, buff=0.08))
+            origin = origin + DOWN * 0.45
+        return out
+
+    if p["kind"] == "spring":
+        amp = 2.0
+        floor = -0.4
+        group.add(Rectangle(width=0.25, height=1.4, stroke_width=0, fill_color=look().muted, fill_opacity=1)
+                  .move_to([-3.4, floor + 0.7, 0]),
+                  Line([-3.5, floor, 0], [3.4, floor, 0], color=look().muted, stroke_width=3))
+        x = state["x"] * amp
+        block = Square(0.8, color=look().accent, fill_color=look().panel, fill_opacity=1).move_to([x, floor + 0.4, 0])
+        group.add(zigzag([-3.27, floor + 0.4, 0], [x - 0.4, floor + 0.4, 0], look().ink, teeth=10, width=0.18), block)
+        for mark, name in ((-amp, "−A"), (0, "0"), (amp, "+A")):
+            group.add(DashedLine([mark, floor - 0.1, 0], [mark, floor + 1.6, 0], color=look().track, stroke_width=2),
+                      text(name, 20, look().muted).next_to([mark, floor - 0.1, 0], DOWN, buff=0.1))
+        group.add(arrows(np.array([x, floor + 1.25, 0.0]), RIGHT, RIGHT))
+    else:
+        pivot, length = np.array([0.0, 2.2, 0.0]), 3.4
+        amp = math.radians(p.get("amplitudeDeg", 20))
+        theta = state["x"] * amp
+        bob = pivot + length * np.array([math.sin(theta), -math.cos(theta), 0.0])
+        swing = VMobject(color=look().track, stroke_width=2).set_points_as_corners(
+            [pivot + length * np.array([math.sin(t), -math.cos(t), 0.0]) for t in np.linspace(-amp, amp, 40)])
+        group.add(Line(pivot + LEFT * 0.6, pivot + RIGHT * 0.6, color=look().muted, stroke_width=4),
+                  DashedLine(pivot, pivot + DOWN * length, color=look().track, stroke_width=2), swing,
+                  Line(pivot, bob, color=look().ink, stroke_width=3),
+                  Circle(0.28, color=look().accent, fill_color=look().panel, fill_opacity=1).move_to(bob))
+        tangent = np.array([math.cos(theta), math.sin(theta), 0.0])
+        group.add(arrows(bob + UP * 0.0 + tangent * 0.0 + np.array([0, 0.75, 0]), tangent, tangent))
+    notes = {"0": "+A: at rest, all potential energy", "quarter": "at 0: fastest, all kinetic energy",
+             "half": "−A: at rest, all potential energy", "three_quarter": "at 0: fastest, all kinetic energy"}
+    zero = [f"{name} = 0" for name in ("v", "a") if state[name] == 0]
+    lines = [text(notes[p["phase"]], 21, look().ink), text(", ".join(zero), 20, look().muted)]
+    items = [group, *lines]
+    if p.get("label"):
+        items.insert(0, text(p["label"], 24, look().muted))
+    return VGroup(*items).arrange(DOWN, buff=0.35)

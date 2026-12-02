@@ -1,7 +1,7 @@
 import unittest
 from worker.checks import check_beat
 from worker.engine import validate_visual
-from worker.mechanics import check_free_body, net_force
+from worker.mechanics import check_free_body, collide, net_force, oscillator_state, resultant, trajectory
 
 
 def f(name, magnitude, angle):
@@ -77,3 +77,68 @@ class ClaimTests(unittest.TestCase):
         validate_visual({"primitive": "free_body", "params": fb("box", FLAT, showNet=True)})
         with self.assertRaises(ValueError):
             validate_visual({"primitive": "free_body", "params": fb("box", [f("magic", 1, 0)])})
+
+
+def vec(label, magnitude, angle):
+    return {"label": label, "magnitude": magnitude, "angleDeg": angle}
+
+
+class VectorProjectileTests(unittest.TestCase):
+    def test_resultant(self):
+        m, a = resultant([vec("A", 3, 0), vec("B", 4, 90)])
+        self.assertAlmostEqual(m, 5)
+        self.assertAlmostEqual(a, 53.13, places=2)
+        self.assertEqual(resultant([vec("A", 3, 0), vec("B", 3, 180)]), (0.0, 0.0))
+
+    def test_trajectories(self):
+        path = trajectory(20, 30)
+        self.assertAlmostEqual(path["range"], 35.3, places=1)
+        self.assertAlmostEqual(path["max_height"], 5.10, places=2)
+        self.assertAlmostEqual(path["flight_time"], 2.04, places=2)
+        flat = trajectory(10, 0, 20)
+        self.assertAlmostEqual(flat["flight_time"], 2.02, places=2)
+        self.assertAlmostEqual(flat["range"], 20.2, places=1)
+        with self.assertRaisesRegex(ValueError, "never leaves it"):
+            validate_visual({"primitive": "projectile", "params": {"v0": 10, "angleDeg": 0}})
+
+    def test_claims(self):
+        check_beat(0, {"segment": "concept", "narration": "It lands 35.3 meters away.",
+                       "visual": {"primitive": "projectile", "params": {"v0": 20, "angleDeg": 30, "claimed": 35.3}}})
+        with self.assertRaisesRegex(ValueError, "claimed resultant 7 N, computed 5 N"):
+            check_beat(0, {"segment": "concept", "narration": "Together they make 7 newtons.",
+                           "visual": {"primitive": "vector_add",
+                                      "params": {"vectors": [vec("A", 3, 0), vec("B", 4, 90)], "unit": "N", "claimed": 7}}})
+
+
+def bodies(m1, v1, m2, v2):
+    return [{"label": "A", "mass": m1, "velocity": v1}, {"label": "B", "mass": m2, "velocity": v2}]
+
+
+class CollisionEnergyOscillatorTests(unittest.TestCase):
+    def test_collisions(self):
+        self.assertEqual(collide(1, 3, 1, 0, "elastic")[:2], (0.0, 3.0))
+        v1, v2, lost = collide(2, 3, 1, 0, "elastic")
+        self.assertAlmostEqual(v1, 1)
+        self.assertAlmostEqual(v2, 4)
+        self.assertAlmostEqual(lost, 0)
+        v1, v2, lost = collide(2, 3, 1, 0, "perfectly_inelastic")
+        self.assertEqual((v1, v2), (2.0, 2.0))
+        self.assertAlmostEqual(lost, 3)
+        with self.assertRaisesRegex(ValueError, "body 1 must move toward body 2"):
+            validate_visual({"primitive": "collision", "params": {"bodies": bodies(1, 0, 1, 2), "type": "elastic"}})
+
+    def test_energy_bars(self):
+        snaps = [{"label": "top", "KE": 0, "PEg": 100}, {"label": "middle", "KE": 50, "PEg": 50},
+                 {"label": "bottom", "KE": 80, "PEg": 0, "thermal": 20}]
+        validate_visual({"primitive": "energy_bars", "params": {"snapshots": snaps}})
+        snaps[2]["thermal"] = 0
+        with self.assertRaisesRegex(ValueError, "'bottom' totals 80 J, but the first snapshot's 100 J plus 0 J"):
+            validate_visual({"primitive": "energy_bars", "params": {"snapshots": snaps}})
+        snaps[2]["work"] = -20
+        validate_visual({"primitive": "energy_bars", "params": {"snapshots": snaps}})
+
+    def test_oscillator_phases(self):
+        self.assertEqual(oscillator_state("0"), {"x": 1, "v": 0, "a": -1})
+        self.assertEqual(oscillator_state("quarter")["v"], -1)
+        self.assertEqual(oscillator_state("half")["a"], 1)
+        self.assertEqual(oscillator_state("three_quarter"), {"x": 0, "v": 1, "a": 0})

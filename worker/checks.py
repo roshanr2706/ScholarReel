@@ -327,3 +327,33 @@ def _circuit(params):
 def _field_lines(params):
     from .electric import check_field_lines
     check_field_lines(params)
+
+
+@register("vector_add")
+def _vector_add(params):
+    from .mechanics import check_vector_add
+    return check_vector_add(params)
+
+
+@register("projectile")
+def _projectile(params):
+    from .mechanics import check_projectile
+    return check_projectile(params)
+
+
+@register("collision")
+def _collision(params):
+    from .mechanics import check_collision
+    return check_collision(params)
+
+
+@register("energy_bars")
+def _energy_bars(params):
+    from .mechanics import check_energy_bars
+    return check_energy_bars(params)
+
+
+@register("oscillator")
+def _oscillator(params):
+    from .mechanics import check_oscillator
+    check_oscillator(params)

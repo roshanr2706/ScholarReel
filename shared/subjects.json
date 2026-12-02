@@ -70,7 +70,8 @@
         "orbital_diagram",
         "energy_diagram",
         "dimensional_analysis",
-        "field_lines"
+        "field_lines",
+        "energy_bars"
       ]
     },
     "physics": {
@@ -99,7 +100,12 @@
         "dimensional_analysis",
         "wave",
         "circuit",
-        "field_lines"
+        "field_lines",
+        "vector_add",
+        "projectile",
+        "collision",
+        "energy_bars",
+        "oscillator"
       ]
     },
     "math": {
@@ -122,7 +128,8 @@
         "compare",
         "term_card",
         "vector_field",
-        "dimensional_analysis"
+        "dimensional_analysis",
+        "vector_add"
       ]
     },
     "cs": {

@@ -618,5 +618,100 @@
         "label": "an electric dipole"
       }
     }
+  },
+  "vector_add": {
+    "hint": "Two or three vectors added head to tail (angleDeg in standard position: 0 = right, 90 = up). It computes the resultant's magnitude and direction; showComponents adds its x and y parts. Set claimed to the resultant's magnitude when the narration states it.",
+    "visual": {
+      "primitive": "vector_add",
+      "params": {
+        "vectors": [
+          {
+            "label": "A",
+            "magnitude": 3,
+            "angleDeg": 0
+          },
+          {
+            "label": "B",
+            "magnitude": 4,
+            "angleDeg": 90
+          }
+        ],
+        "unit": "N",
+        "showComponents": true,
+        "claimed": 5
+      }
+    }
+  },
+  "projectile": {
+    "hint": "A projectile launched at v0 (m/s) and angleDeg above horizontal from height (m, default 0), with g = 9.81 unless given. It computes the range, maximum height and flight time and marks them; find picks which one claimed is (range by default). Set claimed when the narration states it.",
+    "visual": {
+      "primitive": "projectile",
+      "params": {
+        "v0": 20,
+        "angleDeg": 30,
+        "claimed": 35.3
+      }
+    }
+  },
+  "collision": {
+    "hint": "A head-on collision of two bodies on a line (mass in kg, velocity in m/s, right is positive; body 1 on the left must move toward body 2). It computes the final velocities from momentum (and kinetic energy if elastic) and draws before and after. find picks whose final velocity claimed is (v2 by default).",
+    "visual": {
+      "primitive": "collision",
+      "params": {
+        "bodies": [
+          {
+            "label": "cart A",
+            "mass": 2,
+            "velocity": 3
+          },
+          {
+            "label": "cart B",
+            "mass": 1,
+            "velocity": 0
+          }
+        ],
+        "type": "elastic",
+        "claimed": 4
+      }
+    }
+  },
+  "energy_bars": {
+    "hint": "Energy bar charts (in J) at up to 3 moments: kinetic, gravitational and spring potential, and thermal. Each snapshot after the first must total the first plus its work (external work done since the first snapshot), or the check fails. It computes the total energy; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "energy_bars",
+      "params": {
+        "snapshots": [
+          {
+            "label": "top",
+            "KE": 0,
+            "PEg": 100
+          },
+          {
+            "label": "halfway",
+            "KE": 45,
+            "PEg": 50,
+            "thermal": 5
+          },
+          {
+            "label": "bottom",
+            "KE": 90,
+            "PEg": 0,
+            "thermal": 10
+          }
+        ],
+        "claimed": 100
+      }
+    }
+  },
+  "oscillator": {
+    "hint": "A mass on a spring (amplitude in m) or a pendulum (amplitudeDeg) at one point of its cycle, x = A cos(ωt): phase 0 is +A at rest, quarter passes the centre moving left, half is -A, three_quarter passes the centre moving right. Velocity and acceleration arrows are derived from the phase.",
+    "visual": {
+      "primitive": "oscillator",
+      "params": {
+        "kind": "spring",
+        "amplitude": 0.1,
+        "phase": "0"
+      }
+    }
   }
 }
