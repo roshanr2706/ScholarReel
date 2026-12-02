@@ -353,5 +353,27 @@
         "claimed": 180.2
       }
     }
+  },
+  "periodic_table": {
+    "hint": "The periodic table with up to 10 elements highlighted by symbol, or a whole group, period or block, and optionally the direction a trend increases. Give at least one of highlight, group, period, block or trend.",
+    "visual": {
+      "primitive": "periodic_table",
+      "params": {
+        "group": 17,
+        "trend": "electronegativity",
+        "label": "the halogens"
+      }
+    }
+  },
+  "orbital_diagram": {
+    "hint": "An element's (or ion's) electron configuration, computed with Aufbau, Hund's rule and the known exceptions like Cr and Cu, as orbital boxes and/or notation. Up to Rn. It counts unpaired electrons; set claimed to that count when the narration states it.",
+    "visual": {
+      "primitive": "orbital_diagram",
+      "params": {
+        "element": "Fe",
+        "show": "both",
+        "claimed": 4
+      }
+    }
   }
 }

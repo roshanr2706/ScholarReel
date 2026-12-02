@@ -1192,6 +1192,109 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "periodic_table"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "highlight": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3,
+                    "pattern": "^[A-Z][a-z]{0,2}$"
+                  }
+                },
+                "group": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 18
+                },
+                "period": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "block": {
+                  "enum": [
+                    "s",
+                    "p",
+                    "d",
+                    "f"
+                  ]
+                },
+                "trend": {
+                  "enum": [
+                    "atomic_radius",
+                    "electronegativity",
+                    "ionization_energy"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "orbital_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "element"
+              ],
+              "properties": {
+                "element": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3,
+                  "pattern": "^[A-Z][a-z]{0,2}$"
+                },
+                "charge": {
+                  "type": "integer",
+                  "minimum": -3,
+                  "maximum": 3
+                },
+                "show": {
+                  "enum": [
+                    "boxes",
+                    "notation",
+                    "both"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

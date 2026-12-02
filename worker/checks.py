@@ -261,3 +261,15 @@ def _punnett(params):
 def _molecule(params):
     from .molecules import check_molecule
     return check_molecule(params)
+
+
+@register("periodic_table")
+def _periodic_table(params):
+    from .atoms import check_periodic_table
+    check_periodic_table(params)
+
+
+@register("orbital_diagram")
+def _orbital_diagram(params):
+    from .atoms import check_orbital_diagram
+    return check_orbital_diagram(params)

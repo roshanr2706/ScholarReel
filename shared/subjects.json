@@ -35,7 +35,8 @@
         "term_card",
         "reaction",
         "punnett",
-        "molecule"
+        "molecule",
+        "periodic_table"
       ]
     },
     "chemistry": {
@@ -58,7 +59,9 @@
         "compare",
         "term_card",
         "reaction",
-        "molecule"
+        "molecule",
+        "periodic_table",
+        "orbital_diagram"
       ]
     },
     "physics": {
