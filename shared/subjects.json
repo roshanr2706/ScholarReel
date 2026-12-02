@@ -44,7 +44,10 @@
         "pedigree",
         "hardy_weinberg",
         "tree",
-        "membrane_transport"
+        "membrane_transport",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "chemistry": {
@@ -78,7 +81,10 @@
         "ice_table",
         "lewis_structure",
         "vsepr_shape",
-        "phase_diagram"
+        "phase_diagram",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "physics": {
@@ -113,7 +119,10 @@
         "collision",
         "energy_bars",
         "oscillator",
-        "ray_diagram"
+        "ray_diagram",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "math": {
@@ -137,7 +146,10 @@
         "term_card",
         "vector_field",
         "dimensional_analysis",
-        "vector_add"
+        "vector_add",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "cs": {
@@ -166,7 +178,10 @@
         "code_block",
         "pipeline_grid",
         "cache_fsm",
-        "dimensional_analysis"
+        "dimensional_analysis",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "general": {

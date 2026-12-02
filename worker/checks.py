@@ -407,3 +407,21 @@ def _tree(params):
 def _membrane_transport(params):
     from .biology import check_membrane
     return check_membrane(params)
+
+
+@register("bar_chart")
+def _bar_chart(params):
+    from .charts import check_bar_chart
+    return check_bar_chart(params)
+
+
+@register("scale_bar")
+def _scale_bar(params):
+    from .charts import check_scale_bar
+    return check_scale_bar(params)
+
+
+@register("preset_graph")
+def _preset_graph(params):
+    from .charts import check_preset_graph
+    return check_preset_graph(params)

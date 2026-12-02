@@ -897,5 +897,79 @@
         "direction": "out"
       }
     }
+  },
+  "bar_chart": {
+    "hint": "A bar chart of 2-8 measured values with optional error bars (error is the ± half-width). The axis runs on round 1-2-5 ticks from the data; highlight greys out every bar but one.",
+    "visual": {
+      "primitive": "bar_chart",
+      "params": {
+        "bars": [
+          {
+            "label": "control",
+            "value": 12,
+            "error": 1.5
+          },
+          {
+            "label": "20 °C",
+            "value": 28,
+            "error": 2
+          },
+          {
+            "label": "37 °C",
+            "value": 46,
+            "error": 3
+          },
+          {
+            "label": "60 °C",
+            "value": 5,
+            "error": 1
+          }
+        ],
+        "unit": "µmol/min",
+        "yLabel": "enzyme activity",
+        "highlight": 2
+      }
+    }
+  },
+  "scale_bar": {
+    "hint": "Up to 6 labelled markers on a fixed scale: ph (0-14), em_spectrum (wavelength in m, 1e-12 to 1000, with its bands), length (m, 1e-10 to 1000) or custom_log (give range and unit). Every value must lie on the scale.",
+    "visual": {
+      "primitive": "scale_bar",
+      "params": {
+        "kind": "ph",
+        "markers": [
+          {
+            "label": "lemon juice",
+            "value": 2
+          },
+          {
+            "label": "coffee",
+            "value": 5
+          },
+          {
+            "label": "pure water",
+            "value": 7
+          },
+          {
+            "label": "baking soda",
+            "value": 9
+          },
+          {
+            "label": "bleach",
+            "value": 12.5
+          }
+        ]
+      }
+    }
+  },
+  "preset_graph": {
+    "hint": "A canonical textbook graph with correct shape and labels, optionally highlighting one named phase. Kinds and their phases: action_potential: resting, threshold, depolarization, repolarization, hyperpolarization; oxygen_dissociation: p50, tissues, lungs; enzyme_temperature: optimum, denaturation; enzyme_ph: optimum, denaturation; maxwell_boltzmann: most_probable, activation_energy; heating_curve: solid, melting, liquid, boiling, gas; blackbody: visible, peak.",
+    "visual": {
+      "primitive": "preset_graph",
+      "params": {
+        "kind": "action_potential",
+        "highlight": "depolarization"
+      }
+    }
   }
 }
