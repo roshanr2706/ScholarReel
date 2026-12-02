@@ -73,7 +73,9 @@
         "field_lines",
         "energy_bars",
         "titration_curve",
-        "ice_table"
+        "ice_table",
+        "lewis_structure",
+        "vsepr_shape"
       ]
     },
     "physics": {

@@ -759,5 +759,53 @@
         "claimed": 1.56
       }
     }
+  },
+  "lewis_structure": {
+    "hint": "A Lewis structure: main-group atoms (with lonePairs), bonds between atom indexes (order 1-3) and an overall charge. It checks the electrons drawn equal the valence electrons minus the charge, H makes one bond, and period-2 atoms hold at most 8, then computes formal charges. Set claimed to the total valence electrons when the narration states it.",
+    "visual": {
+      "primitive": "lewis_structure",
+      "params": {
+        "atoms": [
+          {
+            "element": "O",
+            "lonePairs": 2
+          },
+          {
+            "element": "C",
+            "lonePairs": 0
+          },
+          {
+            "element": "O",
+            "lonePairs": 2
+          }
+        ],
+        "bonds": [
+          {
+            "a": 0,
+            "b": 1,
+            "order": 2
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "order": 2
+          }
+        ],
+        "claimed": 16
+      }
+    }
+  },
+  "vsepr_shape": {
+    "hint": "A VSEPR shape: a central atom with bonding domains (2-6) and lone pairs (0-3; at most 6 domains in all), drawn with wedges and lone-pair lobes. It derives the molecular shape and electron geometry. Set claimed to the bond angle in degrees when the narration states it; shapes with two different angles (seesaw, trigonal bipyramidal, square pyramidal, bent with 3 domains) take no claim.",
+    "visual": {
+      "primitive": "vsepr_shape",
+      "params": {
+        "central": "O",
+        "bonding": 2,
+        "lonePairs": 2,
+        "ligand": "H",
+        "claimed": 104.5
+      }
+    }
   }
 }

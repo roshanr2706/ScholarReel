@@ -72,6 +72,24 @@ def coordinates(mol):
     return [((x - cx) * scale, (y - cy) * scale) for x, y in points]
 
 
+def graph_coordinates(symbols, bonds):
+    """2D coordinates for a bond graph given as atoms and (a, b, order), unsanitised (a Lewis structure may not be a
+    molecule RDKit would accept), scaled like coordinates()."""
+    Chem, _, _ = _rdkit()
+    kinds = {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIPLE}
+    mol = Chem.RWMol()
+    for symbol in symbols:
+        atom = Chem.Atom(symbol)
+        atom.SetNoImplicit(True)
+        mol.AddAtom(atom)
+    for a, b, order in bonds:
+        mol.AddBond(a, b, kinds[order])
+    mol = mol.GetMol()
+    mol.UpdatePropertyCache(strict=False)
+    Chem.FastFindRings(mol)
+    return coordinates(mol)
+
+
 def layout(smiles, style="skeletal"):
     """{"atoms": [(symbol, x, y, label or None)], "bonds": [(a, b, order)]}. Aromatic rings are drawn kekulized; full
     style adds every hydrogen as its own atom, after the heavy atoms (so heavy atom indexes match the SMILES)."""

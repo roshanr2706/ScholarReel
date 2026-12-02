@@ -1,7 +1,7 @@
 """Drawing for the chem STEM primitives. Results are recomputed with the same pure modules the checks use."""
 import math
 import numpy as np
-from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, DashedLine, Dot, Line, Polygon, Rectangle, RoundedRectangle, Square, VGroup, VMobject
+from manim import DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, DashedLine, Dot, Line, Polygon, Rectangle, RoundedRectangle, Square, VGroup, VMobject
 from .looks import look
 from .numbers import fmt
 from .render_spec import text
@@ -359,3 +359,174 @@ def draw_ice_table(p):
     body = VGroup(equation, grid, result).arrange(DOWN, buff=0.4)
     body.parts = [(word, piece, body) for word, piece in parts]
     return body
+
+
+def _star_points(count, bonds):
+    """A central atom with every other atom on it: up to 4 at the compass points (right, left, down, up, leaving the
+    rest for lone pairs), 5 or 6 evenly round from the top. None when the graph isn't a star."""
+    degree = [0] * count
+    for a, b, _ in bonds:
+        degree[a] += 1
+        degree[b] += 1
+    centres = [i for i, d in enumerate(degree) if d == count - 1]
+    if count < 3 or not centres:
+        return None
+    centre = centres[0]
+    others = [i for i in range(count) if i != centre]
+    angles = [0, 180, 270, 90] if len(others) <= 4 else [90 + 360 * k / len(others) for k in range(len(others))]
+    points = [(0.0, 0.0)] * count
+    for index, angle in zip(others, angles):
+        points[index] = (math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+    return points
+
+
+def _angle_gap(a, b):
+    d = abs(a - b) % 360
+    return min(d, 360 - d)
+
+
+def lone_pair_angles(bond_angles, count):
+    """count directions out of the eight compass points, as far from the bonds and each other as possible; ties go to
+    the most balanced set (top and bottom over top and left)."""
+    from itertools import combinations
+    if count == 0:
+        return []
+    best, best_key = None, None
+    for combo in combinations(range(0, 360, 45), count):
+        spread = min([_angle_gap(c, b) for c in combo for b in bond_angles] +
+                     [_angle_gap(a, b) for a, b in combinations(combo, 2)] + [360])
+        rx = sum(math.cos(math.radians(c)) for c in combo)
+        ry = sum(math.sin(math.radians(c)) for c in combo)
+        cardinals = sum(1 for c in combo if c % 90 == 0)
+        key = (min(round(spread, 6), 75), cardinals, -round(math.hypot(rx, ry), 6), round(spread, 6))
+        if best_key is None or key > best_key:
+            best, best_key = combo, key
+    return list(best)
+
+
+def dot_pair(centre, angle, color, distance=0.36):
+    direction = np.array([math.cos(math.radians(angle)), math.sin(math.radians(angle)), 0.0])
+    normal = np.array([-direction[1], direction[0], 0.0])
+    at = centre + direction * (distance + 0.07 * abs(direction[0]))
+    return VGroup(*(Dot(at + normal * s, radius=0.045, color=color) for s in (-0.075, 0.075)))
+
+
+@draw("lewis_structure")
+def draw_lewis_structure(p):
+    from .bonding import check_lewis
+    atoms, charge = p["atoms"], p.get("charge", 0)
+    symbols = [a["element"] for a in atoms]
+    bonds = [(b["a"], b["b"], b["order"]) for b in p["bonds"]]
+    formal = check_lewis(p)["formal"]
+    raw = _star_points(len(atoms), bonds)
+    if raw is None:
+        from .molecules import graph_coordinates
+        raw = graph_coordinates(symbols, bonds)
+    xs, ys = [x for x, _ in raw], [y for _, y in raw]
+    scale = min(1.5, 5.6 / max(1e-6, max(xs) - min(xs)), 3.6 / max(1e-6, max(ys) - min(ys)))
+    points = [np.array([x * scale, y * scale, 0.0]) for x, y in raw]
+    group = VGroup()
+    for a, b, order in bonds:
+        group.add(bond_lines(points[a], points[b], order, 0.3, 0.3, width=4, gap=0.13))
+    for index, (atom, point) in enumerate(zip(atoms, points)):
+        group.add(text(atom["element"], 34, element_color(atom["element"])).move_to(point))
+        angles = []
+        for a, b, _ in bonds:
+            if index in (a, b):
+                other = points[b if a == index else a] - point
+                angles.append(math.degrees(math.atan2(other[1], other[0])) % 360)
+        pairs = lone_pair_angles(angles, atom.get("lonePairs", 0))
+        for angle in pairs:
+            group.add(dot_pair(point, angle, look().ink))
+        if formal[index]:
+            used = angles + pairs
+            spot = max((45, 135, 315, 225), key=lambda c: min([_angle_gap(c, u) for u in used] + [360]))
+            sign = ("+" if formal[index] > 0 else "−")
+            shown = (str(abs(formal[index])) if abs(formal[index]) > 1 else "") + sign
+            direction = np.array([math.cos(math.radians(spot)), math.sin(math.radians(spot)), 0.0])
+            group.add(text(shown, 20, look().accent).move_to(point + direction * 0.56))
+    items = [group]
+    if charge:
+        sign = ("+" if charge > 0 else "−")
+        shown = (str(abs(charge)) if abs(charge) > 1 else "") + sign
+        top, bottom = group.get_top()[1] + 0.15, group.get_bottom()[1] - 0.15
+        x0, x1 = group.get_left()[0] - 0.2, group.get_right()[0] + 0.2
+
+        def bracket_shape(x, inward):
+            return VMobject(color=look().muted, stroke_width=3).set_points_as_corners(
+                [[x + inward, top, 0], [x, top, 0], [x, bottom, 0], [x + inward, bottom, 0]])
+        left, right = bracket_shape(x0, 0.15), bracket_shape(x1, -0.15)
+        mark = text(shown, 26, look().muted).next_to([x1, top, 0], RIGHT, buff=0.08)
+        items = [VGroup(group, left, right, mark)]
+    total = sum(a.get("lonePairs", 0) for a in atoms) * 2 + 2 * sum(order for _, _, order in bonds)
+    items.append(text(f"{total} valence electrons", 24, look().muted))
+    if p.get("label"):
+        items.insert(0, text(p["label"], 24, look().muted))
+    return VGroup(*items).arrange(DOWN, buff=0.45)
+
+
+def _wedge(start, end, color, hashed):
+    direction = end - start
+    length = float(np.linalg.norm(direction))
+    unit = direction / length
+    normal = np.array([-unit[1], unit[0], 0.0])
+    if not hashed:
+        return Polygon(start, end + normal * 0.13, end - normal * 0.13, color=color, fill_color=color, fill_opacity=1,
+                       stroke_width=1)
+    lines = VGroup()
+    for k in range(1, 8):
+        t = k / 7
+        middle = start + direction * t
+        lines.add(Line(middle - normal * 0.13 * t, middle + normal * 0.13 * t, color=color, stroke_width=3))
+    return lines
+
+
+def _lobe(angle, color, start):
+    from manim import Ellipse
+    direction = np.array([math.cos(math.radians(angle)), math.sin(math.radians(angle)), 0.0])
+    lobe = Ellipse(width=0.8, height=0.46, color=color, stroke_width=2).rotate(math.radians(angle))
+    lobe.move_to(direction * (start + 0.42))
+    return VGroup(lobe, dot_pair(ORIGIN, angle, color, distance=start + 0.36))
+
+
+@draw("vsepr_shape")
+def draw_vsepr_shape(p):
+    from manim import Arc
+    from .bonding import vsepr
+    result = vsepr(p["bonding"], p["lonePairs"])
+    ligand, length = p.get("ligand", "H"), 1.55
+    group = VGroup()
+    centre = text(p["central"], 36, element_color(p["central"])).move_to(ORIGIN)
+
+    def clear(angle):
+        """How far from the centre a bond or lobe starts, so it misses the central symbol."""
+        c, s = abs(math.cos(math.radians(angle))), abs(math.sin(math.radians(angle)))
+        return min(centre.width / 2 / max(c, 1e-6), centre.height / 2 / max(s, 1e-6)) + 0.1
+    ends = []
+    for angle, depth in result["positions"]:
+        direction = np.array([math.cos(math.radians(angle)), math.sin(math.radians(angle)), 0.0])
+        start, end = direction * clear(angle), direction * length
+        if depth == "plane":
+            group.add(Line(start, end, color=look().ink, stroke_width=5))
+        else:
+            group.add(_wedge(start, end, look().ink, depth == "hash"))
+        group.add(text(ligand, 30, element_color(ligand)).move_to(direction * (length + 0.3)))
+        ends.append(angle)
+    for angle in result["lone_slots"]:
+        group.add(_lobe(angle, look().muted, clear(angle)))
+    group.add(centre)
+    angle = result["angle"]
+    if angle is not None and angle < 180:
+        a, b = ends[0], ends[1]
+        sweep = (b - a) % 360
+        if sweep > 180:
+            a, sweep = b, 360 - sweep
+        group.add(Arc(radius=0.75, start_angle=math.radians(a), angle=math.radians(sweep), color=look().accent,
+                      stroke_width=3))
+        middle = math.radians(a + sweep / 2)
+        group.add(text(f"{angle:g}°", 22, look().accent).move_to([1.2 * math.cos(middle), 1.2 * math.sin(middle), 0]))
+    shape = result["shape"] + (f", {angle:g}°" if angle is not None else "")
+    domains = p["bonding"] + p["lonePairs"]
+    lines = [text(shape, 30, look().accent),
+             text(f"{domains} domains: {result['geometry']}", 22, look().muted)]
+    return VGroup(group, *lines).arrange(DOWN, buff=0.4)

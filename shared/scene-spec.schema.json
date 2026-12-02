@@ -2516,6 +2516,147 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "lewis_structure"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "atoms",
+                "bonds"
+              ],
+              "properties": {
+                "atoms": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "element"
+                    ],
+                    "properties": {
+                      "element": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2,
+                        "pattern": "^[A-Z][a-z]?$"
+                      },
+                      "lonePairs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      }
+                    }
+                  }
+                },
+                "bonds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "a",
+                      "b",
+                      "order"
+                    ],
+                    "properties": {
+                      "a": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      },
+                      "b": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3
+                      }
+                    }
+                  }
+                },
+                "charge": {
+                  "type": "integer",
+                  "minimum": -3,
+                  "maximum": 3
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "vsepr_shape"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "central",
+                "bonding",
+                "lonePairs"
+              ],
+              "properties": {
+                "central": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2,
+                  "pattern": "^[A-Z][a-z]?$"
+                },
+                "bonding": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 6
+                },
+                "lonePairs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "ligand": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2,
+                  "pattern": "^[A-Z][a-z]?$"
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

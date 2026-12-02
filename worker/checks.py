@@ -27,7 +27,7 @@ def register(name):
 
 def _show(value, unit=None):
     text = ":".join(map(str, value)) if isinstance(value, tuple) else fmt(value)
-    return f"{text} {unit}" if unit else text
+    return (f"{text}{unit}" if unit == "°" else f"{text} {unit}") if unit else text
 
 
 def _parse_claim(claimed, value):
@@ -369,3 +369,17 @@ def _titration_curve(params):
 def _ice_table(params):
     from .physchem import check_ice
     return check_ice(params)
+
+
+@register("lewis_structure")
+def _lewis_structure(params):
+    from .bonding import check_lewis
+    result = check_lewis(params)
+    return {"label": "valence electrons", "value": result["total"], "unit": None,
+            "inputs": [params.get("charge", 0), *result["formal"], len(params["atoms"]), len(params["bonds"])]}
+
+
+@register("vsepr_shape")
+def _vsepr_shape(params):
+    from .bonding import check_vsepr
+    return check_vsepr(params)
