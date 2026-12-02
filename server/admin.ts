@@ -5,7 +5,8 @@ import type { Job } from '../src/types.js'
 import { endAllSessions, httpError, userById } from './auth.js'
 import { requireAdmin } from './auth-routes.js'
 import { setConfig, toReport } from './feedback.js'
-import { topicKey } from './study-lib.js'
+import { normalizeQuizName, quizKey, topicKey } from './study-lib.js'
+import { recomputeDate, quizRow } from './study.js'
 
 export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
 
@@ -136,5 +137,65 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const input = z.object({ feedbackThreshold: z.number().int().min(1).max(50) }).strict().parse(req.body)
     setConfig(db, 'feedbackThreshold', String(input.feedbackThreshold))
     res.json({ feedbackThreshold: db.feedbackThreshold() })
+  })
+
+  // ---- Quizzes: fix what people got wrong ----
+  app.get('/api/admin/quizzes', admin, (_req, res) => {
+    res.json(db.sql.prepare(`SELECT q.*, u.username,
+      (SELECT COUNT(*) FROM quiz_members m WHERE m.quiz_id = q.id) AS members,
+      (SELECT COUNT(DISTINCT c.video_id) FROM classifications c WHERE c.quiz_id = q.id) AS reels
+      FROM quizzes q LEFT JOIN users u ON u.id = q.created_by ORDER BY q.term DESC, q.course_code, q.date`).all()
+      .map(row => ({ id: row.id, courseCode: row.course_code, term: row.term, name: row.name, date: row.date,
+        createdBy: row.username ?? '', members: Number(row.members), reels: Number(row.reels) })))
+  })
+
+  app.patch('/api/admin/quizzes/:id', admin, (req, res) => {
+    const input = z.object({ name: z.string().trim().min(1).max(60).optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict().parse(req.body)
+    const quiz = quizRow(db, req.params.id as string)
+    if (!quiz) throw httpError(404, 'Quiz not found.')
+    db.transaction(() => {
+      if (input.name) {
+        const name = normalizeQuizName(input.name)
+        const clash = db.sql.prepare('SELECT id FROM quizzes WHERE course_code=? AND term=? AND name_key=? AND id<>?')
+          .get(quiz.course_code as string, quiz.term as string, quizKey(name), quiz.id as string)
+        if (clash) throw httpError(409, 'Another quiz already has that name. Merge them instead.')
+        db.sql.prepare('UPDATE quizzes SET name=?, name_key=? WHERE id=?').run(name, quizKey(name), quiz.id as string)
+      }
+      // The admin's date wins: every member's vote is set to it.
+      if (input.date) {
+        db.sql.prepare('UPDATE quiz_members SET date_vote=? WHERE quiz_id=?').run(input.date, quiz.id as string)
+        db.sql.prepare('UPDATE quizzes SET date=? WHERE id=?').run(input.date, quiz.id as string)
+      }
+    })
+    res.json({ ok: true })
+  })
+
+  /** Moves members, votes, topics and requests into another quiz; duplicates collapse. */
+  app.post('/api/admin/quizzes/:id/merge', admin, (req, res) => {
+    const { into } = z.object({ into: z.string().min(1) }).parse(req.body)
+    const from = quizRow(db, req.params.id as string), target = quizRow(db, into)
+    if (!from || !target) throw httpError(404, 'Quiz not found.')
+    if (from.id === target.id) throw httpError(400, 'Pick a different quiz to merge into.')
+    db.transaction(() => {
+      const [a, b] = [from.id as string, target.id as string]
+      db.sql.prepare('INSERT OR IGNORE INTO quiz_members SELECT ?, user_id, date_vote, joined_at FROM quiz_members WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO classifications SELECT user_id, video_id, ?, source, created_at FROM classifications WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO quiz_topics SELECT ?, topic, topic_key, added_by, created_at FROM quiz_topics WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('INSERT OR IGNORE INTO topic_reels SELECT ?, topic_key, video_id FROM topic_reels WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('UPDATE requests SET quiz_id=? WHERE quiz_id=?').run(b, a)
+      db.sql.prepare('DELETE FROM quizzes WHERE id=?').run(a)
+      recomputeDate(db, b)
+    })
+    res.json({ ok: true })
+  })
+
+  app.delete('/api/admin/quizzes/:id', admin, (req, res) => {
+    if (!db.sql.prepare('DELETE FROM quizzes WHERE id=?').run(req.params.id as string).changes) throw httpError(404, 'Quiz not found.')
+    res.sendStatus(204)
+  })
+
+  app.delete('/api/admin/users/:id/tags', admin, (req, res) => {
+    const removed = db.sql.prepare("DELETE FROM classifications WHERE user_id=? AND source='tag'").run(req.params.id as string)
+    res.json({ removed: Number(removed.changes) })
   })
 }
