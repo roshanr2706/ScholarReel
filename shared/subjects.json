@@ -69,7 +69,8 @@
         "periodic_table",
         "orbital_diagram",
         "energy_diagram",
-        "dimensional_analysis"
+        "dimensional_analysis",
+        "field_lines"
       ]
     },
     "physics": {
@@ -96,7 +97,9 @@
         "vector_field",
         "free_body",
         "dimensional_analysis",
-        "wave"
+        "wave",
+        "circuit",
+        "field_lines"
       ]
     },
     "math": {

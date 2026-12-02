@@ -570,5 +570,53 @@
         "claimed": 0.8
       }
     }
+  },
+  "circuit": {
+    "hint": "A battery and up to 4 resistors: series, parallel, or series_parallel (R1 in series with the rest in parallel). It computes the equivalent resistance, the total current and each resistor's current and voltage. find picks what claimed is (resistance in Ω by default, or the total current in A); set claimed when the narration states it.",
+    "visual": {
+      "primitive": "circuit",
+      "params": {
+        "voltage": 12,
+        "topology": "series_parallel",
+        "resistors": [
+          {
+            "label": "R1",
+            "ohms": 2
+          },
+          {
+            "label": "R2",
+            "ohms": 6
+          },
+          {
+            "label": "R3",
+            "ohms": 3
+          }
+        ],
+        "claimed": 4
+      }
+    }
+  },
+  "field_lines": {
+    "hint": "Electric field of up to 3 point charges (relative magnitude 1-5, position x in -3..3, y in -2..2, at least 0.8 apart), computed by Coulomb superposition: field lines from + to -, or a grid of arrows.",
+    "visual": {
+      "primitive": "field_lines",
+      "params": {
+        "charges": [
+          {
+            "sign": "+",
+            "magnitude": 1,
+            "x": -1.5,
+            "y": 0
+          },
+          {
+            "sign": "-",
+            "magnitude": 1,
+            "x": 1.5,
+            "y": 0
+          }
+        ],
+        "label": "an electric dipole"
+      }
+    }
   }
 }

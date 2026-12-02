@@ -315,3 +315,15 @@ def _hardy_weinberg(params):
 def _wave(params):
     from .waves import check_wave
     return check_wave(params)
+
+
+@register("circuit")
+def _circuit(params):
+    from .electric import check_circuit
+    return check_circuit(params)
+
+
+@register("field_lines")
+def _field_lines(params):
+    from .electric import check_field_lines
+    check_field_lines(params)

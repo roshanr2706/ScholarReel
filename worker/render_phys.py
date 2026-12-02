@@ -75,3 +75,137 @@ def draw_wave(p):
     body = VGroup(group, *lines).arrange(DOWN, buff=0.35)
     body.parts = [(name, piece, body) for name, piece in parts]
     return body
+
+
+def zigzag(start, end, color, teeth=6, width=0.14):
+    start, end = np.array(start, dtype=float), np.array(end, dtype=float)
+    direction = end - start
+    length = float(np.linalg.norm(direction))
+    unit = direction / length
+    normal = np.array([-unit[1], unit[0], 0.0])
+    lead = 0.15 * length
+    points = [start, start + unit * lead]
+    for k in range(teeth):
+        points.append(start + unit * (lead + (length - 2 * lead) * (k + 0.5) / teeth) + normal * width * (1 if k % 2 == 0 else -1))
+    points += [end - unit * lead, end]
+    return VMobject(color=color, stroke_width=4).set_points_as_corners(points)
+
+
+def battery(centre, color):
+    """Long (+) and short (-) plates across a vertical wire at centre."""
+    x, y = centre[0], centre[1]
+    return VGroup(Line([x - 0.3, y + 0.08, 0], [x + 0.3, y + 0.08, 0], color=color, stroke_width=4),
+                  Line([x - 0.16, y - 0.08, 0], [x + 0.16, y - 0.08, 0], color=color, stroke_width=6))
+
+
+@draw("circuit")
+def draw_circuit(p):
+    from .electric import solve_circuit
+    result = solve_circuit(p)
+    wire, ink, muted = look().muted, look().ink, look().muted
+    left, right, top, bottom = -2.8, 2.8, 1.6, -1.6
+    group, parts = VGroup(), []
+    group.add(Line([left, top, 0], [left, 0.08, 0], color=wire, stroke_width=3),
+              Line([left, -0.08, 0], [left, bottom, 0], color=wire, stroke_width=3),
+              battery([left, 0, 0], ink),
+              text(f"{fmt(p['voltage'])} V", 22, ink).next_to([left - 0.3, 0, 0], LEFT, buff=0.1))
+    resistors = p["resistors"]
+
+    def label(i):
+        r = resistors[i]
+        current, volts = result["each"][i]
+        return VGroup(text(f"{r['label']} {fmt(r['ohms'])} Ω", 20, ink),
+                      text(f"{fmt(current)} A · {fmt(volts)} V", 16, muted)).arrange(DOWN, buff=0.06)
+
+    def horizontal(i, x0, x1, below=False):
+        piece = VGroup(zigzag([x0, top, 0], [x1, top, 0], look().accent))
+        piece.add(label(i).next_to(piece, DOWN if below else UP, buff=0.12))
+        return piece
+
+    def branches(indexes, x0, x1):
+        """Vertical resistors between the top and bottom rails, spread from x0 to x1."""
+        out = VGroup()
+        xs = [x0 + (x1 - x0) * k / max(1, len(indexes) - 1) for k in range(len(indexes))] if len(indexes) > 1 else [x1]
+        for i, x in zip(indexes, xs):
+            piece = VGroup(Line([x, top, 0], [x, 0.6, 0], color=wire, stroke_width=3),
+                           zigzag([x, 0.6, 0], [x, -0.6, 0], look().accent),
+                           Line([x, -0.6, 0], [x, bottom, 0], color=wire, stroke_width=3))
+            piece.add(label(i).next_to([x + 0.18, 0, 0], RIGHT, buff=0.08))
+            out.add(piece)
+            parts.append((resistors[i]["label"], piece))
+        return out, xs
+
+    topology = p["topology"]
+    if topology == "series":
+        count = len(resistors)
+        slot = (right - left - 0.4) / count
+        x = left + 0.2
+        for i in range(count):
+            a, b = x + 0.15 * slot, x + 0.85 * slot
+            group.add(Line([x, top, 0], [a, top, 0], color=wire, stroke_width=3), Line([b, top, 0], [x + slot, top, 0], color=wire, stroke_width=3))
+            piece = horizontal(i, a, b, below=count > 2 and i % 2 == 1)  # alternate sides so labels don't meet
+            group.add(piece)
+            parts.append((resistors[i]["label"], piece))
+            x += slot
+        group.add(Line([left, top, 0], [left + 0.2, top, 0], color=wire, stroke_width=3),
+                  Line([x, top, 0], [right, top, 0], color=wire, stroke_width=3),
+                  Line([right, top, 0], [right, bottom, 0], color=wire, stroke_width=3),
+                  Line([right, bottom, 0], [left, bottom, 0], color=wire, stroke_width=3))
+    else:
+        first = 0 if topology == "parallel" else 1
+        start = -2.0 if topology == "parallel" else -1.1
+        if topology == "series_parallel":
+            piece = horizontal(0, -2.6, -1.6)
+            group.add(Line([left, top, 0], [-2.6, top, 0], color=wire, stroke_width=3), piece,
+                      Line([-1.6, top, 0], [start, top, 0], color=wire, stroke_width=3))
+            parts.append((resistors[0]["label"], piece))
+        else:
+            group.add(Line([left, top, 0], [start, top, 0], color=wire, stroke_width=3))
+        rails, xs = branches(list(range(first, len(resistors))), start, right)
+        group.add(rails, Line([start, top, 0], [xs[-1], top, 0], color=wire, stroke_width=3),
+                  Line([xs[-1], bottom, 0], [left, bottom, 0], color=wire, stroke_width=3))
+    summary = text(f"Req = {fmt(result['req'])} Ω    I = {fmt(result['current'])} A", 28, look().accent)
+    body = VGroup(group, summary).arrange(DOWN, buff=0.45)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+@draw("field_lines")
+def draw_field_lines(p):
+    from .electric import BOX, field, field_lines
+    warm, cool = ("#BE123C", "#1D4ED8") if look().name == "paper" else ("#FB7185", "#60A5FA")
+    group = VGroup()
+    if p.get("style") == "arrows":
+        for i in range(-7, 8):
+            for j in range(-5, 6):
+                x, y = i * 0.5, j * 0.5
+                if any(math.hypot(x - c["x"], y - c["y"]) < 0.45 for c in p["charges"]):
+                    continue
+                ex, ey = field(p["charges"], x, y)
+                norm = math.hypot(ex, ey)
+                if norm < 1e-9:
+                    continue
+                length = 0.18 + 0.22 * min(1.0, math.log10(1 + 4 * norm) / 1.2)
+                d = np.array([ex / norm, ey / norm, 0.0]) * length
+                group.add(Arrow([x, y, 0] - d / 2, [x, y, 0] + d / 2, buff=0, color=look().muted, stroke_width=3,
+                                tip_length=0.1, max_tip_length_to_length_ratio=0.45))
+    else:
+        for line in field_lines(p["charges"]):
+            if len(line) < 8:
+                continue
+            points = [np.array([x, y, 0.0]) for x, y in line]
+            group.add(VMobject(color=look().muted, stroke_width=2.5).set_points_as_corners(points))
+            k = len(points) // 2
+            group.add(Arrow(points[k - 3], points[k + 3], buff=0, color=look().muted, stroke_width=2.5, tip_length=0.14,
+                            max_tip_length_to_length_ratio=1.0))
+    for c in p["charges"]:
+        color = warm if c["sign"] == "+" else cool
+        radius = 0.2 + 0.04 * c["magnitude"]
+        group.add(Circle(radius, color=color, fill_color=color, fill_opacity=1).move_to([c["x"], c["y"], 0]),
+                  text(("+" if c["sign"] == "+" else "−") + (str(c["magnitude"]) if c["magnitude"] > 1 else ""), 22,
+                       look().bg).move_to([c["x"], c["y"], 0]))
+    frame = Rectangle(width=2 * BOX[0], height=2 * BOX[1], stroke_width=0)
+    items = [VGroup(frame, group)]
+    if p.get("label"):
+        items.append(text(p["label"], 24, look().muted))
+    return VGroup(*items).arrange(DOWN, buff=0.3)
