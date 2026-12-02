@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, FileUp, Film, Mic, NotebookPen, Shuffle, Sparkles, X } from 'lucide-react'
-import type { HookStyle, Voice } from '../types'
+import { FileText, FileUp, Film, GraduationCap, Mic, NotebookPen, Shuffle, Sparkles, X } from 'lucide-react'
+import type { CreatePrefill, HookStyle, Voice } from '../types'
 import { useStore } from '../store'
 import { normalizeCourseCode } from '../lib/engine'
 import { HOOK_INFO } from '../lib/labels'
@@ -10,8 +10,9 @@ import { UploadVideo } from './UploadVideo'
 import { VoicePicker } from './VoicePicker'
 import { Card, PageTitle, SectionTitle, Segmented, TONES, btn, field, label } from './ui'
 
-export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: string; onViewDrafts: () => void }) {
+export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: CreatePrefill; onClearQuiz: () => void; onViewDrafts: () => void }) {
   const { state, createJob, createRequest } = useStore()
+  const prefillCourse = prefill.course
   const [course, setCourse] = useState(prefillCourse)
   const [notes, setNotes] = useState('')
   const [fileNote, setFileNote] = useState('')
@@ -63,6 +64,8 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
       rawNotes: notes,
       voice,
       hookStyle: hook === 'auto' ? undefined : hook,
+      // Metadata only: which quiz and topic this is for. It never reaches the narration.
+      ...(prefill.quiz && code === prefill.course ? { studyFor: { quizId: prefill.quiz.id, ...(prefill.topic ? { topic: prefill.topic } : {}) } } : {}),
     })
     setSubmitting(false)
     if (created) {
@@ -91,6 +94,14 @@ export function AddVideo({ prefillCourse, onViewDrafts }: { prefillCourse: strin
               <p className="rounded-2xl bg-butter-soft px-4 py-3 text-sm font-semibold text-[#8a5d05]">
                 {state.generationReason || 'Connecting to the video maker…'} You can still upload a finished video.
               </p>
+            )}
+
+            {prefill.quiz && (
+              <div className="flex items-center gap-2 rounded-2xl bg-lilac-soft px-4 py-3 text-sm font-bold text-lilac-deep">
+                <GraduationCap className="h-5 w-5 shrink-0" />
+                <span className="flex-1">For {prefill.quiz.label}{prefill.topic ? ` · ${prefill.topic}` : ''}. Classmates studying for it will see this reel.</span>
+                <button type="button" onClick={onClearQuiz} aria-label="Not for this quiz" className="text-lilac-deep/70 hover:text-lilac-deep"><X className="h-4 w-4" /></button>
+              </div>
             )}
 
             <Card>

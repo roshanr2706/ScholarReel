@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Compass, Heart, Layers, Link2, Send, Sparkles, ThumbsDown } from 'lucide-react'
-import type { FeedScope, Video } from '../types'
+import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Compass, GraduationCap, Heart, Layers, Link2, Send, Settings2, Sparkles, ThumbsDown, X } from 'lucide-react'
+import type { FeedItem, FeedTab, Quiz, Video } from '../types'
 import { useStore } from '../store'
-import { buildFeed, sentenceIndexAt } from '../lib/engine'
+import { sentenceIndexAt } from '../lib/engine'
 import { ReelStage } from './ReelStage'
 import { SeeMoreDrawer, type DrawerView } from './SeeMoreDrawer'
 import { ReportSheet, Sheet } from './ReportSheet'
-import { apiUrl } from '../lib/api'
+import { QuizCard } from './QuizCard'
+import { QuizTagSheet } from './QuizTagSheet'
+import { apiUrl, request } from '../lib/api'
 import { EmptyState, btn } from './ui'
 
+const TABS: FeedTab[] = ['foryou', 'upcoming', 'mine']
+type Entry = FeedItem & { key: string }
+type CardEntry = Entry & { kind: 'card' }
+
 interface Props {
-  scope: FeedScope
-  setScope: (s: FeedScope) => void
+  tab: FeedTab
+  setTab: (t: FeedTab) => void
+  /** Set while studying one quiz from the Study page: the feed shows only that quiz. */
+  studying: Quiz | null
+  onStopStudying: () => void
+  onGoStudy: () => void
   currentId: string | null
   setCurrentId: (id: string) => void
   /** When set, the feed shows only this reel: a draft, or a reel opened from a link. */
@@ -22,46 +32,104 @@ interface Props {
   onAddVideo: () => void
 }
 
-export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExitPreview, onPublish, onOpenVideo, onAddVideo }: Props) {
-  const { state, toggleLike, toggleSave, removeDislike } = useStore()
+export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, currentId, setCurrentId, preview, onExitPreview, onPublish, onOpenVideo, onAddVideo }: Props) {
+  const { state, toggleLike, toggleSave, removeDislike, setHiddenFeeds } = useStore()
   const [dir, setDir] = useState(1)
   const [more, setMore] = useState<DrawerView | null>(null)
   const [reporting, setReporting] = useState<{ sentenceIndex: number; atSec: number } | null>(null)
   const [reportsSent, setReportsSent] = useState(0)
   const [copied, setCopied] = useState(false)
   const [keptOld, setKeptOld] = useState<string | null>(null)
+  const [entries, setEntries] = useState<Entry[] | null>(null)
+  const [chips, setChips] = useState<string[]>([])
+  const [course, setCourse] = useState('')
+  const [pos, setPos] = useState(0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tagging, setTagging] = useState(false)
   const time = useRef(0)
   const onTime = useCallback((t: number) => { time.current = t }, [])
   const previewId = preview?.id ?? null
   const lastWheel = useRef(0)
   const touchY = useRef<number | null>(null)
+  const lastCurrent = useRef(currentId)
 
-  const list = useMemo(
-    () => (preview ? [state.videos.find((v) => v.id === preview.id) ?? preview] : buildFeed(state.videos, scope, state.myCourses)),
-    [preview, state.videos, scope, state.myCourses],
-  )
-  const idx = Math.max(0, list.findIndex((v) => v.id === currentId))
-  const video = list[idx]
+  // Hidden tabs stay hidden; with every tab hidden the feed falls back to For You.
+  const visibleTabs = TABS.filter(t => !state.hiddenFeeds.includes(t))
+  const allHidden = visibleTabs.length === 0
+  const activeTab: FeedTab = allHidden ? 'foryou' : visibleTabs.includes(tab) ? tab : visibleTabs[0]
+  const studyMode = !!studying || activeTab === 'upcoming'
+  const byId = useMemo(() => new Map(state.videos.map(v => [v.id, v])), [state.videos])
+  const publishedCount = useMemo(() => state.videos.filter(v => v.status === 'published').length, [state.videos])
+
+  // Feed lists come from their own endpoint, fetched when the tab changes, never from the polled snapshot.
+  useEffect(() => {
+    if (previewId) return
+    let live = true
+    const query = studying ? `tab=quiz&quizId=${encodeURIComponent(studying.id)}`
+      : `tab=${activeTab}${activeTab === 'upcoming' && course ? `&course=${encodeURIComponent(course)}` : ''}`
+    request<{ items: FeedItem[]; courses?: string[] }>(`/api/study/feed?${query}`).then(body => {
+      if (!live) return
+      const items = body.items.filter(item => item.kind === 'card' || byId.has(item.videoId)).map((item, i) => ({ ...item, key: `${i}` }))
+      setEntries(items)
+      if (activeTab === 'upcoming' && !studying) setChips(body.courses ?? [])
+      setPos(Math.max(0, items.findIndex(e => e.kind === 'reel' && e.videoId === lastCurrent.current)))
+    }).catch(() => { if (live) setEntries([]) })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewId, activeTab, course, studying?.id, publishedCount])
+
+  // A reel opened from a link, Explore or the Study page always shows, even if this tab wouldn't include it.
+  useEffect(() => {
+    if (previewId || !entries || !currentId || byId.get(currentId)?.status !== 'published') return
+    if (entries.some(e => e.kind === 'reel' && e.videoId === currentId)) return
+    setEntries([{ kind: 'reel', videoId: currentId, key: `opened-${currentId}` }, ...entries])
+    setPos(0)
+  }, [previewId, entries, currentId, byId])
+
+  const list: Entry[] = useMemo(() => preview ? [{ kind: 'reel', videoId: preview.id, key: 'preview' }] : entries ?? [], [preview, entries])
+  const idx = Math.min(pos, Math.max(0, list.length - 1))
+  const entry = list[idx]
+
+  // Follow currentId when it changes from outside (opening a reel); our own moves update lastCurrent first.
+  useEffect(() => {
+    if (currentId === lastCurrent.current) return
+    lastCurrent.current = currentId
+    const i = list.findIndex(e => e.kind === 'reel' && e.videoId === currentId)
+    if (i >= 0) setPos(i)
+  }, [currentId, list])
 
   const go = useCallback(
     (d: number) => {
       const next = list[idx + d]
       if (!next) return
       setDir(d)
-      setCurrentId(next.id)
+      setPos(idx + d)
+      if (next.kind === 'reel') { lastCurrent.current = next.videoId; setCurrentId(next.videoId) }
     },
     [list, idx, setCurrentId],
   )
 
+  const pickTab = (t: FeedTab) => { lastCurrent.current = ''; setCurrentId(''); setCourse(''); setPos(0); setEntries(null); setTab(t) }
+  const answer = (card: CardEntry, correct: boolean) => {
+    if (!studyMode) return
+    void request(`/api/study/cards/${card.card.id}/answer`, { method: 'POST', body: JSON.stringify({ correct, quizId: card.quizId ?? studying?.id }) }).catch(() => {})
+    // A missed card comes back a few reels later.
+    if (!correct) setEntries(old => {
+      if (!old) return old
+      const at = Math.min(old.length, old.indexOf(card) + 4)
+      return [...old.slice(0, at), { ...card, key: `${card.key}+${Date.now()}` }, ...old.slice(at)]
+    })
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (more) return
+      if (more || settingsOpen || tagging) return
       if (e.key === 'ArrowDown') (e.preventDefault(), go(1))
       if (e.key === 'ArrowUp') (e.preventDefault(), go(-1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, more])
+  }, [go, more, settingsOpen, tagging])
 
   const onWheel = (e: React.WheelEvent) => {
     if (more || Math.abs(e.deltaY) < 20) return
@@ -70,40 +138,123 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
     lastWheel.current = now
     go(e.deltaY > 0 ? 1 : -1)
   }
+  const swipe = {
+    onWheel,
+    onTouchStart: (e: React.TouchEvent) => { touchY.current = e.touches[0].clientY },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (touchY.current === null || more) return
+      const dy = e.changedTouches[0].clientY - touchY.current
+      touchY.current = null
+      if (Math.abs(dy) > 50) go(dy < 0 ? 1 : -1)
+    },
+  }
 
+  const tabLabel = (t: FeedTab) => t === 'foryou' ? 'For you' : t === 'upcoming' ? 'Upcoming' : `My courses · ${state.myCourses.length}`
+  const pill = (on: boolean) => `whitespace-nowrap rounded-full px-3 py-1.5 transition ${on ? 'bg-white text-lilac-deep shadow-soft' : 'text-white/70 hover:text-white'}`
+  const showChips = !previewId && !studying && activeTab === 'upcoming' && chips.length > 1
+  const topPad = showChips || (allHidden && !previewId) ? 'pt-24' : 'pt-14'
   const switcher = !previewId && (
-    <div className="absolute left-1/2 top-2 z-20 flex -translate-x-1/2 gap-1 rounded-full bg-white/10 p-1 text-sm font-extrabold ring-1 ring-white/15 backdrop-blur-md sm:left-4 sm:top-4 sm:translate-x-0">
-      {(['mine', 'all'] as const).map((s) => (
-        <button
-          key={s}
-          onClick={() => setScope(s)}
-          aria-pressed={scope === s}
-          className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${scope === s ? 'bg-white text-lilac-deep shadow-soft' : 'text-white/70 hover:text-white'}`}
-        >
-          {s === 'mine' ? `My courses · ${state.myCourses.length}` : 'For you'}
+    <div className="absolute inset-x-0 top-2 z-20 flex flex-col items-center gap-1.5 px-2 sm:top-4">
+      <div className="flex max-w-full items-center gap-1.5">
+        {studying ? (
+          <button onClick={onStopStudying} className="inline-flex max-w-[80vw] items-center gap-1.5 truncate rounded-full bg-white px-3.5 py-2 text-sm font-extrabold text-lilac-deep shadow-soft"
+            aria-label={`Stop studying ${studying.label}`}>
+            <GraduationCap className="h-4 w-4 shrink-0" /> Studying {studying.label} <X className="h-4 w-4 shrink-0" />
+          </button>
+        ) : (
+          <div role="tablist" aria-label="Feeds" className="no-scrollbar flex gap-0.5 overflow-x-auto rounded-full bg-white/10 p-1 text-sm font-extrabold ring-1 ring-white/15 backdrop-blur-md">
+            {(allHidden ? ['foryou' as const] : visibleTabs).map(t => (
+              <button key={t} role="tab" aria-selected={activeTab === t} onClick={() => pickTab(t)} className={pill(activeTab === t)}>{tabLabel(t)}</button>
+            ))}
+          </div>
+        )}
+        <button onClick={() => setSettingsOpen(true)} aria-label="Feed settings"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-white/20">
+          <Settings2 className="h-4 w-4" />
         </button>
-      ))}
+      </div>
+      {showChips && (
+        <div className="no-scrollbar flex max-w-full gap-1 overflow-x-auto text-xs font-extrabold" aria-label="Courses">
+          {['', ...chips].map(c => (
+            <button key={c || 'all'} onClick={() => { setCourse(c); setPos(0) }} aria-pressed={course === c}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1 ring-1 ring-white/20 ${course === c ? 'bg-white text-lilac-deep' : 'bg-white/10 text-white/80'}`}>
+              {c || 'All'}
+            </button>
+          ))}
+        </div>
+      )}
+      {allHidden && <p className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/85">All feeds are hidden. Turn one back on in feed settings.</p>}
     </div>
   )
+  const settings = settingsOpen && (
+    <Sheet title="Feeds" onClose={() => setSettingsOpen(false)}>
+      <p className="text-[15px] text-soft">Choose which feeds show at the top of Watch.</p>
+      <ul className="mt-3 space-y-2">
+        {TABS.map(t => {
+          const on = !state.hiddenFeeds.includes(t)
+          return (
+            <li key={t}>
+              <button type="button" role="switch" aria-checked={on}
+                onClick={() => void setHiddenFeeds(on ? [...state.hiddenFeeds, t] : state.hiddenFeeds.filter(h => h !== t))}
+                className="flex w-full items-center gap-3 rounded-2xl bg-cream px-4 py-3 text-left font-bold text-ink">
+                <span className="flex-1">{t === 'foryou' ? 'For you' : t === 'upcoming' ? 'Upcoming quizzes' : 'My courses'}</span>
+                <span className={`relative h-6 w-11 rounded-full transition ${on ? 'bg-lilac' : 'bg-line'}`}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${on ? 'left-[22px]' : 'left-0.5'}`} />
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Sheet>
+  )
 
-  if (!video) {
+  if (!entry) {
+    const quizTab = !!studying || activeTab === 'upcoming'
     return (
       <div className="relative grid h-full place-items-center px-4 pb-24">
         {switcher}
-        <div className="w-full max-w-sm rounded-[32px] bg-paper shadow-soft">
-          <EmptyState
-            title={scope === 'mine' ? 'No reels for your courses yet' : 'No reels yet'}
-            action={<>
-              <button onClick={onAddVideo} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>
-              {scope === 'mine' && <button onClick={() => setScope('all')} className={btn('ghost')}><Compass className="h-4 w-4" /> See all reels</button>}
-            </>}
-          >
-            Turn your notes into a short video you can watch on the go.
-          </EmptyState>
+        {settings}
+        {entries !== null && (
+          <div className="w-full max-w-sm rounded-[32px] bg-paper shadow-soft">
+            {quizTab ? (
+              <EmptyState title="No quiz reels yet" action={<button onClick={onGoStudy} className={btn('primary')}><GraduationCap className="h-4 w-4" /> Go to Study</button>}>
+                Pick a quiz on the Study tab, or tag reels to your quizzes, and they show up here.
+              </EmptyState>
+            ) : (
+              <EmptyState
+                title={activeTab === 'mine' ? 'No reels for your courses yet' : 'No reels yet'}
+                action={<>
+                  <button onClick={onAddVideo} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>
+                  {activeTab === 'mine' && !state.hiddenFeeds.includes('foryou') &&
+                    <button onClick={() => pickTab('foryou')} className={btn('ghost')}><Compass className="h-4 w-4" /> See For you</button>}
+                </>}
+              >
+                Turn your notes into a short video you can watch on the go.
+              </EmptyState>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  if (entry.kind === 'card') {
+    return (
+      <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24" {...swipe}>
+        {switcher}
+        {settings}
+        <div className={`relative h-full w-full px-2 ${topPad} sm:h-[calc(100%-1.5rem)] sm:w-auto sm:px-0 sm:pt-0 sm:aspect-[9/16]`}>
+          <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
+            <QuizCard card={entry.card} onAnswer={correct => answer(entry, correct)} onNext={() => go(1)} />
+          </div>
         </div>
       </div>
     )
   }
+
+  const video = byId.get(entry.videoId) ?? preview
+  if (!video) return <div className="relative grid h-full place-items-center" {...swipe}>{switcher}<p className="text-white/80">That reel isn’t available.</p></div>
 
   const liked = state.liked.includes(video.id)
   const saved = state.saved.includes(video.id)
@@ -115,23 +266,18 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
     const url = `${window.location.origin}/?v=${encodeURIComponent(video.id)}`
     void navigator.clipboard?.writeText(url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000) })
   }
+  const nextEntry = list.slice(idx + 1).find(e => e.kind === 'reel')
+  const nextVideo = nextEntry?.kind === 'reel' ? byId.get(nextEntry.videoId) : undefined
+  // A save made while studying counts as a vote that the reel is on that quiz.
+  const saveQuiz = studyMode ? entry.quizId ?? studying?.id : undefined
   const railBtn = 'grid h-12 w-12 place-items-center rounded-2xl bg-white/12 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/20 active:scale-90 disabled:opacity-30'
 
   return (
-    <div
-      className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24"
-      onWheel={onWheel}
-      onTouchStart={(e) => (touchY.current = e.touches[0].clientY)}
-      onTouchEnd={(e) => {
-        if (touchY.current === null || more) return
-        const dy = e.changedTouches[0].clientY - touchY.current
-        touchY.current = null
-        if (Math.abs(dy) > 50) go(dy < 0 ? 1 : -1)
-      }}
-    >
+    <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24" {...swipe}>
       {switcher}
+      {settings}
 
-      {list[idx + 1]?.mediaUrl && <video key={list[idx + 1].id} src={apiUrl(list[idx + 1].mediaUrl!)} preload="auto" muted className="hidden" aria-hidden="true" />}
+      {nextVideo?.mediaUrl && <video key={nextVideo.id} src={apiUrl(nextVideo.mediaUrl)} preload="auto" muted className="hidden" aria-hidden="true" />}
 
       {previewId && (
         <div className="absolute inset-x-0 top-2 z-20 flex items-center justify-center gap-2 px-3 text-sm">
@@ -152,8 +298,8 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
       )}
 
       {/* On phones the top strip is reserved for the switcher so it never covers the reel's header. */}
-      <div className="relative h-full w-full px-2 pt-14 sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16]">
-        <div key={video.id} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
+      <div className={`relative h-full w-full px-2 ${topPad} sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16]`}>
+        <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
           <ReelStage video={video} onTime={onTime} />
         </div>
 
@@ -173,9 +319,14 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
               <ThumbsDown key={String(disliked)} className={`h-6 w-6 ${disliked ? 'pop fill-sky text-sky' : ''}`} />
             </button>
           )}
-          <button className={railBtn} onClick={() => toggleSave(video.id)} aria-label="Save" aria-pressed={saved}>
+          <button className={railBtn} onClick={() => toggleSave(video.id, saveQuiz)} aria-label="Save" aria-pressed={saved}>
             <Bookmark key={String(saved)} className={`h-6 w-6 ${saved ? 'pop fill-butter text-butter' : ''}`} />
           </button>
+          {video.status === 'published' && !video.replacedBy && (
+            <button className={railBtn} onClick={() => setTagging(true)} aria-label="Add to a quiz">
+              <GraduationCap className="h-6 w-6" />
+            </button>
+          )}
           <button className={railBtn} onClick={() => setMore('series')} aria-label="See more">
             <Layers className="h-6 w-6" />
           </button>
@@ -205,6 +356,8 @@ export function Feed({ scope, setScope, currentId, setCurrentId, preview, onExit
           }}
         />
       )}
+
+      {tagging && <QuizTagSheet video={video} onClose={() => setTagging(false)} onGoStudy={() => { setTagging(false); onGoStudy() }} />}
 
       {reporting && (
         <ReportSheet video={video} sentenceIndex={reporting.sentenceIndex} atSec={reporting.atSec}

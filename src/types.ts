@@ -61,6 +61,7 @@ export interface PublicUser {
   username: string
   isAdmin: boolean
   canGenerate: boolean
+  entitlement?: Entitlement
 }
 
 /** A reel someone asked the admin to make. */
@@ -117,6 +118,7 @@ export interface JobInput {
   rawNotes: string
   voice: Voice
   hookStyle?: HookStyle
+  studyFor?: { quizId: string; topic?: string }
 }
 
 export interface UploadInput {
@@ -128,3 +130,47 @@ export interface UploadInput {
   total?: number
   hookStyle?: HookStyle
 }
+
+export type FeedTab = 'foryou' | 'upcoming' | 'mine'
+export type Entitlement = 'generate' | 'request' | 'upgrade' | 'none'
+
+/** A quiz or other assessment people study for. Metadata only: never part of a reel's content. */
+export interface Quiz {
+  id: string
+  courseCode: string
+  term: string
+  name: string
+  /** "CPSC 313 · Quiz 4" */
+  label: string
+  /** YYYY-MM-DD, the most common date people gave. */
+  date: string
+  members: number
+  joined: boolean
+  myDate: string | null
+  upcoming: boolean
+}
+
+export interface ReelScore { videoId: string; voters: number; score: number | null; tagged: boolean }
+
+export interface QuizDetail {
+  quiz: Quiz
+  reels: ReelScore[]
+  topics: { topic: string; reelIds: string[] }[]
+  pastTerms: { quiz: Quiz; nameMatch: boolean; overlap: number; reels: ReelScore[] }[]
+}
+
+export interface QuizCardView {
+  id: string
+  videoId: string
+  beatIndex: number
+  kind: 'mc' | 'tf' | 'short'
+  prompt: string
+  choices: string[] | null
+  answer: string
+  explanation: string
+}
+
+export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string } | { kind: 'card'; card: QuizCardView; quizId?: string }
+
+/** What Create is opened with from Study: the course, and the quiz and topic the reel is for. */
+export interface CreatePrefill { course: string; quiz?: { id: string; label: string }; topic?: string }

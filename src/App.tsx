@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Library, Play, Plus, WifiOff, X } from 'lucide-react'
-import type { FeedScope, Video } from './types'
+import { Compass, GraduationCap, Library, Play, Plus, WifiOff, X } from 'lucide-react'
+import type { CreatePrefill, FeedTab, Quiz, Video } from './types'
 import { useStore } from './store'
 import { request } from './lib/api'
 import { useOnline } from './lib/pwa'
@@ -9,13 +9,15 @@ import { Search } from './components/Search'
 import { AddVideo } from './components/AddVideo'
 import { Admin } from './components/Admin'
 import { Profile, type ProfileTab } from './components/Profile'
+import { Study } from './components/Study'
 import { Buddy } from './components/ui'
 
-type Tab = 'search' | 'add' | 'fyp' | 'profile' | 'admin'
+type Tab = 'search' | 'study' | 'add' | 'fyp' | 'profile' | 'admin'
 
 const NAV: { id: Tab; label: string; icon: typeof Play }[] = [
   { id: 'fyp', label: 'Watch', icon: Play },
   { id: 'search', label: 'Explore', icon: Compass },
+  { id: 'study', label: 'Study', icon: GraduationCap },
   { id: 'add', label: 'Create', icon: Plus },
   { id: 'profile', label: 'Shelf', icon: Library },
 ]
@@ -28,11 +30,13 @@ export default function App() {
     const wanted = new URLSearchParams(window.location.search).get('tab')
     return NAV.some(n => n.id === wanted) ? (wanted as Tab) : 'fyp'
   })
-  const [scope, setScope] = useState<FeedScope>('mine')
+  const [feedTab, setFeedTab] = useState<FeedTab>('mine')
+  const [studying, setStudying] = useState<Quiz | null>(null)
+  const [quizId, setQuizId] = useState<string | null>(null)
+  const [prefill, setPrefill] = useState<CreatePrefill>({ course: '' })
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [preview, setPreview] = useState<Video | null>(null)
   const [notice, setNotice] = useState('')
-  const [prefillCourse, setPrefillCourse] = useState('')
   const [profileTab, setProfileTab] = useState<ProfileTab>('drafts')
 
   const openVideo = (id: string) => {
@@ -44,13 +48,8 @@ export default function App() {
         .catch(() => setNotice('That reel isn’t available.'))
       return
     }
-    if (video.status === 'draft') {
-      setPreview(video)
-    } else {
-      setPreview(null)
-      // Stay in My Courses when the reel is part of it; otherwise widen the feed.
-      if (!state.myCourses.includes(video.courseCode)) setScope('all')
-    }
+    // A published reel shows in whichever feed is open: the feed puts it first when the tab wouldn't include it.
+    setPreview(video.status === 'draft' ? video : null)
     setCurrentId(id)
     setTab('fyp')
   }
@@ -96,8 +95,11 @@ export default function App() {
           </div>
         ) : tab === 'fyp' && (
           <Feed
-            scope={scope}
-            setScope={setScope}
+            tab={feedTab}
+            setTab={setFeedTab}
+            studying={studying}
+            onStopStudying={() => { setStudying(null); setCurrentId(null) }}
+            onGoStudy={() => { setStudying(null); setTab('study') }}
             currentId={currentId}
             setCurrentId={setCurrentId}
             preview={preview}
@@ -112,7 +114,6 @@ export default function App() {
               void publish(id).then(ok => {
                 if (!ok) return
                 setPreview(null)
-                setScope('all')
                 setCurrentId(id)
               })
             }}
@@ -121,10 +122,16 @@ export default function App() {
           />
         )}
         {!loading && tab === 'search' && (
-          <Search onOpen={openVideo} onGenerate={(code) => { setPrefillCourse(code); setTab('add') }} />
+          <Search onOpen={openVideo} onGenerate={(code) => { setPrefill({ course: code }); setTab('add') }} />
+        )}
+        {!loading && tab === 'study' && (
+          <Study quizId={quizId} setQuizId={setQuizId} onOpenVideo={openVideo}
+            onStudy={(quiz) => { setStudying(quiz); setPreview(null); setCurrentId(null); setTab('fyp') }}
+            onCreate={(p) => { setPrefill(p); setTab('add') }} />
         )}
         {!loading && tab === 'add' && (
-          <AddVideo prefillCourse={prefillCourse} onViewDrafts={() => { setProfileTab('drafts'); setTab('profile') }} />
+          <AddVideo prefill={prefill} onClearQuiz={() => setPrefill(p => ({ course: p.course }))}
+            onViewDrafts={() => { setProfileTab('drafts'); setTab('profile') }} />
         )}
         {!loading && tab === 'profile' && (
           <Profile tab={profileTab} setTab={setProfileTab} onOpen={openVideo} onCreate={() => setTab('add')} onAdmin={() => setTab('admin')} />
@@ -134,7 +141,7 @@ export default function App() {
 
       <nav aria-label="Main"
         className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className={`pointer-events-auto grid w-full max-w-md grid-cols-4 gap-1 rounded-[28px] p-1.5 shadow-soft ring-1 backdrop-blur-md ${dark ? 'bg-[#2a2547]/85 ring-white/10' : 'bg-paper/90 ring-line'}`}>
+        <div className={`pointer-events-auto grid w-full max-w-md grid-cols-5 gap-1 rounded-[28px] p-1.5 shadow-soft ring-1 backdrop-blur-md ${dark ? 'bg-[#2a2547]/85 ring-white/10' : 'bg-paper/90 ring-line'}`}>
           {NAV.map(({ id, label, icon: Icon }) => {
             const active = tab === id
             return (

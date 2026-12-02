@@ -11,7 +11,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string } | null
-    throw Object.assign(new Error(body?.error || `The backend returned ${response.status}.`), { status: response.status })
+    throw Object.assign(new Error(body?.error || `The backend returned ${response.status}.`), { status: response.status, body })
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
