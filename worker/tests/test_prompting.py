@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 from worker.fix import rewrite_spec
 from worker.prompting import catalogue, family_for, filtered_schema, menu, shape_example
@@ -57,6 +58,29 @@ class PromptTests(unittest.TestCase):
     def test_shape_example_skips_title_card(self):
         self.assertEqual(shape_example(["title_card", "vector_field"])["primitive"], "vector_field")
         self.assertEqual(shape_example(["title_card"])["primitive"], "title_card")
+
+    def test_broken_json_retry_quotes_where_it_breaks(self):  # the same broken reply came back three times
+        good = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        text = json.dumps(good)
+        cut = text.index('"beats": [') + len('"beats": [')
+        broken = text[:cut] + "," + text[cut:]  # a stray comma, outside any string
+        stub = StubClient([good])
+        replies = [broken, json.dumps(good)]
+        stub.create = lambda **kwargs: (stub.sent.append(kwargs["messages"][:]), SimpleNamespace(choices=[
+            SimpleNamespace(message=SimpleNamespace(content=replies.pop(0)))]))[1]
+        stub.chat.completions.create = stub.create
+        make_script({"courseCode": "CPSC 213", "hookStyle": good["hookStyle"], "rawNotes": "x"}, client=stub)
+        retry = stub.sent[1][-1]["content"]
+        self.assertIn("invalid JSON:", retry)
+        self.assertIn(f"at character {cut}", retry)
+        self.assertIn(broken[cut - 40:cut + 1], retry)
+
+    def test_too_long_errors_give_the_limit(self):
+        from worker.engine import validate_spec
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "term_card", "params": {"term": "x" * 61, "definition": "y"}}
+        with self.assertRaisesRegex(ValueError, r"is too long \(61 characters; at most \d+\)"):
+            validate_spec(spec, "CPSC 213", "puzzle")
 
     def test_script_prompt_uses_course_menu(self):
         stub = StubClient([json.loads(EXAMPLE.read_text(encoding="utf-8"))])

@@ -100,8 +100,18 @@ def _explain(error, schema):
             names = ", ".join(b["properties"]["primitive"]["const"] for b in branches)
             return f'{path}: unknown primitive "{visual["primitive"]}"; use one of {names}'
         inner = sorted(Draft7Validator(branch).iter_errors(visual), key=lambda e: str(e.path))
-        return "; ".join(f"{'/'.join(map(str, [*error.path, *e.path]))}: {e.message}" for e in inner)
-    return f"{path}: {error.message}"
+        return "; ".join(f"{'/'.join(map(str, [*error.path, *e.path]))}: {_message(e)}" for e in inner)
+    return f"{path}: {_message(error)}"
+
+
+def _message(error):
+    """jsonschema's message, with the limit: "'unaffected parents, affected daughter' is too long" alone sent the
+    model back with another label that was still too long."""
+    if error.validator == "maxLength" and isinstance(error.instance, str):
+        return f"{error.message} ({len(error.instance)} characters; at most {error.validator_value})"
+    if error.validator == "maxItems" and isinstance(error.instance, list):
+        return f"is too long ({len(error.instance)} items; at most {error.validator_value})"
+    return error.message
 
 
 def _repair(spec, known):

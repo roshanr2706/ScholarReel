@@ -79,6 +79,7 @@ def main():
     parser.add_argument("--only", default="*", help="glob over note names, e.g. 'bio-*'")
     parser.add_argument("--one", type=Path, help=argparse.SUPPRESS)  # internal: run a single note in this process
     args = parser.parse_args()
+    args.out = args.out.resolve()
     if args.one:
         records = run_note(args.one, args.runs, args.out / args.one.stem)
         (args.out / args.one.stem / "summary.json").write_text(json.dumps(records, indent=1, ensure_ascii=False),
@@ -91,10 +92,13 @@ def main():
 
     def child(note):
         # One process per note: Manim's look is process-global, so layout checks can't share a process.
-        log = args.out / f"{note.stem}.log"
+        # Its own working folder too: Manim caches text SVGs under ./media, and processes sharing one deleted each
+        # other's files mid-render.
+        log, work = args.out / f"{note.stem}.log", args.out / note.stem
+        work.mkdir(parents=True, exist_ok=True)
         with log.open("w", encoding="utf-8") as handle:
-            subprocess.run([sys.executable, __file__, str(args.out), "--runs", str(args.runs), "--one", str(note)],
-                           cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT)
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), str(args.out), "--runs", str(args.runs),
+                            "--one", str(note)], cwd=work, stdout=handle, stderr=subprocess.STDOUT)
         summary = args.out / note.stem / "summary.json"
         if not summary.exists():
             return [{"note": note.stem, "run": 0, "passed": False, "attempts": 0, "errors": [],

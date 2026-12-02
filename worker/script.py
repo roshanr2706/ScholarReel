@@ -77,6 +77,11 @@ def make_script(job_input, client=None):
             return spec
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
+            if isinstance(error, json.JSONDecodeError):
+                # A bare position sent the same broken JSON back three times; show where it breaks.
+                near = content[max(0, error.pos - 60):error.pos + 20].replace("\n", " ")
+                last_error = (f"invalid JSON: {error.msg} at character {error.pos}, here: …{near}… "
+                              "(check the brackets and commas just before that point)")
             messages.extend([{"role": "assistant", "content": content[:24000]},
                              {"role": "user", "content": f"Validation failed: {last_error}. Return a complete corrected JSON object."}])
     raise ValueError(f"Script validation failed after 3 attempts: {last_error}")
