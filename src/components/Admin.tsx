@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, KeyRound, RotateCcw, Save, UserPlus, Volume2, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Eraser, GitMerge, KeyRound, RotateCcw, Save, Trash2, UserPlus, Users, Volume2, X } from 'lucide-react'
 import type { ReportView } from '../types'
 import { request } from '../lib/api'
 import { Card, EmptyState, PageTitle, Segmented, btn, field } from './ui'
 
 interface Person { id: string; username: string; isAdmin: boolean; canGenerate: boolean; disabled: boolean; createdAt: number; lastActiveAt: number | null; reelCount: number }
-interface PendingRequest { id: string; kind?: 'new' | 'regenerate'; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number }
+interface PendingRequest { id: string; kind?: 'new' | 'regenerate'; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number
+  quizLabel?: string; topic?: string; wantCount?: number }
+interface AdminQuiz { id: string; courseCode: string; term: string; name: string; date: string; createdBy: string; members: number; reels: number }
 interface RemovedReel { id: string; title: string; authorName: string; courseCode: string; removedAt: number }
 interface SoundReport extends ReportView { videoId: string; videoTitle: string }
-type Section = 'people' | 'requests' | 'sounds' | 'removed' | 'settings'
+type Section = 'people' | 'requests' | 'quizzes' | 'sounds' | 'removed' | 'settings'
 
 const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never')
 
@@ -27,7 +29,7 @@ export function Admin({ onBack }: { onBack: () => void }) {
         <PageTitle title="Admin" subtitle="People, reel requests, sounds and settings." />
         <div className="mt-4">
           <Segmented label="Admin sections" value={section} onChange={setSection} options={[
-            { id: 'people', label: 'People' }, { id: 'requests', label: 'Requests' }, { id: 'sounds', label: 'Sounds' },
+            { id: 'people', label: 'People' }, { id: 'requests', label: 'Requests' }, { id: 'quizzes', label: 'Quizzes' }, { id: 'sounds', label: 'Sounds' },
             { id: 'removed', label: 'Removed' }, { id: 'settings', label: 'Settings' },
           ]} />
         </div>
@@ -35,6 +37,7 @@ export function Admin({ onBack }: { onBack: () => void }) {
         <div className="mt-4">
           {section === 'people' && <People run={run} />}
           {section === 'requests' && <Requests run={run} />}
+          {section === 'quizzes' && <Quizzes run={run} />}
           {section === 'sounds' && <Sounds run={run} />}
           {section === 'removed' && <Removed run={run} />}
           {section === 'settings' && <Settings run={run} />}
@@ -112,6 +115,10 @@ function People({ run }: { run: Run }) {
                 setReset({ id: person.id, url: (await request<{ url: string }>(`/api/admin/users/${person.id}/reset-link`, { method: 'POST' })).url }))}>
                 <KeyRound className="h-4 w-4" /> Reset link
               </button>
+              <button type="button" className={btn('ghost', 'sm')} onClick={() => void run(() =>
+                request(`/api/admin/users/${person.id}/tags`, { method: 'DELETE' }))}>
+                <Eraser className="h-4 w-4" /> Clear tags
+              </button>
             </div>
           )}
           {reset?.id === person.id && <CopyLink url={reset.url} note={`Send this to ${person.username}. It lets them set a new password once, within 24 hours.`} />}
@@ -136,6 +143,12 @@ function Requests({ run }: { run: Run }) {
             {r.kind === 'regenerate' && <span className="ml-2 rounded-full bg-mint-soft px-2 py-0.5 align-middle text-xs font-bold text-[#25936a]">New version</span>}
           </p>
           <p className="text-xs text-soft">{r.username} · {r.courseCode} · {day(r.createdAt)}</p>
+          {r.quizLabel && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-bold text-lilac-deep">
+              For {r.quizLabel}{r.topic ? ` · ${r.topic}` : ''}
+              {(r.wantCount ?? 1) > 1 && <span className="inline-flex items-center gap-1 rounded-full bg-peach-soft px-2 py-0.5 text-xs text-[#d9634a]"><Users className="h-3.5 w-3.5" /> {r.wantCount} want this</span>}
+            </p>
+          )}
           <p className="mt-2 line-clamp-4 whitespace-pre-line text-sm text-soft">{r.notesPreview}</p>
           <input className={`${field} mt-3 text-sm`} placeholder="Reason if declining (they'll see it)" maxLength={200}
             value={reasons[r.id] ?? ''} onChange={e => setReasons({ ...reasons, [r.id]: e.target.value })} aria-label="Reason for declining" />
@@ -145,6 +158,53 @@ function Requests({ run }: { run: Run }) {
           </div>
         </Card>
       ))}
+    </div>
+  )
+}
+
+/** Quizzes people created: fix names and dates, merge duplicates, delete junk. */
+function Quizzes({ run }: { run: Run }) {
+  const { items, reload } = useList<AdminQuiz>('/api/admin/quizzes')
+  const [edits, setEdits] = useState<Record<string, { name?: string; date?: string; into?: string }>>({})
+  if (items && !items.length) return <EmptyState title="No quizzes yet" mood="sleepy">Quizzes appear when people start studying for them.</EmptyState>
+  const edit = (id: string, change: { name?: string; date?: string; into?: string }) => setEdits({ ...edits, [id]: { ...edits[id], ...change } })
+  const act = (action: () => Promise<unknown>) => run(action).then(ok => { if (ok) { setEdits({}); void reload() } })
+  return (
+    <div className="space-y-3">
+      {items?.map(q => {
+        const e = edits[q.id] ?? {}
+        const others = items.filter(o => o.id !== q.id && o.courseCode === q.courseCode)
+        return (
+          <Card key={q.id}>
+            <p className="font-display text-lg font-semibold text-ink">{q.courseCode} · {q.name}</p>
+            <p className="text-xs text-soft">{q.term} · {q.date} · {q.members} studying · {q.reels} reels · made by {q.createdBy || 'unknown'}</p>
+            <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+              <input className={`${field} text-sm`} aria-label="Quiz name" value={e.name ?? q.name} onChange={ev => edit(q.id, { name: ev.target.value })} />
+              <input className={`${field} text-sm`} aria-label="Quiz date" type="date" value={e.date ?? q.date} onChange={ev => edit(q.id, { date: ev.target.value })} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className={btn('primary', 'sm')} disabled={!e.name && !e.date} onClick={() => void act(() =>
+                request(`/api/admin/quizzes/${q.id}`, { method: 'PATCH', body: JSON.stringify({ ...(e.name ? { name: e.name } : {}), ...(e.date ? { date: e.date } : {}) }) }))}>
+                <Save className="h-4 w-4" /> Save
+              </button>
+              {others.length > 0 && <>
+                <select className="rounded-full bg-paper px-3 text-sm font-bold ring-2 ring-line" aria-label="Merge into" value={e.into ?? ''} onChange={ev => edit(q.id, { into: ev.target.value })}>
+                  <option value="">Merge into…</option>
+                  {others.map(o => <option key={o.id} value={o.id}>{o.term} · {o.name} ({o.date})</option>)}
+                </select>
+                <button type="button" className={btn('soft', 'sm')} disabled={!e.into} onClick={() => void act(() =>
+                  request(`/api/admin/quizzes/${q.id}/merge`, { method: 'POST', body: JSON.stringify({ into: e.into }) }))}>
+                  <GitMerge className="h-4 w-4" /> Merge
+                </button>
+              </>}
+              <button type="button" className={`${btn('danger', 'sm')} ml-auto`} onClick={() => { if (window.confirm(`Delete ${q.courseCode} · ${q.name}? Its tags and topics go too.`)) void act(() =>
+                request(`/api/admin/quizzes/${q.id}`, { method: 'DELETE' })) }}>
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            </div>
+          </Card>
+        )
+      })}
     </div>
   )
 }
