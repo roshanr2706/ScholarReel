@@ -100,6 +100,17 @@ class SpokenFormulaTests(unittest.TestCase):
         text = "The F1 generation makes ATP at pH 7 using NADH, vitamin B12 and SHA256."
         self.assertEqual(apply_say_table(text), text)
 
+    def test_letter_a_is_said_as_a_letter(self):  # Kokoro read "9, A thru E" as "9, uh thru E"
+        letter = "[A](/ˈA/)"
+        self.assertEqual(apply_say_table("Digits 0 thru 9, A thru E."), f"Digits 0 thru 9, {letter} thru E.")
+        self.assertEqual(apply_say_table("A and B are alleles."), f"{letter} and B are alleles.")
+        self.assertEqual(apply_say_table("Its type is A."), f"Its type is {letter}.")
+        self.assertEqual(apply_say_table("Allele A wins"), f"Allele {letter} wins")
+
+    def test_article_a_is_left_alone(self):
+        for text in ("A cell divides.", "Yes. A plant grows, A cell divides", "It said: A gene"):
+            self.assertEqual(apply_say_table(text), text)
+
     def test_formula_in_narration_no_longer_fails_validation(self):
         check_beat(0, {"segment": "hook", "narration": "Why does H2O expand when it freezes?",
                        "visual": {"primitive": "title_card", "params": {"text": "Ice"}}})
@@ -163,10 +174,25 @@ class RegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "beat 1: free_body claimed net force 16 N, computed 14.5 N"):
             validate_spec(spec, "CPSC 213", "puzzle")
 
+    def test_classic_five_stage_pipeline_fits(self):  # every live CS run first drew 5 instructions over 9 cycles
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "pipeline_grid", "params": {
+            "instructions": ["irmovq", "rrmovq", "addq", "mrmovq", "rmmovq"], "stages": ["F", "D", "E", "M", "W"],
+            "cycles": 9}}
+        validate_spec(spec, "CPSC 213", "puzzle")
+
+    def test_subscript_symbols_are_plain(self):  # DeepSeek wrote v₀ where kinematics_v names v0
+        spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        spec["beats"][2]["visual"] = {"primitive": "equation", "params": {"formula": "kinematics_v", "given": [
+            {"symbol": "v₀", "value": 0, "unit": "m/s"}, {"symbol": "a", "value": 3.2, "unit": "m/s²"},
+            {"symbol": "t", "value": 2, "unit": "s"}]}}
+        result = validate_spec(spec, "CPSC 213", "puzzle")
+        self.assertEqual(result["beats"][2]["visual"]["params"]["given"][0]["symbol"], "v0")
+
     def test_bad_params_get_a_precise_error(self):  # was "{...} is not valid under any of the given schemas"
         spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         spec["beats"][2]["visual"] = {"primitive": "pipeline_grid", "params": {
-            "instructions": ["a", "b", "c", "d", "e"], "stages": ["F", "D", "E", "M", "W"], "cycles": 9}}
+            "instructions": ["a", "b", "c", "d", "e", "f"], "stages": ["F", "D", "E", "M", "W"], "cycles": 12}}
         with self.assertRaises(ValueError) as caught:
             validate_spec(spec, "CPSC 213", "puzzle")
         message = str(caught.exception)

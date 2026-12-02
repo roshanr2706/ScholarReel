@@ -1,0 +1,137 @@
+"""Written notation as words Kokoro reads correctly. Captions keep the written text; only what is spoken changes.
+
+Every rule here comes from a case Kokoro's phonemizer (misaki) got wrong: "m/s" was "em ess", "8/5" was "eight five",
+"x^2" was "x two", "n-1" was "n one", "PP" and "Pp" were both "pee pee", and a capital A opening a clause ("9, A thru
+E") was the article "uh". Pure Python, no Manim.
+"""
+import re
+
+_NUM = r"(?<![\w.])(-?\d+(?:\.\d+)?)"
+
+# symbol -> (singular, plural); longest symbols are tried first, so "m/s^2" wins over "m/s" and "m".
+UNITS = {
+    "m/s^2": ("meter per second squared", "meters per second squared"),
+    "m/s": ("meter per second", "meters per second"), "km/h": ("kilometer per hour", "kilometers per hour"),
+    "kJ/mol": ("kilojoule per mole", "kilojoules per mole"), "J/mol": ("joule per mole", "joules per mole"),
+    "mol/L": ("mole per liter", "moles per liter"), "g/mol": ("gram per mole", "grams per mole"),
+    "m^2": ("square meter", "square meters"), "cm^2": ("square centimeter", "square centimeters"),
+    "m^3": ("cubic meter", "cubic meters"), "cm^3": ("cubic centimeter", "cubic centimeters"),
+    "kg": ("kilogram", "kilograms"), "mg": ("milligram", "milligrams"), "g": ("gram", "grams"),
+    "km": ("kilometer", "kilometers"), "cm": ("centimeter", "centimeters"), "mm": ("millimeter", "millimeters"),
+    "nm": ("nanometer", "nanometers"), "m": ("meter", "meters"),
+    "ms": ("millisecond", "milliseconds"), "ns": ("nanosecond", "nanoseconds"), "s": ("second", "seconds"),
+    "mL": ("milliliter", "milliliters"), "L": ("liter", "liters"), "mol": ("mole", "moles"),
+    "kJ": ("kilojoule", "kilojoules"), "J": ("joule", "joules"), "N": ("newton", "newtons"),
+    "kPa": ("kilopascal", "kilopascals"), "Pa": ("pascal", "pascals"), "atm": ("atmosphere", "atmospheres"),
+    "K": ("kelvin", "kelvin"), "V": ("volt", "volts"), "mA": ("milliamp", "milliamps"), "A": ("amp", "amps"),
+    "Ω": ("ohm", "ohms"), "W": ("watt", "watts"), "kW": ("kilowatt", "kilowatts"), "Hz": ("hertz", "hertz"),
+    "kHz": ("kilohertz", "kilohertz"), "MHz": ("megahertz", "megahertz"), "GHz": ("gigahertz", "gigahertz"),
+    "KB": ("kilobyte", "kilobytes"), "MB": ("megabyte", "megabytes"), "GB": ("gigabyte", "gigabytes"),
+}
+_UNIT = re.compile(_NUM + r"\s?(" + "|".join(re.escape(u) for u in sorted(UNITS, key=len, reverse=True))
+                   + r")(?![\w/^])")
+GREEK = {"Δ": "delta", "δ": "delta", "λ": "lambda", "μ": "mu", "π": "pi", "θ": "theta", "σ": "sigma", "ω": "omega"}
+SYMBOLS = {"≥": "greater than or equal to", "≤": "less than or equal to", "≠": "not equal to", "⇌": "reversibly gives",
+           "→": "gives", "×": "times", "=": "equals", "+": "plus"}
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+SUPERSCRIPTS = {"²": "^2", "³": "^3"}
+LETTER_A = "[A](/ˈA/)"
+# Words after which a capital A is a name ("A and B", "A thru E", "A gives B"), never the article.
+_AFTER_LETTER = {"and", "or", "to", "thru", "through", "is", "was", "has", "are", "versus", "vs", "wins", "loses",
+                 "gives", "becomes", "plus", "minus", "times", "over", "equals", "then"}
+_GENETICS = re.compile(r"\b(?:alleles?|dominant|recessive|genotypes?|gametes?|heterozygous|homozygous)\b", re.I)
+
+
+def _ordinal(n):
+    n = int(n)
+    suffix = "th" if 10 <= abs(n) % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(abs(n) % 10, "th")
+    return f"{'negative ' if n < 0 else ''}{abs(n)}{suffix}"
+
+
+def _power(base, exponent):
+    if exponent == "2":
+        return f"{base} squared"
+    if exponent == "3":
+        return f"{base} cubed"
+    return f"{base} to the {_ordinal(exponent) if re.fullmatch(r'-?\d+', exponent) else exponent}"
+
+
+def _units(text):
+    def say(match):
+        singular, plural = UNITS[match[2]]
+        return f"{match[1]} {singular if match[1] == '1' else plural}"
+    return _UNIT.sub(say, text)
+
+
+def _maths(text):
+    text = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)e(-?\d+)\b", r"\1 × 10^\2", text)  # 6.02e23
+    text = re.sub(r"\bO\(([^()]*)\)", r"big O of \1", text)
+    text = re.sub(r"(\w)\^\(?(-?\w+)\)?", lambda m: _power(m[1], m[2]), text)
+    text = re.sub(r"(?<![\w./])(\d+)/(\d+)(?![\w/.])", r"\1 over \2", text)
+    text = re.sub(r"(?<![\w.:])\d+(?::\d+)+(?![\w:])", lambda m: m[0].replace(":", " to "), text)
+    text = re.sub(r"\b([a-z])\+\+", r"\1 plus plus", text)
+    text = re.sub(r"\b([a-z])([-+])(\d+)\b", lambda m: f"{m[1]} {'minus' if m[2] == '-' else 'plus'} {m[3]}", text)
+    text = re.sub("(" + "|".join(GREEK) + r")(?=[A-Za-z])", lambda m: GREEK[m[1]] + " ", text)
+    for symbol, words in SYMBOLS.items():
+        text = re.sub(rf"\s*{re.escape(symbol)}\s+" if symbol in "=+" else rf"\s*{re.escape(symbol)}\s*",
+                      f" {words} ", text)
+    return text
+
+
+def _say_letter(letter):
+    size = "big" if letter.isupper() else "little"
+    return f"{size} {LETTER_A if letter.lower() == 'a' else letter}"
+
+
+def _is_genotype(token):
+    pairs = [token[i:i + 2] for i in range(0, len(token), 2)]
+    return token not in ("II", "pH") and all(p[0].lower() == p[1].lower() for p in pairs)
+
+
+def _is_article(text, start, end):
+    """A capital or lower-case a that opens a clause and comes before an ordinary word or number is the article."""
+    opens = start == 0 or re.search(r"[.!?:;,\"(]\s*$", text[:start])
+    after = re.match(r"\s+(\w+)", text[end:])
+    if text[start] == "a":
+        return bool(after) and after[1].lower() not in _AFTER_LETTER
+    return bool(opens and after and after[1].lower() not in _AFTER_LETTER)
+
+
+def _genotypes(text):
+    """Genotypes say each allele's case: PP, Pp and pp all sounded like "pee pee"."""
+    found = [m[0] for m in re.finditer(r"\b(?:[A-Za-z]{2}){1,2}\b", text) if _is_genotype(m[0])]
+    letters = {c.lower() for token in found for c in token}
+    if _GENETICS.search(text):
+        lone = set(re.findall(r"\b[A-Za-z]\b", text))
+        letters |= {c.lower() for c in lone if c.swapcase() in lone}
+    letters.discard("i")
+    if not letters:
+        return text
+
+    def say(match):
+        token = match[0]
+        if len(token) > 1:
+            return " ".join(map(_say_letter, token)) if _is_genotype(token) else token
+        if token.lower() not in letters or (token in "aA" and _is_article(text, match.start(), match.end())):
+            return token
+        if re.search(r"\b(?:capital|upper-?case|lower-?case|big|little|small)\s+$", text[:match.start()], re.I):
+            return token  # the narration already says its case
+        return _say_letter(token)
+    return re.sub(r"\b(?:[A-Za-z]{2}){1,2}\b|(?<![\w\[/])[A-Za-z](?![\w\]'/(-])", say, text)
+
+
+def letter_a(text):
+    """Kokoro reads a capital A that opens a clause as the article ("9, A thru E" -> "9, uh thru E"). Mark every
+    capital A that isn't an article with the letter's phonemes."""
+    return re.sub(r"(?<![\w\[/-])A(?![\w\]'/-])",
+                  lambda m: "A" if _is_article(text, m.start(), m.end()) else LETTER_A, text)
+
+
+def speakable(text):
+    text = text.translate(SUBSCRIPTS)
+    for mark, caret in SUPERSCRIPTS.items():
+        text = text.replace(mark, caret)
+    text = _units(text)
+    text = _maths(text)
+    text = _genotypes(text)
+    return letter_a(re.sub(r"  +", " ", text))

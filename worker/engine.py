@@ -28,6 +28,8 @@ def _spell_formulas(text):
 
 
 def apply_say_table(text):
+    from .speech import speakable
+    text = speakable(text)
     def hex_literal(match):
         value = match[1]
         return "hex " + (" ".join(value[i:i + 2] for i in range(0, len(value), 2))
@@ -38,7 +40,8 @@ def apply_say_table(text):
     for table in (SAY_TABLE["instructions"], SAY_TABLE["words"]):
         for word, replacement in table.items():
             text = re.sub(r"\b" + re.escape(word) + r"\b", lambda _: replacement, text)
-    return text
+    from .speech import letter_a
+    return letter_a(text)
 
 
 def _valid_pronunciation(entry):
@@ -70,6 +73,7 @@ def validate_visual(visual):
 
 
 SEGMENTS = ("hook", "concept", "walkthrough", "takeaway")
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 
 
 def _order_segments(beats):
@@ -146,6 +150,11 @@ def validate_spec(spec, course_code=None, hook_style=None):
             if isinstance(beat, dict) and isinstance(beat.get("visual"), dict) and "carry" in beat["visual"]:
                 carry = beat["visual"].pop("carry")
                 beat.setdefault("carry", carry)
+            # Formulas name symbols in plain text ("v0"); the model often writes subscripts ("v₀").
+            given = beat.get("visual", {}).get("params", {}).get("given") if isinstance(beat, dict) else None
+            for entry in given if isinstance(given, list) else []:
+                if isinstance(entry, dict) and isinstance(entry.get("symbol"), str):
+                    entry["symbol"] = entry["symbol"].translate(SUBSCRIPTS)
     # The hook style is what was asked for; the model only writes it out. Set it rather than spend a retry.
     if isinstance(spec, dict) and hook_style:
         spec["hookStyle"] = hook_style

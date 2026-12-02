@@ -104,6 +104,14 @@ class LayoutTests(unittest.TestCase):
                                                 r'stack .*; use "fresh" for beat 1'):
             check_layout(spec, "night")
 
+    def test_five_stage_pipeline_passes_every_look(self):
+        from worker.layout import check_layout
+        visual = {"primitive": "pipeline_grid", "params": {"instructions": ["irmovq", "rrmovq", "addq", "mrmovq",
+                                                                            "rmmovq"],
+                                                           "stages": ["F", "D", "E", "M", "W"], "cycles": 9}}
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(visual), name)
+
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])

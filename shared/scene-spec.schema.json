@@ -366,7 +366,7 @@
                 "instructions": {
                   "type": "array",
                   "minItems": 1,
-                  "maxItems": 4,
+                  "maxItems": 5,
                   "items": {
                     "type": "string",
                     "minLength": 1,
@@ -386,7 +386,7 @@
                 "cycles": {
                   "type": "integer",
                   "minimum": 2,
-                  "maximum": 8
+                  "maximum": 9
                 }
               }
             }
