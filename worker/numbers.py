@@ -28,6 +28,21 @@ UNIT_FORMS = {
     "mol": (["mol"], ["moles", "mole"]),
     "K": (["K"], ["kelvin"]),
     "%": (["%"], ["percent", "per cent"]),
+    "m": (["m"], ["meters", "metres", "meter", "metre"]),
+    "cm": (["cm"], ["centimeters", "centimetres", "centimeter", "centimetre"]),
+    "nm": (["nm"], ["nanometers", "nanometres", "nanometer", "nanometre"]),
+    "km": (["km"], ["kilometers", "kilometres", "kilometer", "kilometre"]),
+    "g": (["g"], ["grams", "gram"]),
+    "g/mol": (["g/mol"], ["grams per mole", "gram per mole", "grams per mol"]),
+    "mL": (["mL", "ml"], ["milliliters", "millilitres", "milliliter", "millilitre"]),
+    "M": (["M"], ["molar"]),
+    "Hz": (["Hz"], ["hertz"]),
+    "kJ": (["kJ"], ["kilojoules", "kilojoule"]),
+    "kJ/mol": (["kJ/mol"], ["kilojoules per mole", "kilojoule per mole"]),
+    "eV": (["eV"], ["electron volts", "electronvolts", "electron volt"]),
+    "°C": (["°C"], ["degrees celsius", "degree celsius"]),
+    "°": (["°"], ["degrees", "degree"]),
+    "bp": (["bp"], ["base pairs", "base pair"]),
 }
 _FORMS = sorted([(form, unit, False) for unit, (symbols, _) in UNIT_FORMS.items() for form in symbols]
                 + [(form, unit, True) for unit, (_, words) in UNIT_FORMS.items() for form in words],
@@ -58,7 +73,9 @@ def normalize_numbers(text):
 
     def parse(i):
         k, sign = i, 1
-        if word(k) == "negative" and joined(k):
+        # "minus" is a sign only where no number comes right before it ("fifty minus twenty" stays a sum).
+        if (word(k) == "negative" or word(k) == "minus" and not re.search(r"\d\s*$", text[:words[k].start()])
+                and (k == 0 or word(k - 1) not in {**UNITS, **TENS, **SCALES})) and joined(k):
             sign, k = -1, k + 1
         if word(k) == "a" and joined(k) and fraction_at(k + 1):
             return sign / FRACTIONS[word(k + 1)], k + 2

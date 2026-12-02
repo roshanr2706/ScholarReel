@@ -410,3 +410,7 @@ def draw_punnett(p):
     body = VGroup(parents, group, summary).arrange(DOWN, buff=0.45)
     body.parts = parts
     return body
+
+
+# The other STEM renderers register themselves with draw() on import.
+from . import render_charts, render_chem, render_phys, render_bio  # noqa: E402,F401

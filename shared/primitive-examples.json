@@ -342,5 +342,634 @@
         "claimed": "3:1"
       }
     }
+  },
+  "molecule": {
+    "hint": "A molecule drawn from its SMILES string (at most 30 heavy atoms; style full shows every atom and fits at most 12). highlight takes atom indexes in SMILES order. It computes the molar mass in g/mol; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "molecule",
+      "params": {
+        "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+        "label": "aspirin",
+        "claimed": 180.2
+      }
+    }
+  },
+  "periodic_table": {
+    "hint": "The periodic table with up to 10 elements highlighted by symbol, or a whole group, period or block, and optionally the direction a trend increases. Give at least one of highlight, group, period, block or trend.",
+    "visual": {
+      "primitive": "periodic_table",
+      "params": {
+        "group": 17,
+        "trend": "electronegativity",
+        "label": "the halogens"
+      }
+    }
+  },
+  "orbital_diagram": {
+    "hint": "An element's (or ion's) electron configuration, computed with Aufbau, Hund's rule and the known exceptions like Cr and Cu, as orbital boxes and/or notation. Up to Rn. It counts unpaired electrons; set claimed to that count when the narration states it.",
+    "visual": {
+      "primitive": "orbital_diagram",
+      "params": {
+        "element": "Fe",
+        "show": "both",
+        "claimed": 4
+      }
+    }
+  },
+  "energy_diagram": {
+    "hint": "A reaction energy profile: reactant and product energies, the activation energy ea above the reactants, an optional lower catalysedEa (dashed path) and up to 2 intermediates (each a valley energy and the barrier ea out of it). It computes ΔH = products − reactants (negative is exothermic); set claimed to ΔH when the narration states it (say 'minus fifty kilojoules per mole' for −50).",
+    "visual": {
+      "primitive": "energy_diagram",
+      "params": {
+        "reactant": {
+          "label": "H2O2",
+          "energy": 0
+        },
+        "product": {
+          "label": "H2O + O2",
+          "energy": -98
+        },
+        "ea": 75,
+        "catalysedEa": 23,
+        "claimed": -98
+      }
+    }
+  },
+  "dimensional_analysis": {
+    "hint": "A unit conversion by factor-label: a start quantity times up to 4 conversion fractions, with units struck through as they cancel. Units are like g, km/h, m^2 or 'mol H2O' (a qualifier keeps different substances apart). The units left over must equal target. It computes the result; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "dimensional_analysis",
+      "params": {
+        "start": {
+          "value": 36,
+          "unit": "g H2O"
+        },
+        "factors": [
+          {
+            "num": {
+              "value": 1,
+              "unit": "mol H2O"
+            },
+            "den": {
+              "value": 18.02,
+              "unit": "g H2O"
+            }
+          }
+        ],
+        "target": "mol H2O",
+        "claimed": 2
+      }
+    }
+  },
+  "sequence": {
+    "hint": "A DNA, RNA or protein sequence (3-24 letters, written 5' to 3'). op complement pairs a DNA strand; transcribe makes the mRNA (strand says whether the DNA given is the coding or template strand); translate reads codons from the first base with the standard genetic code; mutate applies a substitution, insertion or deletion at a 1-based position and names it silent, missense, nonsense or frameshift.",
+    "visual": {
+      "primitive": "sequence",
+      "params": {
+        "kind": "dna",
+        "residues": "ATGGCCTTTAAAGGCTAA",
+        "op": "translate"
+      }
+    }
+  },
+  "gel": {
+    "hint": "A gel electrophoresis result: a ladder of known sizes in bp and up to 6 lanes of fragment sizes. Bands are placed by log(size), so every band must lie within the ladder's range.",
+    "visual": {
+      "primitive": "gel",
+      "params": {
+        "ladder": [
+          100,
+          250,
+          500,
+          1000,
+          2500,
+          5000
+        ],
+        "lanes": [
+          {
+            "label": "uncut",
+            "bands": [
+              4000
+            ]
+          },
+          {
+            "label": "EcoRI",
+            "bands": [
+              3000,
+              1000
+            ]
+          },
+          {
+            "label": "BamHI",
+            "bands": [
+              2200,
+              1200,
+              600
+            ]
+          }
+        ],
+        "label": "restriction digest of a 4 kb plasmid"
+      }
+    }
+  },
+  "pedigree": {
+    "hint": "A family pedigree of up to 12 people in up to 4 generations (ids like II3; parents is [mother id, father id] in the generation above; people who married in have no parents). Set mode to the inheritance pattern being shown: the check rejects a family that rules it out (an affected child of two unaffected parents can't be autosomal dominant).",
+    "visual": {
+      "primitive": "pedigree",
+      "params": {
+        "mode": "autosomal_recessive",
+        "people": [
+          {
+            "id": "I1",
+            "sex": "male",
+            "affected": false,
+            "carrier": true,
+            "generation": 1
+          },
+          {
+            "id": "I2",
+            "sex": "female",
+            "affected": false,
+            "carrier": true,
+            "generation": 1
+          },
+          {
+            "id": "II1",
+            "sex": "female",
+            "affected": true,
+            "generation": 2,
+            "parents": [
+              "I2",
+              "I1"
+            ]
+          },
+          {
+            "id": "II2",
+            "sex": "male",
+            "affected": false,
+            "carrier": true,
+            "generation": 2,
+            "parents": [
+              "I2",
+              "I1"
+            ]
+          },
+          {
+            "id": "II3",
+            "sex": "female",
+            "affected": false,
+            "carrier": true,
+            "generation": 2
+          },
+          {
+            "id": "III1",
+            "sex": "male",
+            "affected": true,
+            "generation": 3,
+            "parents": [
+              "II3",
+              "II2"
+            ]
+          },
+          {
+            "id": "III2",
+            "sex": "female",
+            "affected": false,
+            "generation": 3,
+            "parents": [
+              "II3",
+              "II2"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "hardy_weinberg": {
+    "hint": "Hardy-Weinberg genotype frequencies from one known value: p, q, or q2 (the frequency of the recessive phenotype). It computes p, q, p², 2pq and q² and shows them as bars; find picks the one to claim (default 2pq). Say frequencies as decimals like 0.42, and set claimed when the narration states the found value.",
+    "visual": {
+      "primitive": "hardy_weinberg",
+      "params": {
+        "given": "q2",
+        "value": 0.16,
+        "find": "2pq",
+        "population": 1000,
+        "claimed": 0.48
+      }
+    }
+  },
+  "wave": {
+    "hint": "A wave in metres. traveling: amplitude and wavelength (with frequency in Hz it computes the speed v = fλ). standing: a string of length L in its nth harmonic; it marks nodes and antinodes and computes λ = 2L/n. superpose: the wave plus second (amplitude, wavelength, phaseDeg) and their sum; it computes the resultant amplitude. Set claimed to the computed value when the narration states it.",
+    "visual": {
+      "primitive": "wave",
+      "params": {
+        "mode": "standing",
+        "amplitude": 0.1,
+        "length": 1.2,
+        "harmonic": 3,
+        "claimed": 0.8
+      }
+    }
+  },
+  "circuit": {
+    "hint": "A battery and up to 4 resistors: series, parallel, or series_parallel (R1 in series with the rest in parallel). It computes the equivalent resistance, the total current and each resistor's current and voltage. find picks what claimed is (resistance in Ω by default, or the total current in A); set claimed when the narration states it.",
+    "visual": {
+      "primitive": "circuit",
+      "params": {
+        "voltage": 12,
+        "topology": "series_parallel",
+        "resistors": [
+          {
+            "label": "R1",
+            "ohms": 2
+          },
+          {
+            "label": "R2",
+            "ohms": 6
+          },
+          {
+            "label": "R3",
+            "ohms": 3
+          }
+        ],
+        "claimed": 4
+      }
+    }
+  },
+  "field_lines": {
+    "hint": "Electric field of up to 3 point charges (relative magnitude 1-5, position x in -3..3, y in -2..2, at least 0.8 apart), computed by Coulomb superposition: field lines from + to -, or a grid of arrows.",
+    "visual": {
+      "primitive": "field_lines",
+      "params": {
+        "charges": [
+          {
+            "sign": "+",
+            "magnitude": 1,
+            "x": -1.5,
+            "y": 0
+          },
+          {
+            "sign": "-",
+            "magnitude": 1,
+            "x": 1.5,
+            "y": 0
+          }
+        ],
+        "label": "an electric dipole"
+      }
+    }
+  },
+  "vector_add": {
+    "hint": "Two or three vectors added head to tail (angleDeg in standard position: 0 = right, 90 = up). It computes the resultant's magnitude and direction; showComponents adds its x and y parts. Set claimed to the resultant's magnitude when the narration states it.",
+    "visual": {
+      "primitive": "vector_add",
+      "params": {
+        "vectors": [
+          {
+            "label": "A",
+            "magnitude": 3,
+            "angleDeg": 0
+          },
+          {
+            "label": "B",
+            "magnitude": 4,
+            "angleDeg": 90
+          }
+        ],
+        "unit": "N",
+        "showComponents": true,
+        "claimed": 5
+      }
+    }
+  },
+  "projectile": {
+    "hint": "A projectile launched at v0 (m/s) and angleDeg above horizontal from height (m, default 0), with g = 9.81 unless given. It computes the range, maximum height and flight time and marks them; find picks which one claimed is (range by default). Set claimed when the narration states it.",
+    "visual": {
+      "primitive": "projectile",
+      "params": {
+        "v0": 20,
+        "angleDeg": 30,
+        "claimed": 35.3
+      }
+    }
+  },
+  "collision": {
+    "hint": "A head-on collision of two bodies on a line (mass in kg, velocity in m/s, right is positive; body 1 on the left must move toward body 2). It computes the final velocities from momentum (and kinetic energy if elastic) and draws before and after. find picks whose final velocity claimed is (v2 by default).",
+    "visual": {
+      "primitive": "collision",
+      "params": {
+        "bodies": [
+          {
+            "label": "cart A",
+            "mass": 2,
+            "velocity": 3
+          },
+          {
+            "label": "cart B",
+            "mass": 1,
+            "velocity": 0
+          }
+        ],
+        "type": "elastic",
+        "claimed": 4
+      }
+    }
+  },
+  "energy_bars": {
+    "hint": "Energy bar charts (in J) at up to 3 moments: kinetic, gravitational and spring potential, and thermal. Each snapshot after the first must total the first plus its work (external work done since the first snapshot), or the check fails. It computes the total energy; set claimed to it when the narration states it.",
+    "visual": {
+      "primitive": "energy_bars",
+      "params": {
+        "snapshots": [
+          {
+            "label": "top",
+            "KE": 0,
+            "PEg": 100
+          },
+          {
+            "label": "halfway",
+            "KE": 45,
+            "PEg": 50,
+            "thermal": 5
+          },
+          {
+            "label": "bottom",
+            "KE": 90,
+            "PEg": 0,
+            "thermal": 10
+          }
+        ],
+        "claimed": 100
+      }
+    }
+  },
+  "oscillator": {
+    "hint": "A mass on a spring (amplitude in m) or a pendulum (amplitudeDeg) at one point of its cycle, x = A cos(ωt): phase 0 is +A at rest, quarter passes the centre moving left, half is -A, three_quarter passes the centre moving right. Velocity and acceleration arrows are derived from the phase.",
+    "visual": {
+      "primitive": "oscillator",
+      "params": {
+        "kind": "spring",
+        "amplitude": 0.1,
+        "phase": "0"
+      }
+    }
+  },
+  "titration_curve": {
+    "hint": "A monoprotic acid (acidConc M, acidVolume mL; a weak acid needs ka) titrated with a strong base (baseConc M). It solves the pH curve and marks the equivalence point and, for a weak acid, the half-equivalence point where pH = pKa. find picks which value claimed is (equivalence_ph by default; equivalence_volume is in mL).",
+    "visual": {
+      "primitive": "titration_curve",
+      "params": {
+        "acid": "weak",
+        "ka": 1.8e-05,
+        "acidConc": 0.1,
+        "acidVolume": 25,
+        "baseConc": 0.1,
+        "acidName": "acetic acid",
+        "find": "half_equivalence_ph",
+        "claimed": 4.74
+      }
+    }
+  },
+  "ice_table": {
+    "hint": "An ICE table for a balanced equilibrium (initial concentrations in M; species with (s) or (l) stay out of K). It solves for x, the shift toward products, and the equilibrium row. claimed is x in M, or, with find set to a formula, that species' equilibrium concentration.",
+    "visual": {
+      "primitive": "ice_table",
+      "params": {
+        "reactants": [
+          {
+            "coef": 1,
+            "formula": "H2",
+            "initial": 1
+          },
+          {
+            "coef": 1,
+            "formula": "I2",
+            "initial": 1
+          }
+        ],
+        "products": [
+          {
+            "coef": 2,
+            "formula": "HI",
+            "initial": 0
+          }
+        ],
+        "k": 50,
+        "find": "HI",
+        "claimed": 1.56
+      }
+    }
+  },
+  "lewis_structure": {
+    "hint": "A Lewis structure: main-group atoms (with lonePairs), bonds between atom indexes (order 1-3) and an overall charge. It checks the electrons drawn equal the valence electrons minus the charge, H makes one bond, and period-2 atoms hold at most 8, then computes formal charges. Set claimed to the total valence electrons when the narration states it.",
+    "visual": {
+      "primitive": "lewis_structure",
+      "params": {
+        "atoms": [
+          {
+            "element": "O",
+            "lonePairs": 2
+          },
+          {
+            "element": "C",
+            "lonePairs": 0
+          },
+          {
+            "element": "O",
+            "lonePairs": 2
+          }
+        ],
+        "bonds": [
+          {
+            "a": 0,
+            "b": 1,
+            "order": 2
+          },
+          {
+            "a": 1,
+            "b": 2,
+            "order": 2
+          }
+        ],
+        "claimed": 16
+      }
+    }
+  },
+  "vsepr_shape": {
+    "hint": "A VSEPR shape: a central atom with bonding domains (2-6) and lone pairs (0-3; at most 6 domains in all), drawn with wedges and lone-pair lobes. It derives the molecular shape and electron geometry. Set claimed to the bond angle in degrees when the narration states it; shapes with two different angles (seesaw, trigonal bipyramidal, square pyramidal, bent with 3 domains) take no claim.",
+    "visual": {
+      "primitive": "vsepr_shape",
+      "params": {
+        "central": "O",
+        "bonding": 2,
+        "lonePairs": 2,
+        "ligand": "H",
+        "claimed": 104.5
+      }
+    }
+  },
+  "phase_diagram": {
+    "hint": "A phase diagram (schematic, not to scale) for water, CO2 or a generic substance, with the triple and critical points marked. point (T in °C, P in atm; 0-100 units for generic) is labelled with the phase it is in; path is an arrow labelled with the phases it crosses, such as heating ice at 1 atm. Water: -50 to 450 °C, 0.001 to 1000 atm. CO2: -120 to 80 °C, 0.1 to 1000 atm.",
+    "visual": {
+      "primitive": "phase_diagram",
+      "params": {
+        "substance": "water",
+        "path": [
+          {
+            "T": -20,
+            "P": 1
+          },
+          {
+            "T": 120,
+            "P": 1
+          }
+        ]
+      }
+    }
+  },
+  "ray_diagram": {
+    "hint": "A ray diagram for a thin lens or spherical mirror: focal is the focal length's size (the element sets its sign), with the object on the left at objectDistance. It solves 1/f = 1/do + 1/di, draws the three principal rays and the image, and states it (real or virtual, upright or inverted, size). find picks which value claimed is (image_distance by default; a virtual image's distance is negative).",
+    "visual": {
+      "primitive": "ray_diagram",
+      "params": {
+        "element": "converging_lens",
+        "focal": 10,
+        "objectDistance": 15,
+        "objectHeight": 2,
+        "unit": "cm",
+        "claimed": 30
+      }
+    }
+  },
+  "tree": {
+    "hint": "A cladogram. tree is nested arrays of leaf names, such as [\"lamprey\", [\"frog\", [\"lizard\", \"bird\"]]] (2-8 leaves, 2-4 children per branch). traits mark a shared derived trait on the branch into the clade of the leaves listed, which must be exactly one clade and not the whole tree.",
+    "visual": {
+      "primitive": "tree",
+      "params": {
+        "tree": [
+          "lamprey",
+          [
+            "shark",
+            [
+              "frog",
+              [
+                "mouse",
+                [
+                  "lizard",
+                  "bird"
+                ]
+              ]
+            ]
+          ]
+        ],
+        "traits": [
+          {
+            "label": "jaws",
+            "clade": [
+              "shark",
+              "frog",
+              "mouse",
+              "lizard",
+              "bird"
+            ]
+          },
+          {
+            "label": "amniotic egg",
+            "clade": [
+              "mouse",
+              "lizard",
+              "bird"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "membrane_transport": {
+    "hint": "Particles crossing a cell membrane: outside and inside are relative concentrations (0-12 dots each). Simple and facilitated diffusion run down the gradient, osmosis moves water toward more solute (particle is the solute), and active transport needs direction and must go against the gradient. A direction that contradicts the gradient fails.",
+    "visual": {
+      "primitive": "membrane_transport",
+      "params": {
+        "mode": "active",
+        "particle": "Na+",
+        "outside": 9,
+        "inside": 3,
+        "direction": "out"
+      }
+    }
+  },
+  "bar_chart": {
+    "hint": "A bar chart of 2-8 measured values with optional error bars (error is the ± half-width). The axis runs on round 1-2-5 ticks from the data; highlight greys out every bar but one.",
+    "visual": {
+      "primitive": "bar_chart",
+      "params": {
+        "bars": [
+          {
+            "label": "control",
+            "value": 12,
+            "error": 1.5
+          },
+          {
+            "label": "20 °C",
+            "value": 28,
+            "error": 2
+          },
+          {
+            "label": "37 °C",
+            "value": 46,
+            "error": 3
+          },
+          {
+            "label": "60 °C",
+            "value": 5,
+            "error": 1
+          }
+        ],
+        "unit": "µmol/min",
+        "yLabel": "enzyme activity",
+        "highlight": 2
+      }
+    }
+  },
+  "scale_bar": {
+    "hint": "Up to 6 labelled markers on a fixed scale: ph (0-14), em_spectrum (wavelength in m, 1e-12 to 1000, with its bands), length (m, 1e-10 to 1000) or custom_log (give range and unit). Every value must lie on the scale.",
+    "visual": {
+      "primitive": "scale_bar",
+      "params": {
+        "kind": "ph",
+        "markers": [
+          {
+            "label": "lemon juice",
+            "value": 2
+          },
+          {
+            "label": "coffee",
+            "value": 5
+          },
+          {
+            "label": "pure water",
+            "value": 7
+          },
+          {
+            "label": "baking soda",
+            "value": 9
+          },
+          {
+            "label": "bleach",
+            "value": 12.5
+          }
+        ]
+      }
+    }
+  },
+  "preset_graph": {
+    "hint": "A canonical textbook graph with correct shape and labels, optionally highlighting one named phase. Kinds and their phases: action_potential: resting, threshold, depolarization, repolarization, hyperpolarization; oxygen_dissociation: p50, tissues, lungs; enzyme_temperature: optimum, denaturation; enzyme_ph: optimum, denaturation; maxwell_boltzmann: most_probable, activation_energy; heating_curve: solid, melting, liquid, boiling, gas; blackbody: visible, peak.",
+    "visual": {
+      "primitive": "preset_graph",
+      "params": {
+        "kind": "action_potential",
+        "highlight": "depolarization"
+      }
+    }
   }
 }

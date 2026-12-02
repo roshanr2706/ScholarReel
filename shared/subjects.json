@@ -34,7 +34,20 @@
         "compare",
         "term_card",
         "reaction",
-        "punnett"
+        "punnett",
+        "molecule",
+        "periodic_table",
+        "energy_diagram",
+        "dimensional_analysis",
+        "sequence",
+        "gel",
+        "pedigree",
+        "hardy_weinberg",
+        "tree",
+        "membrane_transport",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "chemistry": {
@@ -56,7 +69,22 @@
         "flow",
         "compare",
         "term_card",
-        "reaction"
+        "reaction",
+        "molecule",
+        "periodic_table",
+        "orbital_diagram",
+        "energy_diagram",
+        "dimensional_analysis",
+        "field_lines",
+        "energy_bars",
+        "titration_curve",
+        "ice_table",
+        "lewis_structure",
+        "vsepr_shape",
+        "phase_diagram",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "physics": {
@@ -81,7 +109,20 @@
         "compare",
         "term_card",
         "vector_field",
-        "free_body"
+        "free_body",
+        "dimensional_analysis",
+        "wave",
+        "circuit",
+        "field_lines",
+        "vector_add",
+        "projectile",
+        "collision",
+        "energy_bars",
+        "oscillator",
+        "ray_diagram",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "math": {
@@ -103,7 +144,12 @@
         "flow",
         "compare",
         "term_card",
-        "vector_field"
+        "vector_field",
+        "dimensional_analysis",
+        "vector_add",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "cs": {
@@ -131,7 +177,11 @@
         "byte_row",
         "code_block",
         "pipeline_grid",
-        "cache_fsm"
+        "cache_fsm",
+        "dimensional_analysis",
+        "bar_chart",
+        "scale_bar",
+        "preset_graph"
       ]
     },
     "general": {

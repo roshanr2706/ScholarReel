@@ -212,6 +212,44 @@ class RenderStemTests(unittest.TestCase):
             with self.subTest(layout):
                 self.assertGreater(primitive({"primitive": "flow", "params": params}).width, 0)
 
+    def test_every_preset_phase_draws(self):
+        from worker.charts import PRESETS
+        from worker.render_spec import primitive
+        for kind, preset in PRESETS.items():
+            for phase in [None, *preset["phases"]]:
+                params = {"kind": kind, **({"highlight": phase} if phase else {})}
+                with self.subTest(kind=kind, phase=phase):
+                    self.assertGreater(primitive({"primitive": "preset_graph", "params": params}).width, 0)
+
+    def test_batch_2_3_variants_draw(self):
+        from worker.bonding import SHAPES
+        from worker.render_spec import primitive
+        variants = [("vsepr_shape", {"central": "S", "bonding": b, "lonePairs": l, "ligand": "F"}) for b, l in SHAPES]
+        variants += [("ray_diagram", {"element": e, "focal": 10, "objectDistance": d, "objectHeight": 2})
+                     for e in ("converging_lens", "diverging_lens", "concave_mirror", "convex_mirror") for d in (5, 25)]
+        variants += [("membrane_transport", {"mode": m, "particle": "glucose", "outside": 8, "inside": 2})
+                     for m in ("diffusion", "facilitated", "osmosis")]
+        variants += [
+            ("oscillator", {"kind": "pendulum", "amplitudeDeg": 20, "phase": "quarter"}),
+            ("oscillator", {"kind": "spring", "amplitude": 0.1, "phase": "half"}),
+            ("collision", {"bodies": [{"label": "A", "mass": 2, "velocity": 3}, {"label": "B", "mass": 1, "velocity": -1}],
+                           "type": "perfectly_inelastic"}),
+            ("titration_curve", {"acid": "strong", "acidConc": 0.1, "acidVolume": 25, "baseConc": 0.1}),
+            ("ice_table", {"reactants": [{"coef": 1, "formula": "CaCO3(s)", "initial": 1}],
+                           "products": [{"coef": 1, "formula": "CaO(s)", "initial": 0},
+                                        {"coef": 1, "formula": "CO2(g)", "initial": 0}], "k": 0.5}),
+            ("phase_diagram", {"substance": "co2", "point": {"T": -60, "P": 10}}),
+            ("phase_diagram", {"substance": "generic", "path": [{"T": 50, "P": 10}, {"T": 50, "P": 90}]}),
+            ("scale_bar", {"kind": "em_spectrum", "markers": [{"label": "green", "value": 5.3e-7}]}),
+            ("scale_bar", {"kind": "custom_log", "markers": [{"label": "A4", "value": 440}],
+                           "range": {"min": 20, "max": 20000}, "unit": "Hz"}),
+            ("bar_chart", {"bars": [{"label": "loss", "value": -12}, {"label": "gain", "value": 30}]}),
+            ("projectile", {"v0": 10, "angleDeg": 0, "height": 20, "find": "flight_time"}),
+        ]
+        for name, params in variants:
+            with self.subTest(name=name, params=params):
+                self.assertGreater(primitive({"primitive": name, "params": params}).width, 0)
+
     def test_markup_is_escaped(self):
         from worker.render_stem import rich
         self.assertEqual(len(rich([("a<b&c", "base")])), 5)

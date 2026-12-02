@@ -1141,6 +1141,2002 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "molecule"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "smiles"
+              ],
+              "properties": {
+                "smiles": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "style": {
+                  "enum": [
+                    "skeletal",
+                    "full"
+                  ]
+                },
+                "highlight": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "periodic_table"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "highlight": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3,
+                    "pattern": "^[A-Z][a-z]{0,2}$"
+                  }
+                },
+                "group": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 18
+                },
+                "period": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "block": {
+                  "enum": [
+                    "s",
+                    "p",
+                    "d",
+                    "f"
+                  ]
+                },
+                "trend": {
+                  "enum": [
+                    "atomic_radius",
+                    "electronegativity",
+                    "ionization_energy"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "orbital_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "element"
+              ],
+              "properties": {
+                "element": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3,
+                  "pattern": "^[A-Z][a-z]{0,2}$"
+                },
+                "charge": {
+                  "type": "integer",
+                  "minimum": -3,
+                  "maximum": 3
+                },
+                "show": {
+                  "enum": [
+                    "boxes",
+                    "notation",
+                    "both"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "energy_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reactant",
+                "product",
+                "ea"
+              ],
+              "properties": {
+                "reactant": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "energy"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20
+                    },
+                    "energy": {
+                      "type": "number",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    }
+                  }
+                },
+                "product": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "energy"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20
+                    },
+                    "energy": {
+                      "type": "number",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    }
+                  }
+                },
+                "ea": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "catalysedEa": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "intermediates": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "energy",
+                      "ea"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "energy": {
+                        "type": "number",
+                        "minimum": -10000,
+                        "maximum": 10000
+                      },
+                      "ea": {
+                        "type": "number",
+                        "maximum": 10000,
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  }
+                },
+                "unit": {
+                  "enum": [
+                    "kJ/mol",
+                    "kJ",
+                    "eV"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "dimensional_analysis"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "factors",
+                "target"
+              ],
+              "properties": {
+                "start": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "minimum": -1e+30,
+                      "maximum": 1e+30
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 0,
+                      "maxLength": 16
+                    }
+                  }
+                },
+                "factors": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "num",
+                      "den"
+                    ],
+                    "properties": {
+                      "num": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "number",
+                            "minimum": -1e+30,
+                            "maximum": 1e+30
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 16
+                          }
+                        }
+                      },
+                      "den": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "value",
+                          "unit"
+                        ],
+                        "properties": {
+                          "value": {
+                            "type": "number",
+                            "minimum": -1e+30,
+                            "maximum": 1e+30
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 0,
+                            "maxLength": 16
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 16
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "sequence"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "residues"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "dna",
+                    "rna",
+                    "protein"
+                  ]
+                },
+                "residues": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 24,
+                  "pattern": "^[A-Z]+$"
+                },
+                "op": {
+                  "enum": [
+                    "none",
+                    "complement",
+                    "transcribe",
+                    "translate",
+                    "mutate"
+                  ]
+                },
+                "strand": {
+                  "enum": [
+                    "coding",
+                    "template"
+                  ]
+                },
+                "mutation": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "position"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "substitution",
+                        "insertion",
+                        "deletion"
+                      ]
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 25
+                    },
+                    "base": {
+                      "enum": [
+                        "A",
+                        "C",
+                        "G",
+                        "T",
+                        "U"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "gel"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ladder",
+                "lanes"
+              ],
+              "properties": {
+                "ladder": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "number",
+                    "minimum": 10,
+                    "maximum": 50000
+                  }
+                },
+                "lanes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "bands"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10
+                      },
+                      "bands": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 6,
+                        "items": {
+                          "type": "number",
+                          "minimum": 10,
+                          "maximum": 50000
+                        }
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "pedigree"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "people"
+              ],
+              "properties": {
+                "people": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "sex",
+                      "affected",
+                      "generation"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4,
+                        "pattern": "^[A-Za-z0-9-]+$"
+                      },
+                      "sex": {
+                        "enum": [
+                          "male",
+                          "female"
+                        ]
+                      },
+                      "affected": {
+                        "type": "boolean"
+                      },
+                      "carrier": {
+                        "type": "boolean"
+                      },
+                      "generation": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      },
+                      "parents": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4
+                        }
+                      }
+                    }
+                  }
+                },
+                "mode": {
+                  "enum": [
+                    "autosomal_dominant",
+                    "autosomal_recessive",
+                    "x_linked_recessive",
+                    "x_linked_dominant"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "hardy_weinberg"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "given",
+                "value"
+              ],
+              "properties": {
+                "given": {
+                  "enum": [
+                    "p",
+                    "q",
+                    "q2"
+                  ]
+                },
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "find": {
+                  "enum": [
+                    "p",
+                    "q",
+                    "p2",
+                    "2pq",
+                    "q2"
+                  ]
+                },
+                "population": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000000
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "wave"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "amplitude"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "traveling",
+                    "standing",
+                    "superpose"
+                  ]
+                },
+                "amplitude": {
+                  "type": "number",
+                  "maximum": 10,
+                  "exclusiveMinimum": 0
+                },
+                "wavelength": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "frequency": {
+                  "type": "number",
+                  "maximum": 1000000000.0,
+                  "exclusiveMinimum": 0
+                },
+                "length": {
+                  "type": "number",
+                  "maximum": 10000,
+                  "exclusiveMinimum": 0
+                },
+                "harmonic": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                },
+                "second": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "amplitude",
+                    "wavelength"
+                  ],
+                  "properties": {
+                    "amplitude": {
+                      "type": "number",
+                      "maximum": 10,
+                      "exclusiveMinimum": 0
+                    },
+                    "wavelength": {
+                      "type": "number",
+                      "maximum": 10000,
+                      "exclusiveMinimum": 0
+                    },
+                    "phaseDeg": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 360
+                    }
+                  }
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "circuit"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "voltage",
+                "topology",
+                "resistors"
+              ],
+              "properties": {
+                "voltage": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "topology": {
+                  "enum": [
+                    "series",
+                    "parallel",
+                    "series_parallel"
+                  ]
+                },
+                "resistors": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "ohms"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4
+                      },
+                      "ohms": {
+                        "type": "number",
+                        "maximum": 1000000.0,
+                        "exclusiveMinimum": 0
+                      }
+                    }
+                  }
+                },
+                "find": {
+                  "enum": [
+                    "resistance",
+                    "current"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "field_lines"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "charges"
+              ],
+              "properties": {
+                "charges": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sign",
+                      "magnitude",
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "sign": {
+                        "enum": [
+                          "+",
+                          "-"
+                        ]
+                      },
+                      "magnitude": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": -3,
+                        "maximum": 3
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -2,
+                        "maximum": 2
+                      }
+                    }
+                  }
+                },
+                "style": {
+                  "enum": [
+                    "lines",
+                    "arrows"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "vector_add"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "vectors",
+                "unit"
+              ],
+              "properties": {
+                "vectors": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "magnitude",
+                      "angleDeg"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 6
+                      },
+                      "magnitude": {
+                        "type": "number",
+                        "maximum": 100000,
+                        "exclusiveMinimum": 0
+                      },
+                      "angleDeg": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 360
+                      }
+                    }
+                  }
+                },
+                "unit": {
+                  "enum": [
+                    "N",
+                    "m",
+                    "m/s",
+                    "km",
+                    "m/s^2"
+                  ]
+                },
+                "showComponents": {
+                  "type": "boolean"
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "projectile"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "v0",
+                "angleDeg"
+              ],
+              "properties": {
+                "v0": {
+                  "type": "number",
+                  "maximum": 200,
+                  "exclusiveMinimum": 0
+                },
+                "angleDeg": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 90
+                },
+                "height": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 500
+                },
+                "g": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 30
+                },
+                "find": {
+                  "enum": [
+                    "range",
+                    "max_height",
+                    "flight_time"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "collision"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "bodies",
+                "type"
+              ],
+              "properties": {
+                "bodies": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "mass",
+                      "velocity"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8
+                      },
+                      "mass": {
+                        "type": "number",
+                        "maximum": 10000,
+                        "exclusiveMinimum": 0
+                      },
+                      "velocity": {
+                        "type": "number",
+                        "minimum": -1000,
+                        "maximum": 1000
+                      }
+                    }
+                  }
+                },
+                "type": {
+                  "enum": [
+                    "elastic",
+                    "perfectly_inelastic"
+                  ]
+                },
+                "find": {
+                  "enum": [
+                    "v1",
+                    "v2"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "energy_bars"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "snapshots"
+              ],
+              "properties": {
+                "snapshots": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "KE",
+                      "PEg"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "KE": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000.0
+                      },
+                      "PEg": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000.0
+                      },
+                      "PEs": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000.0
+                      },
+                      "thermal": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000.0
+                      },
+                      "work": {
+                        "type": "number",
+                        "minimum": -10000000.0,
+                        "maximum": 10000000.0
+                      }
+                    }
+                  }
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "oscillator"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "phase"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "spring",
+                    "pendulum"
+                  ]
+                },
+                "amplitude": {
+                  "type": "number",
+                  "maximum": 100,
+                  "exclusiveMinimum": 0
+                },
+                "amplitudeDeg": {
+                  "type": "number",
+                  "minimum": 5,
+                  "maximum": 60
+                },
+                "phase": {
+                  "enum": [
+                    "0",
+                    "quarter",
+                    "half",
+                    "three_quarter"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "titration_curve"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "acid",
+                "acidConc",
+                "acidVolume",
+                "baseConc"
+              ],
+              "properties": {
+                "acid": {
+                  "enum": [
+                    "strong",
+                    "weak"
+                  ]
+                },
+                "ka": {
+                  "type": "number",
+                  "minimum": 1e-12,
+                  "maximum": 0.1
+                },
+                "acidConc": {
+                  "type": "number",
+                  "maximum": 10,
+                  "exclusiveMinimum": 0
+                },
+                "acidVolume": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "baseConc": {
+                  "type": "number",
+                  "maximum": 10,
+                  "exclusiveMinimum": 0
+                },
+                "acidName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "find": {
+                  "enum": [
+                    "equivalence_ph",
+                    "half_equivalence_ph",
+                    "equivalence_volume"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "ice_table"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reactants",
+                "products",
+                "k"
+              ],
+              "properties": {
+                "reactants": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "coef",
+                      "formula",
+                      "initial"
+                    ],
+                    "properties": {
+                      "coef": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      },
+                      "formula": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "initial": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    }
+                  }
+                },
+                "products": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "coef",
+                      "formula",
+                      "initial"
+                    ],
+                    "properties": {
+                      "coef": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      },
+                      "formula": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "initial": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    }
+                  }
+                },
+                "k": {
+                  "type": "number",
+                  "maximum": 1000000000000000.0,
+                  "exclusiveMinimum": 0
+                },
+                "find": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "lewis_structure"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "atoms",
+                "bonds"
+              ],
+              "properties": {
+                "atoms": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "element"
+                    ],
+                    "properties": {
+                      "element": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2,
+                        "pattern": "^[A-Z][a-z]?$"
+                      },
+                      "lonePairs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 4
+                      }
+                    }
+                  }
+                },
+                "bonds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "a",
+                      "b",
+                      "order"
+                    ],
+                    "properties": {
+                      "a": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      },
+                      "b": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3
+                      }
+                    }
+                  }
+                },
+                "charge": {
+                  "type": "integer",
+                  "minimum": -3,
+                  "maximum": 3
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "vsepr_shape"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "central",
+                "bonding",
+                "lonePairs"
+              ],
+              "properties": {
+                "central": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2,
+                  "pattern": "^[A-Z][a-z]?$"
+                },
+                "bonding": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 6
+                },
+                "lonePairs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "ligand": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2,
+                  "pattern": "^[A-Z][a-z]?$"
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "phase_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "substance"
+              ],
+              "properties": {
+                "substance": {
+                  "enum": [
+                    "water",
+                    "co2",
+                    "generic"
+                  ]
+                },
+                "point": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "T",
+                    "P"
+                  ],
+                  "properties": {
+                    "T": {
+                      "type": "number",
+                      "minimum": -300,
+                      "maximum": 5000
+                    },
+                    "P": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000
+                    }
+                  }
+                },
+                "path": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "T",
+                      "P"
+                    ],
+                    "properties": {
+                      "T": {
+                        "type": "number",
+                        "minimum": -300,
+                        "maximum": 5000
+                      },
+                      "P": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "ray_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "element",
+                "focal",
+                "objectDistance",
+                "objectHeight"
+              ],
+              "properties": {
+                "element": {
+                  "enum": [
+                    "converging_lens",
+                    "diverging_lens",
+                    "concave_mirror",
+                    "convex_mirror"
+                  ]
+                },
+                "focal": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "objectDistance": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "objectHeight": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "enum": [
+                    "cm",
+                    "m"
+                  ]
+                },
+                "find": {
+                  "enum": [
+                    "image_distance",
+                    "magnification",
+                    "image_height"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "tree"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tree"
+              ],
+              "properties": {
+                "tree": {
+                  "$ref": "#/definitions/clade"
+                },
+                "traits": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "clade"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      },
+                      "clade": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 16
+                        }
+                      }
+                    }
+                  }
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "membrane_transport"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "particle",
+                "outside",
+                "inside"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "diffusion",
+                    "facilitated",
+                    "active",
+                    "osmosis"
+                  ]
+                },
+                "particle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                },
+                "outside": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                },
+                "inside": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 12
+                },
+                "direction": {
+                  "enum": [
+                    "in",
+                    "out"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "bar_chart"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "bars"
+              ],
+              "properties": {
+                "bars": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "value"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 14
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": -1000000000000.0,
+                        "maximum": 1000000000000.0
+                      },
+                      "error": {
+                        "type": "number",
+                        "minimum": -1000000000000.0,
+                        "maximum": 1000000000000.0
+                      }
+                    }
+                  }
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12
+                },
+                "yLabel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "highlight": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "scale_bar"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "markers"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "ph",
+                    "em_spectrum",
+                    "length",
+                    "custom_log"
+                  ]
+                },
+                "markers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "value"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": -1e+30,
+                        "maximum": 1e+30
+                      }
+                    }
+                  }
+                },
+                "range": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "min",
+                    "max"
+                  ],
+                  "properties": {
+                    "min": {
+                      "type": "number",
+                      "maximum": 1e+30,
+                      "exclusiveMinimum": 0
+                    },
+                    "max": {
+                      "type": "number",
+                      "maximum": 1e+30,
+                      "exclusiveMinimum": 0
+                    }
+                  }
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "preset_graph"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "action_potential",
+                    "oxygen_dissociation",
+                    "enzyme_temperature",
+                    "enzyme_ph",
+                    "maxwell_boltzmann",
+                    "heating_curve",
+                    "blackbody"
+                  ]
+                },
+                "highlight": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "clade": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/definitions/clade"
+          }
         }
       ]
     }
