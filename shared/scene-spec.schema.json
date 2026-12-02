@@ -2736,6 +2736,70 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "ray_diagram"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "element",
+                "focal",
+                "objectDistance",
+                "objectHeight"
+              ],
+              "properties": {
+                "element": {
+                  "enum": [
+                    "converging_lens",
+                    "diverging_lens",
+                    "concave_mirror",
+                    "convex_mirror"
+                  ]
+                },
+                "focal": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "objectDistance": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "objectHeight": {
+                  "type": "number",
+                  "maximum": 1000,
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "enum": [
+                    "cm",
+                    "m"
+                  ]
+                },
+                "find": {
+                  "enum": [
+                    "image_distance",
+                    "magnification",
+                    "image_height"
+                  ]
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

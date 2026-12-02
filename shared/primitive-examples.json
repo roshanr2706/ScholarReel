@@ -826,5 +826,19 @@
         ]
       }
     }
+  },
+  "ray_diagram": {
+    "hint": "A ray diagram for a thin lens or spherical mirror: focal is the focal length's size (the element sets its sign), with the object on the left at objectDistance. It solves 1/f = 1/do + 1/di, draws the three principal rays and the image, and states it (real or virtual, upright or inverted, size). find picks which value claimed is (image_distance by default; a virtual image's distance is negative).",
+    "visual": {
+      "primitive": "ray_diagram",
+      "params": {
+        "element": "converging_lens",
+        "focal": 10,
+        "objectDistance": 15,
+        "objectHeight": 2,
+        "unit": "cm",
+        "claimed": 30
+      }
+    }
   }
 }

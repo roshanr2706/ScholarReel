@@ -110,7 +110,8 @@
         "projectile",
         "collision",
         "energy_bars",
-        "oscillator"
+        "oscillator",
+        "ray_diagram"
       ]
     },
     "math": {

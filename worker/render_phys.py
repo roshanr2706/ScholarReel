@@ -447,3 +447,96 @@ def draw_oscillator(p):
     if p.get("label"):
         items.insert(0, text(p["label"], 24, look().muted))
     return VGroup(*items).arrange(DOWN, buff=0.35)
+
+
+def _element_shape(element, half, color):
+    if element.endswith("lens"):
+        out = element == "converging_lens"
+        group = VGroup(Line([0, -half, 0], [0, half, 0], color=color, stroke_width=4))
+        for sign in (1, -1):
+            tip = np.array([0, sign * half, 0])
+            back = tip - sign * np.array([0, 0.22, 0]) if out else tip + sign * np.array([0, 0.22, 0])
+            group.add(Line(tip if out else back, (back if out else tip) + np.array([0.16, 0, 0]), color=color,
+                           stroke_width=4),
+                      Line(tip if out else back, (back if out else tip) + np.array([-0.16, 0, 0]), color=color,
+                           stroke_width=4))
+        return group
+    bulge = -0.18 if element == "concave_mirror" else 0.18
+    points = [np.array([bulge * (y / half) ** 2, y, 0]) for y in np.linspace(-half, half, 30)]
+    surface = VMobject(color=color, stroke_width=5).set_points_smoothly(points)
+    hatch = VGroup(*(Line(pt, pt + np.array([0.16, -0.12, 0]), color=look().muted, stroke_width=2)
+                     for pt in points[::3]))
+    return VGroup(surface, hatch)
+
+
+def _arrow_up(x, height, color, dashed=False):
+    start, end = np.array([x, 0.0, 0.0]), np.array([x, height, 0.0])
+    if dashed:
+        line = DashedLine(start, end, color=color, stroke_width=5, dash_length=0.1)
+        line.add_tip(tip_length=0.18)
+        return line
+    return Arrow(start, end, buff=0, color=color, stroke_width=5, tip_length=0.18, max_tip_length_to_length_ratio=0.3)
+
+
+@draw("ray_diagram")
+def draw_ray_diagram(p):
+    from .optics import MIRRORS, describe, image, image_x, signed_focal
+    element, unit = p["element"], p.get("unit", "cm")
+    f = signed_focal(element, p["focal"])
+    do, ho = p["objectDistance"], p["objectHeight"]
+    result = image(element, f, do, ho)
+    di, hi = result["di"], result["hi"]
+    mirror = element in MIRRORS
+    xi = image_x(element, di)
+    marks = [-do, xi, -abs(f), abs(f)] + ([-2 * abs(f), 2 * abs(f)] if not mirror else [-2 * f])
+    left, right = min(marks + [0]) * 1.12, max(marks + [0]) * 1.12
+    if mirror:
+        right = max(right, 0.25 * (right - left))
+    else:
+        right = max(right, 0.3 * (right - left))
+    sx = 7.0 / (right - left)
+    sy = 1.35 / max(ho, abs(hi))
+    shift = -(left + right) / 2 * sx
+    at = lambda x, y: np.array([x * sx + shift, y * sy, 0.0])
+    half = 1.35 + 0.35
+    group = VGroup(Line(at(left, 0), at(right, 0), color=look().muted, stroke_width=2))
+    focal_points = [(-f, "F"), (-2 * f, "C")] if mirror else [(-abs(f), "F"), (abs(f), "F′")]
+    for x, name in focal_points:
+        group.add(Dot(at(x, 0), radius=0.05, color=look().muted),
+                  text(name, 18, look().muted).next_to(at(x, 0), DOWN, buff=0.12))
+    group.add(_element_shape(element, half, look().ink).shift(at(0, 0)))
+    group.add(_arrow_up(at(-do, 0)[0], ho * sy, look().ink),
+              text("object", 17, look().ink).next_to(at(-do, 0), DOWN, buff=0.12))
+    image_piece = VGroup(_arrow_up(at(xi, 0)[0], hi * sy, look().accent, dashed=not result["real"]),
+                         text("image", 17, look().accent).next_to(at(xi, hi), UP if hi > 0 else DOWN, buff=0.1))
+    group.add(image_piece)
+    tip = np.array([-do, ho])
+    image_tip = np.array([di, hi])  # unfolded: a mirror's rays are worked as a lens's, then reflected
+    edge = left if mirror else right
+    rays = VGroup()
+    for index, y in enumerate((ho, 0.0, hi)):
+        color = look().curves[index]
+        hit = np.array([0.0, y])
+        incoming = Line(at(*tip), at(*hit), color=color, stroke_width=3)
+        direction = image_tip - hit if result["real"] else hit - image_tip
+        if abs(direction[0]) < 1e-12:
+            continue
+        direction = direction / abs(direction[0])
+        reach = abs(edge) if not result["real"] else max(abs(edge), abs(di) * 1.08)
+        end = hit + direction * reach
+        limit = (half + 0.25) / sy  # keep rays inside the band the element spans
+        if abs(end[1]) > limit and abs(direction[1]) > 1e-12:
+            end = hit + direction * max(0.0, (limit * (1 if direction[1] > 0 else -1) - hit[1]) / direction[1])
+        if mirror:
+            end = np.array([-end[0], end[1]])
+        outgoing = Line(at(*hit), at(*end), color=color, stroke_width=3)
+        rays.add(incoming, outgoing)
+        if not result["real"]:
+            back = np.array([xi, hi])
+            rays.add(DashedLine(at(*hit), at(*back), color=color, stroke_width=2, dash_length=0.08))
+    group.add(rays)
+    summary = rich([(f"image: {describe(result, unit)}", "base")], 22, look().accent)
+    given = text(f"f = {fmt(p['focal'])} {unit}, object at {fmt(do)} {unit}", 20, look().muted)
+    body = VGroup(group, given, summary).arrange(DOWN, buff=0.35)
+    body.parts = [("image", image_piece, body), ("rays", rays, body)]
+    return body

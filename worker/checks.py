@@ -389,3 +389,9 @@ def _vsepr_shape(params):
 def _phase_diagram(params):
     from .physchem import check_phase_diagram
     return check_phase_diagram(params)
+
+
+@register("ray_diagram")
+def _ray_diagram(params):
+    from .optics import check_ray_diagram
+    return check_ray_diagram(params)
