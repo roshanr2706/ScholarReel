@@ -471,5 +471,91 @@
         "label": "restriction digest of a 4 kb plasmid"
       }
     }
+  },
+  "pedigree": {
+    "hint": "A family pedigree of up to 12 people in up to 4 generations (ids like II3; parents is [mother id, father id] in the generation above; people who married in have no parents). Set mode to the inheritance pattern being shown: the check rejects a family that rules it out (an affected child of two unaffected parents can't be autosomal dominant).",
+    "visual": {
+      "primitive": "pedigree",
+      "params": {
+        "mode": "autosomal_recessive",
+        "people": [
+          {
+            "id": "I1",
+            "sex": "male",
+            "affected": false,
+            "carrier": true,
+            "generation": 1
+          },
+          {
+            "id": "I2",
+            "sex": "female",
+            "affected": false,
+            "carrier": true,
+            "generation": 1
+          },
+          {
+            "id": "II1",
+            "sex": "female",
+            "affected": true,
+            "generation": 2,
+            "parents": [
+              "I2",
+              "I1"
+            ]
+          },
+          {
+            "id": "II2",
+            "sex": "male",
+            "affected": false,
+            "carrier": true,
+            "generation": 2,
+            "parents": [
+              "I2",
+              "I1"
+            ]
+          },
+          {
+            "id": "II3",
+            "sex": "female",
+            "affected": false,
+            "carrier": true,
+            "generation": 2
+          },
+          {
+            "id": "III1",
+            "sex": "male",
+            "affected": true,
+            "generation": 3,
+            "parents": [
+              "II3",
+              "II2"
+            ]
+          },
+          {
+            "id": "III2",
+            "sex": "female",
+            "affected": false,
+            "generation": 3,
+            "parents": [
+              "II3",
+              "II2"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "hardy_weinberg": {
+    "hint": "Hardy-Weinberg genotype frequencies from one known value: p, q, or q2 (the frequency of the recessive phenotype). It computes p, q, p², 2pq and q² and shows them as bars; find picks the one to claim (default 2pq). Say frequencies as decimals like 0.42, and set claimed when the narration states the found value.",
+    "visual": {
+      "primitive": "hardy_weinberg",
+      "params": {
+        "given": "q2",
+        "value": 0.16,
+        "find": "2pq",
+        "population": 1000,
+        "claimed": 0.48
+      }
+    }
   }
 }

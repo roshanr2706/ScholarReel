@@ -129,3 +129,87 @@ def draw_gel(p):
     body = VGroup(*items).arrange(DOWN, buff=0.35)
     body.parts = [(name, piece, body) for name, piece in parts]
     return body
+
+
+@draw("pedigree")
+def draw_pedigree(p):
+    from .genetics import ROMAN, pedigree_layout
+    people = p["people"]
+    spots, couples, sibships = pedigree_layout(people)
+    size = 0.5
+    group, parts, symbols = VGroup(), [], {}
+    for person in people:
+        x, y = spots[person["id"]]
+        shape = (Square(size) if person["sex"] == "male" else Circle(size / 2)).move_to([x, y, 0])
+        shape.set_stroke(look().ink, 3)
+        if person["affected"]:
+            shape.set_fill(look().ink, 1)
+        piece = VGroup(shape)
+        if person.get("carrier"):
+            piece.add(Dot([x, y, 0], radius=0.08, color=look().ink))
+        piece.add(text(person["id"], 16, look().muted).next_to(shape, DOWN, buff=0.1))
+        symbols[person["id"]] = shape
+        group.add(piece)
+        parts.append((person["id"], piece))
+    lines = VGroup()
+    half = size / 2
+    for a, b in couples:
+        (xa, ya), (xb, yb) = spots[a], spots[b]
+        left, right = sorted([(xa, ya), (xb, yb)])
+        lines.add(Line([left[0] + half, left[1], 0], [right[0] - half, right[1], 0], color=look().ink, stroke_width=3))
+    for (a, b), children in sibships:
+        mid_x = (spots[a][0] + spots[b][0]) / 2
+        top_y = spots[a][1]
+        bar_y = top_y - 0.85
+        xs = [spots[c][0] for c in children]
+        lines.add(Line([mid_x, top_y, 0], [mid_x, bar_y, 0], color=look().ink, stroke_width=3))
+        lines.add(Line([min(xs + [mid_x]), bar_y, 0], [max(xs + [mid_x]), bar_y, 0], color=look().ink, stroke_width=3))
+        for c in children:
+            lines.add(Line([spots[c][0], bar_y, 0], [spots[c][0], spots[c][1] + half, 0], color=look().ink, stroke_width=3))
+    group.add_to_back(lines)
+    left_edge = min(x for x, _ in spots.values()) - 0.75
+    for g in sorted({person["generation"] for person in people}):
+        y = next(spots[q["id"]][1] for q in people if q["generation"] == g)
+        group.add(text(ROMAN[g - 1], 22, look().muted).move_to([left_edge, y, 0]))
+    key = [VGroup(Square(0.26).set_fill(look().ink, 1).set_stroke(look().ink, 2), text("affected", 18, look().muted))
+           .arrange(RIGHT, buff=0.12)]
+    if any(q.get("carrier") for q in people):
+        key.append(VGroup(VGroup(Square(0.26).set_stroke(look().ink, 2), Dot(radius=0.05, color=look().ink)),
+                          text("carrier", 18, look().muted)).arrange(RIGHT, buff=0.12))
+    items = [group, VGroup(*key).arrange(RIGHT, buff=0.5)]
+    if p.get("mode"):
+        items.append(text(p["mode"].replace("_", " "), 24, look().accent))
+    if p.get("label"):
+        items.insert(0, text(p["label"], 24, look().muted))
+    body = VGroup(*items).arrange(DOWN, buff=0.4)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body
+
+
+@draw("hardy_weinberg")
+def draw_hardy_weinberg(p):
+    from .genetics import hardy_weinberg
+    values = hardy_weinberg(p["given"], p["value"])
+    find = p.get("find", "2pq")
+    head = VGroup(text(f"p = {fmt(values['p'])}", 30), text(f"q = {fmt(values['q'])}", 30)).arrange(RIGHT, buff=0.8)
+    rule = rich([("p", "base"), ("2", "sup"), (" + 2pq + q", "base"), ("2", "sup"), (" = 1", "base")], 26, look().muted)
+    bars, parts = VGroup(), []
+    for k, (key, genotype, segments) in enumerate((("p2", "AA", [("p", "base"), ("2", "sup")]),
+                                                   ("2pq", "Aa", [("2pq", "base")]),
+                                                   ("q2", "aa", [("q", "base"), ("2", "sup")]))):
+        value = values[key]
+        color = look().accent if key == find else look().muted
+        bar = Rectangle(width=1.3, height=max(0.02, 3.2 * value), stroke_width=0, fill_color=color, fill_opacity=1)
+        bar.move_to([k * 2.1, 0, 0], aligned_edge=DOWN)
+        lines = [text(fmt(value), 24, color)]
+        if p.get("population"):
+            lines.append(text(f"({fmt(round(value * p['population']))} of {fmt(p['population'])})", 16, look().muted))
+        piece = VGroup(bar, VGroup(*lines).arrange(DOWN, buff=0.06).next_to(bar, UP, buff=0.12),
+                       VGroup(rich(segments, 24), text(genotype, 20, look().muted)).arrange(DOWN, buff=0.08)
+                       .next_to([k * 2.1, 0, 0], DOWN, buff=0.15))
+        bars.add(piece)
+        parts.append((genotype, piece))
+    bars.add(Line([-1.0, 0, 0], [5.2, 0, 0], color=look().muted, stroke_width=2))
+    body = VGroup(head, rule, bars).arrange(DOWN, buff=0.45)
+    body.parts = [(name, piece, body) for name, piece in parts]
+    return body

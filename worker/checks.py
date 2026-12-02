@@ -297,3 +297,15 @@ def _sequence(params):
 def _gel(params):
     from .molbio import check_gel
     check_gel(params)
+
+
+@register("pedigree")
+def _pedigree(params):
+    from .genetics import check_pedigree
+    check_pedigree(params)
+
+
+@register("hardy_weinberg")
+def _hardy_weinberg(params):
+    from .genetics import check_hardy_weinberg
+    return check_hardy_weinberg(params)

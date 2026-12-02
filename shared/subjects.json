@@ -40,7 +40,9 @@
         "energy_diagram",
         "dimensional_analysis",
         "sequence",
-        "gel"
+        "gel",
+        "pedigree",
+        "hardy_weinberg"
       ]
     },
     "chemistry": {

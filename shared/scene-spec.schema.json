@@ -1676,6 +1676,143 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "pedigree"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "people"
+              ],
+              "properties": {
+                "people": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "sex",
+                      "affected",
+                      "generation"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4,
+                        "pattern": "^[A-Za-z0-9-]+$"
+                      },
+                      "sex": {
+                        "enum": [
+                          "male",
+                          "female"
+                        ]
+                      },
+                      "affected": {
+                        "type": "boolean"
+                      },
+                      "carrier": {
+                        "type": "boolean"
+                      },
+                      "generation": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      },
+                      "parents": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4
+                        }
+                      }
+                    }
+                  }
+                },
+                "mode": {
+                  "enum": [
+                    "autosomal_dominant",
+                    "autosomal_recessive",
+                    "x_linked_recessive",
+                    "x_linked_dominant"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primitive",
+            "params"
+          ],
+          "properties": {
+            "primitive": {
+              "const": "hardy_weinberg"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "given",
+                "value"
+              ],
+              "properties": {
+                "given": {
+                  "enum": [
+                    "p",
+                    "q",
+                    "q2"
+                  ]
+                },
+                "value": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                },
+                "find": {
+                  "enum": [
+                    "p",
+                    "q",
+                    "p2",
+                    "2pq",
+                    "q2"
+                  ]
+                },
+                "population": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000000
+                },
+                "claimed": {
+                  "type": "number"
+                }
+              }
+            }
+          }
         }
       ]
     }

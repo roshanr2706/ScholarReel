@@ -94,3 +94,114 @@ def dominant_look(cell):
     alleles = re.sub(r"[XY]", "", cell) if cell.startswith("X") else cell
     pairs = [alleles[i:i + 2] for i in range(0, len(alleles), 2)] if not cell.startswith("X") else [alleles]
     return all(any(ch.isupper() for ch in pair) for pair in pairs)
+
+
+# Pedigrees ---------------------------------------------------------------------------------------------------------
+
+ROMAN = ["I", "II", "III", "IV"]
+RULES_OUT = "which rules out"
+
+
+def check_pedigree(params):
+    people = params["people"]
+    by_id = {}
+    for person in people:
+        if person["id"] in by_id:
+            raise ValueError(f"pedigree: duplicate id '{person['id']}'")
+        by_id[person["id"]] = person
+    for person in people:
+        if person.get("carrier") and person["affected"]:
+            raise ValueError(f"pedigree: '{person['id']}' is marked both affected and carrier")
+        parents = person.get("parents")
+        if not parents:
+            continue
+        for parent in parents:
+            if parent not in by_id:
+                raise ValueError(f"pedigree: '{person['id']}' names unknown parent '{parent}'")
+            if parent == person["id"]:
+                raise ValueError(f"pedigree: '{person['id']}' can't be their own parent")
+        if sorted(by_id[p]["sex"] for p in parents) != ["female", "male"]:
+            raise ValueError(f"pedigree: the parents of '{person['id']}' must be one male and one female")
+        for parent in parents:
+            if by_id[parent]["generation"] != person["generation"] - 1:
+                raise ValueError(f"pedigree: '{person['id']}' is in generation {person['generation']}, so its parents "
+                                 f"must be in generation {person['generation'] - 1}")
+    mode = params.get("mode")
+    if mode:
+        _check_mode(people, by_id, mode)
+
+
+def _check_mode(people, by_id, mode):
+    name = mode.replace("_", " ")
+    for person in people:
+        if mode.startswith("x_linked") and person["sex"] == "male" and person.get("carrier"):
+            raise ValueError(f"pedigree: '{person['id']}' is a male carrier, {RULES_OUT} {name} (males have one X)")
+        if not person.get("parents"):
+            continue
+        mother, father = sorted((by_id[p] for p in person["parents"]), key=lambda p: p["sex"])
+        sick = person["affected"]
+        if mode in ("autosomal_dominant", "x_linked_dominant") and sick and not (mother["affected"] or father["affected"]):
+            raise ValueError(f"pedigree: '{person['id']}' is affected but neither parent is, {RULES_OUT} {name}")
+        if mode == "autosomal_recessive" and not sick and mother["affected"] and father["affected"]:
+            raise ValueError(f"pedigree: '{person['id']}' is unaffected but both parents are affected, {RULES_OUT} {name}")
+        if mode == "x_linked_recessive":
+            if sick and person["sex"] == "female" and not father["affected"]:
+                raise ValueError(f"pedigree: '{person['id']}' is an affected daughter of an unaffected father, "
+                                 f"{RULES_OUT} {name}")
+            if not sick and person["sex"] == "male" and mother["affected"]:
+                raise ValueError(f"pedigree: '{person['id']}' is an unaffected son of an affected mother, "
+                                 f"{RULES_OUT} {name}")
+        if mode == "x_linked_dominant" and not sick and person["sex"] == "female" and father["affected"]:
+            raise ValueError(f"pedigree: '{person['id']}' is an unaffected daughter of an affected father, "
+                             f"{RULES_OUT} {name}")
+
+
+def pedigree_layout(people, width=7.0, row=1.6):
+    """{id: (x, y)}, the couples and the sibships. One row per generation, top down. Children are ordered by their
+    parents' midpoint and partners who married in sit right after their partner."""
+    by_id = {p["id"]: p for p in people}
+    partner = {}
+    for person in people:
+        if person.get("parents"):
+            a, b = person["parents"]
+            partner.setdefault(a, b)
+            partner.setdefault(b, a)
+    gens = sorted({p["generation"] for p in people})
+    spots = {}
+    for g in gens:
+        members = [p["id"] for p in people if p["generation"] == g]
+        with_parents = [i for i in members if by_id[i].get("parents") and all(q in spots for q in by_id[i]["parents"])]
+        with_parents.sort(key=lambda i: sum(spots[q][0] for q in by_id[i]["parents"]) / 2)
+        order = []
+        for i in with_parents + [i for i in members if i not in with_parents]:
+            if i in order:
+                continue
+            order.append(i)
+            mate = partner.get(i)
+            if mate in members and mate not in order and mate not in with_parents:
+                order.append(mate)
+        step = min(1.3, width / max(1, len(order) - 1))
+        for k, i in enumerate(order):
+            spots[i] = ((k - (len(order) - 1) / 2) * step, -(g - gens[0]) * row)
+    couples = sorted({tuple(sorted(p["parents"])) for p in people if p.get("parents")})
+    sibships = [(pair, [p["id"] for p in people if p.get("parents") and tuple(sorted(p["parents"])) == pair])
+                for pair in couples]
+    return spots, couples, sibships
+
+
+# Hardy-Weinberg ----------------------------------------------------------------------------------------------------
+
+HW_LABELS = {"p": "p", "q": "q", "p2": "p²", "2pq": "2pq", "q2": "q²"}
+
+
+def hardy_weinberg(given, value):
+    q = {"q": value, "q2": value ** 0.5, "p": 1 - value}[given]
+    p = 1 - q
+    return {"p": p, "q": q, "p2": p * p, "2pq": 2 * p * q, "q2": q * q}
+
+
+def check_hardy_weinberg(params):
+    values = hardy_weinberg(params["given"], params["value"])
+    find = params.get("find", "2pq")
+    return {"label": HW_LABELS[find], "value": values[find], "unit": None,
+            "inputs": [v for k, v in values.items() if k != find] + [params["value"]]}
