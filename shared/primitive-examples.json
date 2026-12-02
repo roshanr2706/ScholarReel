@@ -713,5 +713,51 @@
         "phase": "0"
       }
     }
+  },
+  "titration_curve": {
+    "hint": "A monoprotic acid (acidConc M, acidVolume mL; a weak acid needs ka) titrated with a strong base (baseConc M). It solves the pH curve and marks the equivalence point and, for a weak acid, the half-equivalence point where pH = pKa. find picks which value claimed is (equivalence_ph by default; equivalence_volume is in mL).",
+    "visual": {
+      "primitive": "titration_curve",
+      "params": {
+        "acid": "weak",
+        "ka": 1.8e-05,
+        "acidConc": 0.1,
+        "acidVolume": 25,
+        "baseConc": 0.1,
+        "acidName": "acetic acid",
+        "find": "half_equivalence_ph",
+        "claimed": 4.74
+      }
+    }
+  },
+  "ice_table": {
+    "hint": "An ICE table for a balanced equilibrium (initial concentrations in M; species with (s) or (l) stay out of K). It solves for x, the shift toward products, and the equilibrium row. claimed is x in M, or, with find set to a formula, that species' equilibrium concentration.",
+    "visual": {
+      "primitive": "ice_table",
+      "params": {
+        "reactants": [
+          {
+            "coef": 1,
+            "formula": "H2",
+            "initial": 1
+          },
+          {
+            "coef": 1,
+            "formula": "I2",
+            "initial": 1
+          }
+        ],
+        "products": [
+          {
+            "coef": 2,
+            "formula": "HI",
+            "initial": 0
+          }
+        ],
+        "k": 50,
+        "find": "HI",
+        "claimed": 1.56
+      }
+    }
   }
 }

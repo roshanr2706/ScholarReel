@@ -357,3 +357,15 @@ def _energy_bars(params):
 def _oscillator(params):
     from .mechanics import check_oscillator
     check_oscillator(params)
+
+
+@register("titration_curve")
+def _titration_curve(params):
+    from .physchem import check_titration
+    return check_titration(params)
+
+
+@register("ice_table")
+def _ice_table(params):
+    from .physchem import check_ice
+    return check_ice(params)

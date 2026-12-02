@@ -71,7 +71,9 @@
         "energy_diagram",
         "dimensional_analysis",
         "field_lines",
-        "energy_bars"
+        "energy_bars",
+        "titration_curve",
+        "ice_table"
       ]
     },
     "physics": {

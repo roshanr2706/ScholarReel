@@ -267,3 +267,95 @@ def _dash(path, color, dash=0.12):
             if carry >= dash - 1e-9:
                 carry, on = 0.0, not on
     return pieces
+
+
+@draw("titration_curve")
+def draw_titration_curve(p):
+    from .physchem import titration
+    from .render_charts import chart_axes
+    result = titration(p)
+    veq, weak = result["veq"], p["acid"] == "weak"
+    find = p.get("find", "equivalence_ph")
+    group, point, _ = chart_axes({"label": "base added", "unit": "mL", "min": 0, "max": 2 * veq},
+                                 {"label": "pH", "min": 0, "max": 14}, (6.2, 4.2),
+                                 [0, veq, 2 * veq], [0, 7, 14])
+    group.add(VMobject(color=look().curves[0], stroke_width=5).set_points_as_corners(
+        [point(v, ph) for v, ph in result["curve"]]))
+    color = look().accent if find != "half_equivalence_ph" else look().ink
+    at = point(veq, result["ph_eq"])
+    equivalence = VGroup(DashedLine(point(veq, 0), at, color=look().muted, stroke_width=2),
+                         Dot(at, radius=0.09, color=color),
+                         text(f"equivalence {fmt(veq)} mL, pH {result['ph_eq']:.2f}", 19, color)
+                         .next_to(at, RIGHT, buff=0.2))
+    group.add(equivalence)
+    parts = [("equivalence", equivalence)]
+    if weak:
+        color = look().accent if find == "half_equivalence_ph" else look().ink
+        at = point(veq / 2, result["ph_half"])
+        half = VGroup(DashedLine(point(veq / 2, 0), at, color=look().muted, stroke_width=2),
+                      Dot(at, radius=0.09, color=color),
+                      text(f"pKa = {-math.log10(p['ka']):.2f}", 19, color).next_to(at, DOWN + RIGHT, buff=0.12))
+        group.add(half)
+        parts.append(("half", half))
+    name = p.get("acidName") or f"{p['acid']} acid"
+    title = text(f"{fmt(p['acidConc'])} M {name} + {fmt(p['baseConc'])} M base", 22, look().muted)
+    body = VGroup(title, group).arrange(DOWN, buff=0.3)
+    body.parts = [(word, piece, body) for word, piece in parts]
+    return body
+
+
+def equation_segments(reactants, products, arrow="⇌"):
+    from .chem import formula_segments
+    segments = []
+    for side_index, side in enumerate((reactants, products)):
+        for index, item in enumerate(side):
+            if index:
+                segments.append((" + ", "base"))
+            if item["coef"] != 1:
+                segments.append((str(item["coef"]), "base"))
+            segments += formula_segments(item["formula"])
+        if side_index == 0:
+            segments.append((f" {arrow} ", "base"))
+    return segments
+
+
+@draw("ice_table")
+def draw_ice_table(p):
+    from .physchem import solve_ice
+    x, rows = solve_ice(p["reactants"], p["products"], p["k"])
+    columns = len(rows)
+    cell_w, head_w, cell_h = min(1.45, 6.0 / columns), 1.7, 0.62
+    width = head_w + columns * cell_w
+    left, top = -width / 2, 1.0
+    grid = VGroup()
+    for r in range(5):
+        y = top - r * cell_h
+        grid.add(Line([left, y, 0], [left + width, y, 0], color=look().muted, stroke_width=3 if r == 1 else 1.5))
+    for c in range(columns + 2):
+        xpos = left + (head_w + (c - 1) * cell_w if c else 0)
+        grid.add(Line([xpos, top, 0], [xpos, top - 4 * cell_h, 0], color=look().muted, stroke_width=1.5))
+    centre = lambda r, c: [left + head_w + (c + 0.5) * cell_w, top - (r + 0.5) * cell_h, 0]
+    find = p.get("find")
+    for c, (name, *_) in enumerate(rows):
+        head = formula(name, 24, look().accent if name == find else look().ink).move_to(centre(0, c))
+        if head.width > cell_w - 0.12:
+            head.scale_to_fit_width(cell_w - 0.12)
+        grid.add(head)
+    parts = []
+    for r, label in enumerate(("initial", "change", "equilibrium"), start=1):
+        row = VGroup(text(label, 19, look().muted).move_to([left + head_w / 2, top - (r + 0.5) * cell_h, 0]))
+        for c, (name, initial, change, final) in enumerate(rows):
+            value = (initial, change, final)[r - 1]
+            if value is None:
+                shown, color = "—", look().muted
+            else:
+                shown = value if isinstance(value, str) else fmt(value)
+                color = look().accent if r == 3 and name == find else look().ink
+            row.add(text(shown, 21, color).move_to(centre(r, c)))
+        grid.add(row)
+        parts.append((label, row))
+    equation = rich(equation_segments(p["reactants"], p["products"]), 28, look().ink)
+    result = text(f"K = {fmt(p['k'])}    x = {fmt(x)} M", 26, look().accent)
+    body = VGroup(equation, grid, result).arrange(DOWN, buff=0.4)
+    body.parts = [(word, piece, body) for word, piece in parts]
+    return body
