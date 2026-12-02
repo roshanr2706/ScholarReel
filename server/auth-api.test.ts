@@ -35,7 +35,7 @@ test('login: one message for unknown or wrong, cookie flags, me and logout', asy
   assert.match(header, /SameSite=Lax/i)
   assert.doesNotMatch(header, /Secure/i)
   const body = await ok.json()
-  assert.deepEqual(Object.keys(body.user).sort(), ['canGenerate', 'id', 'isAdmin', 'username'])
+  assert.deepEqual(Object.keys(body.user).sort(), ['canGenerate', 'entitlement', 'id', 'isAdmin', 'username'])
   assert.equal(body.user.isAdmin, true)
   assert.match((await login(ADMIN.username, ADMIN.password, { 'X-Forwarded-Proto': 'https' })).headers.get('set-cookie')!, /Secure/i)
   const cookie = cookieOf(ok)!

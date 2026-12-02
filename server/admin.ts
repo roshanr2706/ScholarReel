@@ -5,6 +5,7 @@ import type { Job } from '../src/types.js'
 import { endAllSessions, httpError, userById } from './auth.js'
 import { requireAdmin } from './auth-routes.js'
 import { setConfig, toReport } from './feedback.js'
+import { topicKey } from './study-lib.js'
 
 export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
 
@@ -47,13 +48,19 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
 
   app.get('/api/admin/requests', admin, (req, res) => {
     const state = z.enum(['pending', 'approved', 'declined']).default('pending').parse(req.query.state)
-    const rows = db.sql.prepare(`SELECT r.*, u.username FROM requests r JOIN users u ON u.id = r.owner_id
+    const rows = db.sql.prepare(`SELECT r.*, u.username, q.course_code || ' · ' || q.name AS quiz_label FROM requests r
+      JOIN users u ON u.id = r.owner_id LEFT JOIN quizzes q ON q.id = r.quiz_id
       WHERE r.state=? ORDER BY r.created_at`).all(state)
+    // Requests for the same quiz topic are grouped so the admin sees how many people want it.
+    const group = (row: Record<string, unknown>) => row.quiz_id && row.topic ? `${row.quiz_id}|${topicKey(row.topic as string)}` : `#${row.id}`
+    const wants = new Map<string, number>()
+    for (const row of rows) wants.set(group(row), (wants.get(group(row)) ?? 0) + 1)
     res.json(rows.map(row => {
       const input = JSON.parse(row.input as string)
       const regen = input.kind === 'regenerate'
       return { id: row.id, title: row.title, state: row.state, username: row.username, courseCode: input.courseCode,
-        kind: regen ? 'regenerate' : 'new',
+        kind: regen ? 'regenerate' : 'new', quizLabel: (row.quiz_label as string | null) ?? undefined,
+        topic: (row.topic as string | null) ?? undefined, wantCount: wants.get(group(row)) ?? 1,
         notesPreview: regen ? (input.fixes as { action: string; change: string }[]).map(f => `${f.action === 'fix' ? 'Fix' : 'Clarify'}: ${f.change}`).join('\n')
           : String(input.rawNotes).slice(0, 300), createdAt: Number(row.created_at) }
     }))
@@ -70,7 +77,11 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const job = db.transaction(() => {
       const row = pendingRequest(req.params.id as string)
       const job = enqueue(JSON.parse(row.input as string), row.owner_id as string)!
-      db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id)
+      db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id as string)
+      // Everyone else waiting on the same quiz topic sees this reel being made.
+      if (row.quiz_id && row.topic) for (const other of db.sql.prepare("SELECT id, topic FROM requests WHERE state='pending' AND quiz_id=?").all(row.quiz_id as string))
+        if (topicKey(other.topic as string ?? '') === topicKey(row.topic as string))
+          db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), other.id as string)
       return job
     })
     res.json({ ok: true, job })

@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { Database } from './db.js'
 import { createApp } from './app.js'
 import type { FixInput } from './fix-preview.js'
+import { fakeStudyAI } from './study-ai.js'
 
 function adminFromEnv() {
   const username = process.env.ADMIN_USERNAME?.trim(), password = process.env.ADMIN_PASSWORD
@@ -20,10 +21,13 @@ const fakePlanner = process.env.SCHOLARREEL_FAKE_PLANNER === '1' && process.env.
       beats: [r.beatIndex ?? 0], reportIds: [r.id] })), notChanging: input.reports.slice(1).map(r => ({ reportIds: [r.id], reason: 'This part looks right.' })) })
   : undefined
 
+/** Local UI testing only: keyword topic matching and canned quiz cards, so no DeepSeek call is made. Ignored in production. */
+const fakeStudy = process.env.SCHOLARREEL_FAKE_STUDY_AI === '1' && process.env.NODE_ENV !== 'production' ? fakeStudyAI : undefined
+
 const admin = adminFromEnv()
 const db = new Database(resolve(process.env.DATA_DIR || 'data'))
 const app = createApp(db, { apiKey: process.env.DEEPSEEK_API_KEY, admin,
-  deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL, planFixes: fakePlanner, deepseekModel: process.env.DEEPSEEK_MODEL,
+  deepseekBaseUrl: process.env.DEEPSEEK_BASE_URL, planFixes: fakePlanner, studyAI: fakeStudy, deepseekModel: process.env.DEEPSEEK_MODEL,
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean), staticDir: resolve('dist') })
 const server = app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('ScholarReel API listening'))
 server.requestTimeout = 30 * 60 * 1000 // Allow large MP4 transfers over slower connections.

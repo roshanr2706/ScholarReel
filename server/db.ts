@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
 import type { User } from './auth.js'
 
-export interface Settings { myCourses: string[]; voice: Voice }
+export type FeedTab = 'foryou' | 'upcoming' | 'mine'
+export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[] }
 export class Database {
   readonly sql: DatabaseSync
   constructor(readonly dataDir: string) {
@@ -24,10 +25,16 @@ export class Database {
     add('videos', 'removed_at', 'INTEGER')
     add('jobs', 'owner_id', 'TEXT')
     add('videos', 'replaced_by', 'TEXT')
+    add('requests', 'quiz_id', 'TEXT')
+    add('requests', 'topic', 'TEXT')
     this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
       CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
       BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)
   }
+  private background = new Set<Promise<unknown>>()
+  /** Background work (quiz cards) that tests and shutdown can wait for. */
+  track(promise: Promise<unknown>) { this.background.add(promise); void promise.finally(() => this.background.delete(promise)) }
+  async settle() { while (this.background.size) await Promise.allSettled([...this.background]) }
   close() { this.sql.close() }
   courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }

@@ -139,4 +139,74 @@ CREATE TABLE IF NOT EXISTS fix_previews (
   used_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS fix_previews_video ON fix_previews(video_id, created_at);
+CREATE TABLE IF NOT EXISTS quizzes (
+  id TEXT PRIMARY KEY,
+  course_code TEXT NOT NULL,
+  term TEXT NOT NULL,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  date TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (course_code, term, name_key)
+);
+CREATE TABLE IF NOT EXISTS quiz_members (
+  quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date_vote TEXT,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (quiz_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS quiz_members_user ON quiz_members(user_id);
+CREATE TABLE IF NOT EXISTS classifications (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('notes','save','card','tag')),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, video_id, quiz_id)
+);
+CREATE INDEX IF NOT EXISTS classifications_quiz ON classifications(quiz_id, video_id);
+CREATE TABLE IF NOT EXISTS quiz_topics (
+  quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  topic TEXT NOT NULL,
+  topic_key TEXT NOT NULL,
+  added_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (quiz_id, topic_key)
+);
+CREATE TABLE IF NOT EXISTS topic_reels (
+  quiz_id TEXT NOT NULL,
+  topic_key TEXT NOT NULL,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  PRIMARY KEY (quiz_id, topic_key, video_id),
+  FOREIGN KEY (quiz_id, topic_key) REFERENCES quiz_topics(quiz_id, topic_key) ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE TABLE IF NOT EXISTS quiz_cards (
+  id TEXT PRIMARY KEY,
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  beat_index INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('mc','tf','short')),
+  prompt TEXT NOT NULL,
+  choices TEXT,
+  answer TEXT NOT NULL,
+  explanation TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS quiz_cards_video ON quiz_cards(video_id);
+CREATE TABLE IF NOT EXISTS card_runs (
+  video_id TEXT PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN ('running','done','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_reviews (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES quiz_cards(id) ON DELETE CASCADE,
+  streak INTEGER NOT NULL DEFAULT 0,
+  due_at INTEGER NOT NULL,
+  retired INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, card_id)
+);
 PRAGMA user_version = 1;

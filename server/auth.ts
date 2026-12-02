@@ -10,7 +10,7 @@ export interface User {
   /** Stored as limits so plans and quotas can come later; today the UI only sets null (unlimited) or 0. */
   limits: { generationsPerDay: number | null }
   disabled: boolean
-  settings: { myCourses: string[]; voice: Voice }
+  settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[] }
   createdAt: number
   lastActiveAt: number | null
 }
@@ -119,7 +119,7 @@ export function ensureAdmin(db: Database, username: string, password: string): U
   })
 }
 
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() }
+export const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() }
 
 /** The one permission check. Plans and quotas later only change the limits it reads. */
 export function can(db: Database, user: User, action: 'generate' | 'admin'): boolean {
@@ -130,4 +130,15 @@ export function can(db: Database, user: User, action: 'generate' | 'admin'): boo
   if (limit <= 0) return false
   const used = Number(db.sql.prepare('SELECT COUNT(*) n FROM jobs WHERE owner_id=? AND created_at>=?').get(user.id, startOfToday())!.n)
   return used < limit
+}
+
+export type Entitlement = 'generate' | 'request' | 'upgrade' | 'none'
+/**
+ * What a "make this reel" button may offer. Every plan today can at least request, so `upgrade` is only the hook
+ * for paid tiers later. Generation also needs the server's API key.
+ */
+export function entitlement(db: Database, user: User, generationEnabled: boolean): Entitlement {
+  if (user.disabled) return 'none'
+  if (generationEnabled && can(db, user, 'generate')) return 'generate'
+  return 'request'
 }

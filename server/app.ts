@@ -11,6 +11,8 @@ import { can, ensureAdmin, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
 import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
+import { moveStudyLinks, mountStudyRoutes, quizRow } from './study.js'
+import { deepseekStudyAI, type StudyAI } from './study-ai.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
 const courseCode = z.string().transform((s, ctx) => {
@@ -18,8 +20,11 @@ const courseCode = z.string().transform((s, ctx) => {
   if (!code) { ctx.addIssue({ code: 'custom', message: 'Enter a course code like CPSC 221.' }); return z.NEVER }
   return code
 })
+/** Metadata only: the quiz and topic a reel is made for. The worker never reads it, so it never reaches a prompt. */
+const studyFor = z.object({ quizId: z.string().min(1).max(64), topic: z.string().trim().min(1).max(80).optional() }).strict()
 const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
-  rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional() })
+  rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional(),
+  studyFor: studyFor.optional() })
 const fixReport = z.object({ kind: z.string(), sentence: z.string().optional(), note: z.string(), reply: z.string().optional() })
 /** A "regenerate with fixes" job: the worker rewrites only these beats of the source reel's script. */
 export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoId: z.string().min(1), courseCode, courseTitle: z.string().default(''),
@@ -27,7 +32,8 @@ export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoI
   fixes: z.array(z.object({ action: z.enum(['fix', 'clarify']), change: z.string().min(1).max(200),
     beats: z.array(z.number().int().min(0)).min(1), reports: z.array(fixReport) })).min(1).max(20) })
 export type RegenInput = z.infer<typeof regenInput>
-const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional() }).strict()
+const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional(),
+  hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional() }).strict()
 
 const titleOf = (notes: string) =>
   (notes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
@@ -37,6 +43,8 @@ export interface AppOptions {
   admin?: { username: string; password: string }
   /** DeepSeek settings for the fix preview; tests pass planFixes instead. */
   deepseekBaseUrl?: string; deepseekModel?: string; planFixes?: PlanFixes
+  /** Topic matching and quiz cards; tests pass stubs. */
+  studyAI?: StudyAI
 }
 
 export function createApp(db: Database, options: AppOptions = {}) {
@@ -60,7 +68,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const capabilities = () => ({ generationEnabled: Boolean(options.apiKey?.trim()),
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
-    myCourses: user.settings.myCourses, voice: user.settings.voice,
+    myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [],
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
@@ -76,6 +84,9 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.use('/api', gate)
   app.use('/media', gate)
   mountSessionAuthRoutes(app, db, generationEnabled)
+  const key = options.apiKey?.trim()
+  const study = mountStudyRoutes(app, db, { generationEnabled: () => capabilities().generationEnabled,
+    studyAI: options.studyAI ?? (key ? deepseekStudyAI({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : {}) })
   app.get('/api/state', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot(fresh(req))) })
   app.get('/api/settings', (req, res) => res.json({ ...fresh(req).settings, courses: db.courses() }))
   app.put('/api/settings', (req, res) => {
@@ -114,6 +125,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const enqueue = (raw: unknown, ownerId: string) => {
     const regen = (raw as { kind?: string })?.kind === 'regenerate'
     const input: z.infer<typeof jobInput> | RegenInput = regen ? regenInput.parse(raw) : jobInput.parse(raw)
+    if ('studyFor' in input && input.studyFor && !quizRow(db, input.studyFor.quizId)) throw Object.assign(new Error('That quiz no longer exists.'), { status: 400 })
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
@@ -135,12 +147,13 @@ export function createApp(db: Database, options: AppOptions = {}) {
   })
   app.post('/api/requests', (req, res) => {
     const input = jobInput.parse(req.body)
+    if (input.studyFor && !quizRow(db, input.studyFor.quizId)) { res.status(400).json({ error: 'That quiz no longer exists.' }); return }
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const waiting = Number(db.sql.prepare("SELECT COUNT(*) n FROM requests WHERE owner_id=? AND state='pending'").get(req.user!.id)!.n)
       if (waiting >= 5) throw Object.assign(new Error('You already have 5 requests waiting.'), { status: 429 })
-      db.sql.prepare("INSERT INTO requests (id,owner_id,input,title,state,created_at) VALUES (?,?,?,?,'pending',?)")
-        .run(id, req.user!.id, JSON.stringify(input), titleOf(input.rawNotes), now)
+      db.sql.prepare("INSERT INTO requests (id,owner_id,input,title,state,created_at,quiz_id,topic) VALUES (?,?,?,?,'pending',?,?,?)")
+        .run(id, req.user!.id, JSON.stringify(input), titleOf(input.rawNotes), now, input.studyFor?.quizId ?? null, input.studyFor?.topic ?? null)
     })
     res.status(202).json(requestsOf(db, req.user!.id).find(r => r.id === id))
   })
@@ -186,8 +199,10 @@ export function createApp(db: Database, options: AppOptions = {}) {
         db.sql.prepare("UPDATE reports SET state='addressed', addressed_in=? WHERE video_id=? AND state IN ('open','closed') AND kind<>'mispronounced'").run(video.id, old)
         db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(video.id, old)
         db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(old)
+        moveStudyLinks(db, old, video.id)
       }
     })
+    study.onPublished(video.id)
     res.json(seen(req))
   })
   app.delete('/api/videos/:id', (req, res) => {
@@ -203,6 +218,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
         db.sql.prepare('UPDATE videos SET replaced_by=NULL WHERE id=?').run(old.id)
         db.sql.prepare('INSERT OR IGNORE INTO user_reactions SELECT user_id, ?, kind FROM user_reactions WHERE video_id=?').run(old.id, req.params.id)
         db.sql.prepare('DELETE FROM user_reactions WHERE video_id=?').run(req.params.id)
+        moveStudyLinks(db, req.params.id as string, old.id)
         db.sql.prepare("UPDATE reports SET state=CASE WHEN reply IS NULL THEN 'open' ELSE 'closed' END, addressed_in=NULL WHERE video_id=? AND addressed_in=?")
           .run(old.id, req.params.id)
       }
@@ -212,15 +228,17 @@ export function createApp(db: Database, options: AppOptions = {}) {
   for (const kind of ['like', 'save'] as const) app.post(`/api/videos/:id/${kind}`, (req, res) => {
     if (!seen(req)) { res.status(404).json({ error: 'Video not found.' }); return }
     const userId = req.user!.id
+    // A save made while studying carries the quiz, which counts as a vote for it.
+    const quizId = typeof req.body?.quizId === 'string' ? req.body.quizId as string : undefined
     db.transaction(() => {
       const removed = db.sql.prepare('DELETE FROM user_reactions WHERE user_id=? AND video_id=? AND kind=?').run(userId, req.params.id, kind)
       if (!removed.changes) db.sql.prepare('INSERT INTO user_reactions VALUES (?,?,?)').run(userId, req.params.id, kind)
+      if (!removed.changes && kind === 'save') study.onSaved(userId, req.params.id as string, quizId)
       // A person either likes or dislikes a reel, never both.
       if (!removed.changes && kind === 'like') db.sql.prepare('DELETE FROM dislikes WHERE user_id=? AND video_id=?').run(userId, req.params.id)
     })
     res.json({ active: db.reactionsOf(userId, kind).includes(req.params.id as string) })
   })
-  const key = options.apiKey?.trim()
   mountFeedbackRoutes(app, db, { generation: capabilities, enqueue, mayGenerate: user => can(db, user, 'generate'),
     planFixes: options.planFixes ?? (key ? deepseekPlanner({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : undefined) })
   app.get('/media/:file', (req, res) => {
@@ -240,7 +258,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
     if (error instanceof z.ZodError) { res.status(400).json({ error: error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ') }); return }
     const status = Number((error as { status?: number })?.status) || 500
     if (status >= 500) console.error(error instanceof Error ? error.message : 'Server error')
-    res.status(status).json({ error: status >= 500 ? 'The backend could not complete the request.' : (error as Error).message })
+    const suggestion = (error as { suggestion?: unknown })?.suggestion
+    res.status(status).json({ error: status >= 500 ? 'The backend could not complete the request.' : (error as Error).message, ...(suggestion ? { suggestion } : {}) })
   })
   return app
 }
