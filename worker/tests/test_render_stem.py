@@ -187,6 +187,15 @@ class RenderStemTests(unittest.TestCase):
         self.assertAlmostEqual(turns[0], 0.3 * first, delta=1 / 30 + 0.5)  # a frame, plus the intro the stub counts
         self.assertEqual(str(screen.caption.original_text).replace(chr(10), " "), pages[1])
 
+    def test_every_part_leaves_its_body_when_detached(self):  # a pedigree's parents never appeared in a live reel
+        from worker.prompting import EXAMPLES
+        from worker.render_spec import _detach, primitive
+        for name, example in EXAMPLES.items():
+            body = primitive(example["visual"])
+            for key, mobject, parent in _detach(body):
+                self.assertFalse(any(mobject is m for m in body.get_family()), f"{name}: {key} is still in the body")
+                self.assertTrue(any(parent is m for m in body.get_family()), f"{name}: {key} goes back outside the body")
+
     def test_caption_has_one_glyph_per_letter(self):  # review: fi/fl ligatures shifted the karaoke highlight
         from worker.looks import LOOKS, use_look
         from worker.render_spec import _caption_words, caption_mobject

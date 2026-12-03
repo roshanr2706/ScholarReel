@@ -261,8 +261,12 @@ def _detach(body):
     out = []
     for label, mobject, container in list(getattr(body, "parts", None) or []):
         mobject.key = getattr(mobject, "key", label)
-        container.remove(mobject)
-        out.append((mobject.key, mobject, container))
+        # Many primitives name the whole body as a part's container while the part sits deeper (a pedigree's people
+        # are in a group inside it). Removing it from the wrong parent did nothing, so the part stayed in the body,
+        # faded in twice at once, and a part shown from the start never appeared. Take it from its real parent.
+        parent = next((m for m in container.get_family() if mobject in m.submobjects), container)
+        parent.remove(mobject)
+        out.append((mobject.key, mobject, parent))
     return out
 
 
