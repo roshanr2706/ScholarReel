@@ -91,6 +91,9 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
   app.post('/api/admin/requests/:id/approve', admin, (req, res) => {
     const job = db.transaction(() => {
       const row = pendingRequest(req.params.id as string)
+      const input = JSON.parse(row.input as string)
+      if (input.kind === 'regenerate' && !db.sql.prepare('SELECT 1 FROM videos WHERE id=? AND removed_at IS NULL AND replaced_by IS NULL').get(input.sourceVideoId))
+        throw httpError(409, 'The reel this fixes was removed or already has a newer version.')
       const job = enqueue(JSON.parse(row.input as string), row.owner_id as string)!
       db.sql.prepare("UPDATE requests SET state='approved', job_id=?, decided_at=? WHERE id=?").run(job.id, Date.now(), row.id as string)
       // Everyone else waiting on the same quiz topic sees this reel being made.
@@ -141,7 +144,7 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
   app.post('/api/admin/reports/:id/close', admin, (req, res) => {
     const { reason } = z.object({ reason: z.string().trim().max(500).optional() }).parse(req.body ?? {})
     const done = db.sql.prepare(`UPDATE reports SET state='closed', reply=COALESCE(?, reply), reply_by=CASE WHEN ? IS NULL THEN reply_by ELSE ? END,
-      closed_at=? WHERE id=? AND state='open'`).run(reason || null, reason || null, req.user!.username, Date.now(), req.params.id as string)
+      closed_at=? WHERE id=? AND state='open' AND kind='mispronounced'`).run(reason || null, reason || null, req.user!.username, Date.now(), req.params.id as string)
     if (!done.changes) throw httpError(404, 'Report not found.')
     res.json({ ok: true })
   })

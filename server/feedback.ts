@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { Database } from './db.js'
 import type { Job, ReportView, Video } from '../src/types.js'
 import { requestsOf } from './admin.js'
+import { regenInput } from './app.js'
 import { userById } from './auth.js'
 
 export const REPORT_KINDS = ['wrong_fact', 'confusing', 'mispronounced', 'visual'] as const
@@ -110,11 +111,16 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     if (!video) return fail(res, 404, 'Video not found.')
     if (video.authorId === req.user!.id) return fail(res, 403, "You can't report your own reel.")
     if (video.status !== 'published') return fail(res, 409, 'Only posted reels can be reported.')
+    if (video.replacedBy) return fail(res, 409, 'This reel has a newer version. Report problems there.')
     const input = reportInput.parse(req.body)
     let pin: { sentence_index: number | null; beat_index: number | null; sentence: string | null; at_sec: number | null }
     if (video.origin === 'upload') {
       if (input.atSec === undefined) return fail(res, 400, 'Pick the moment in the video.')
       pin = { sentence_index: null, beat_index: null, sentence: null, at_sec: input.atSec }
+      // No sentence to pin a unique index on, so one open report per person within 2 seconds. The handler is synchronous
+      // up to the insert, so a double tap can't slip between this check and it.
+      if (db.sql.prepare("SELECT 1 FROM reports WHERE video_id=? AND user_id=? AND state='open' AND ABS(at_sec-?)<2")
+        .get(video.id, req.user!.id, input.atSec)) return fail(res, 409, 'You already reported this moment.')
     } else {
       const row = input.sentenceIndex === undefined ? undefined : video.sayRows?.[input.sentenceIndex]
       if (!row) return fail(res, 400, 'Pick the sentence that has the problem.')
@@ -161,12 +167,16 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     const recent = Number(db.sql.prepare('SELECT COUNT(*) n FROM fix_previews WHERE video_id=? AND created_at>?').get(video.id, Date.now() - DAY_MS)!.n)
     if (recent >= PREVIEWS_PER_DAY) return fail(res, 429, `You've previewed fixes ${PREVIEWS_PER_DAY} times today. Try again tomorrow.`)
     const input = fixInputOf(db, video)
+    // Hold the slot before the slow call, so previews fired at once can't all pass the count. A failure gives it back.
+    const id = randomUUID()
+    db.sql.prepare("INSERT INTO fix_previews (id,video_id,user_id,result,created_at) VALUES (?,?,?,'',?)").run(id, video.id, req.user!.id, Date.now())
     let result
     try { result = toPreview(await options.planFixes(input), input) }
-    catch { return fail(res, 502, "The fix preview didn't work. Try again.") }
-    const id = randomUUID()
-    db.sql.prepare('INSERT INTO fix_previews (id,video_id,user_id,result,created_at) VALUES (?,?,?,?,?)')
-      .run(id, video.id, req.user!.id, JSON.stringify(result), Date.now())
+    catch {
+      db.sql.prepare('DELETE FROM fix_previews WHERE id=?').run(id)
+      return fail(res, 502, "The fix preview didn't work. Try again.")
+    }
+    db.sql.prepare('UPDATE fix_previews SET result=? WHERE id=?').run(JSON.stringify(result), id)
     res.json({ id, ...result })
   })
 
@@ -174,7 +184,7 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     const video = seen(req)
     if (!video) return fail(res, 404, 'Video not found.')
     const body = z.object({ previewId: z.string(), items: z.array(z.string()).max(50) }).parse(req.body)
-    const row = db.sql.prepare('SELECT result FROM fix_previews WHERE id=? AND video_id=? AND user_id=? AND used_at IS NULL AND created_at>?')
+    const row = db.sql.prepare("SELECT result FROM fix_previews WHERE id=? AND video_id=? AND user_id=? AND used_at IS NULL AND result != '' AND created_at>?")
       .get(body.previewId, video.id, req.user!.id, Date.now() - DAY_MS)
     if (!row) return fail(res, 404, 'Preview not found.')
     if (!body.items.length) return fail(res, 400, 'Pick at least one change.')
@@ -186,10 +196,10 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     const reports = new Map(fixInputOf(db, video).reports.map(r => [r.id, r]))
     const sourceJob = db.sql.prepare('SELECT input FROM jobs WHERE video_id=? ORDER BY created_at LIMIT 1').get(video.id)
     const user = userById(db, req.user!.id)!
-    const input = { kind: 'regenerate', sourceVideoId: video.id, courseCode: video.courseCode, courseTitle: '',
+    const input = regenInput.parse({ kind: 'regenerate', sourceVideoId: video.id, courseCode: video.courseCode, courseTitle: '',
       voice: sourceJob ? JSON.parse(sourceJob.input as string).voice : user.settings.voice, hookStyle: video.hookStyle, title: video.title,
       fixes: picked.map(item => ({ action: item!.action, change: item!.change, beats: item!.beats,
-        reports: item!.reportIds.flatMap(id => { const r = reports.get(id); return r ? [{ kind: r.kind, sentence: r.sentence, note: r.note, reply: r.reply }] : [] }) })) }
+        reports: item!.reportIds.flatMap(id => { const r = reports.get(id); return r ? [{ kind: r.kind, sentence: r.sentence, note: r.note, reply: r.reply }] : [] }) })) })
     const direct = options.generation().generationEnabled && options.mayGenerate(user)
     const result = db.transaction(() => {
       db.sql.prepare('UPDATE fix_previews SET used_at=? WHERE id=?').run(Date.now(), body.previewId)

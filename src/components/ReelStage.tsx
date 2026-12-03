@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, Volume2, VolumeX } from 'lucide-react'
+import { FastForward, Lock, Play, Volume2, VolumeX } from 'lucide-react'
 import type { Video } from '../types'
 import { beatIndexAt, sentences, totalDuration } from '../lib/engine'
 import { apiUrl } from '../lib/api'
@@ -30,21 +30,61 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
   const [playing, setPlaying] = useState(true)
   const [muted, setMuted] = useState(true)
   const [t, setT] = useState(0)
+  // Hold the right side for 2x; while holding, drag down to keep it. Tap the pill to go back to 1x.
+  const [fast, setFast] = useState<'off' | 'held' | 'locked'>('off')
+  const rate = fast === 'off' ? 1 : 2
+  const hold = useRef<{ timer: number; x: number; y: number; active: boolean } | null>(null)
+  const skipClick = useRef(false)
+  useEffect(() => { if (ref.current) ref.current.playbackRate = rate }, [rate, hasMp4])
 
   // Clock for the timeline preview.
   useEffect(() => {
     if (hasMp4 || !playing || video.mediaUrl || video.measured) return
     let last = performance.now()
     let raf = requestAnimationFrame(function tick(now) {
-      const dt = (now - last) / 1000
+      const dt = ((now - last) / 1000) * rate
       last = now
       setT((prev) => (prev + dt >= total ? 0 : prev + dt))
       raf = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(raf)
-  }, [hasMp4, playing, total, video.mediaUrl, video.measured])
+  }, [hasMp4, playing, total, video.mediaUrl, video.measured, rate])
+
+  const HOLD_MS = 350, LOCK_DRAG_PX = 60
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    skipClick.current = false
+    if (!e.isPrimary || e.button !== 0) return
+    const box = e.currentTarget.getBoundingClientRect()
+    if (e.clientX < box.left + box.width * 0.6) return
+    const start = { x: e.clientX, y: e.clientY, active: false, timer: 0 }
+    start.timer = window.setTimeout(() => {
+      start.active = true
+      setFast(f => (f === 'locked' ? f : 'held'))
+    }, HOLD_MS)
+    hold.current = start
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const h = hold.current
+    if (!h) return
+    if (!h.active) {
+      // Moving before the hold kicks in is a swipe, not a hold.
+      if (Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) { clearTimeout(h.timer); hold.current = null }
+      return
+    }
+    if (e.clientY - h.y > LOCK_DRAG_PX) setFast('locked')
+  }
+  const endHold = () => {
+    const h = hold.current
+    hold.current = null
+    if (!h) return
+    clearTimeout(h.timer)
+    if (!h.active) return
+    skipClick.current = true
+    setFast(f => (f === 'locked' ? f : 'off'))
+  }
 
   const togglePlay = () => {
+    if (skipClick.current) { skipClick.current = false; return }
     const el = ref.current
     if (hasMp4 && el) {
       if (el.paused) void el.play().catch(() => {})
@@ -72,8 +112,16 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
 
   return (
     <div
-      className="relative h-full w-full cursor-pointer select-none overflow-hidden rounded-[28px] bg-canvas shadow-[0_20px_60px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/10"
+      className="relative h-full w-full cursor-pointer touch-none select-none overflow-hidden rounded-[28px] bg-canvas shadow-[0_20px_60px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/10"
       onClick={togglePlay}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endHold}
+      onPointerCancel={endHold}
+      onContextMenu={(e) => e.preventDefault()}
+      // A hold (and its drag down) must not also swipe to another reel.
+      onTouchMove={(e) => { if (hold.current?.active) e.stopPropagation() }}
+      onTouchEnd={(e) => { if (hold.current?.active || skipClick.current) e.stopPropagation() }}
       role="button"
       aria-label={playing ? 'Pause' : 'Play'}
     >
@@ -109,6 +157,19 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
           </div>
           <div className="h-10" />
         </div>
+      )}
+
+      {fast !== 'off' && (
+        <button
+          type="button"
+          className="absolute left-1/2 top-3 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-sm font-extrabold text-white ring-1 ring-white/20 backdrop-blur-md"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); setFast('off') }}
+          aria-label={fast === 'locked' ? 'Playing at 2x. Tap to go back to normal speed' : 'Playing at 2x'}
+        >
+          {fast === 'locked' ? <Lock className="h-3.5 w-3.5" /> : <FastForward className="h-3.5 w-3.5 fill-white" />}
+          2×{fast === 'locked' ? ' locked' : ' · drag down to lock'}
+        </button>
       )}
 
       {!playing && (
