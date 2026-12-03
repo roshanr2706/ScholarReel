@@ -26,6 +26,22 @@ def _wav(seconds, rate):
 
 
 @unittest.skipIf(sf is None, "numpy/soundfile not installed")
+class StreamedWavTests(unittest.TestCase):
+    """A server that streams its WAV never fills in the data length; every byte to the end is still the audio."""
+    def test_unfilled_lengths_read_every_sample(self):
+        honest = _wav(0.5, 24000)
+        data_at = honest.index(b"data")
+        for size in (b"\x00\x00\x00\x00", b"\xff\xff\xff\xff"):
+            with self.subTest(size=size):
+                audio, rate = voice._streamed_wav(honest[:data_at + 4] + size + honest[data_at + 8:])
+                self.assertEqual((rate, len(audio)), (24000, 12000))
+
+    def test_honest_files_are_left_to_soundfile(self):
+        self.assertIsNone(voice._streamed_wav(_wav(0.5, 24000)))
+        self.assertIsNone(voice._streamed_wav(b"not a wav"))
+
+
+@unittest.skipIf(sf is None, "numpy/soundfile not installed")
 class RemoteVoiceTests(unittest.TestCase):
     def setUp(self):
         self.requests = []
@@ -92,7 +108,7 @@ class RemoteVoiceTests(unittest.TestCase):
         self.assertEqual(auth, "Bearer test-only")
         self.assertEqual(body["voice"], "am_adam")
         self.assertEqual(body["response_format"], "wav")
-        self.assertEqual(body["input"], "M E S I keeps caches coherent.")
+        self.assertEqual(body["input"], "[M](/ˈɛm/) [E](/ˈi/) [S](/ˈɛs/) I keeps caches coherent.")
 
     def test_pronunciations_rewrite_the_spoken_text(self):
         import sqlite3

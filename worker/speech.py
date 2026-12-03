@@ -36,9 +36,25 @@ SYMBOLS = {"≥": "greater than or equal to", "≤": "less than or equal to", "�
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 SUPERSCRIPTS = {"²": "^2", "³": "^3"}
 LETTER_A = "[A](/ˈA/)"
+# Fixed sounds for every capital letter said on its own. Kokoro guessed at them: "R A X" lost its A to "uh" and a run
+# like "F F F F F" came out as three F's. I is left out: the pronoun and the letter sound the same.
+LETTER_PHONEMES = {
+    "A": "ˈA", "B": "bˈi", "C": "sˈi", "D": "dˈi", "E": "ˈi", "F": "ˈɛf", "G": "ʤˈi", "H": "ˈAʧ", "J": "ʤˈA",
+    "K": "kˈA", "L": "ˈɛl", "M": "ˈɛm", "N": "ˈɛn", "O": "ˈO", "P": "pˈi", "Q": "kjˈu", "R": "ˈɑɹ", "S": "ˈɛs",
+    "T": "tˈi", "U": "jˈu", "V": "vˈi", "W": "dˈʌbəlju", "X": "ˈɛks", "Y": "wˈI", "Z": "zˈi"}
 # Words after which a capital A is a name ("A and B", "A thru E", "A gives B"), never the article.
 _AFTER_LETTER = {"and", "or", "to", "thru", "through", "is", "was", "has", "are", "versus", "vs", "wins", "loses",
                  "gives", "becomes", "plus", "minus", "times", "over", "equals", "then"}
+# A lower-case a is the maths variable only before these ("a is two to the fifth"); "a plus sign" stays the article.
+_AFTER_VARIABLE = {"and", "or", "is", "was", "equals", "squared", "cubed", "becomes", "versus", "vs"}
+_ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+# A four-digit number is a year only in a year's company: "in 1988," or "from 1965 to 1975".
+_YEAR_END = (r"(?=\s*(?:[.,;:!?)]|$|\s+(?:the|when|it|he|she|they|we|a|an)\b"
+             r"|\s+(?:and|to|through|thru)\b(?!\s+\d)))")  # "from 1200 to 1300 joules" is no year
+_YEAR = re.compile(r"\b(in|since|until|till|from|before|after|around|circa|year)\s+(1[1-9]\d\d)" + _YEAR_END, re.I)
+_YEARS = re.compile(r"\b(from|between)\s+(1[1-9]\d\d)\s+(to|and|through|thru)\s+(1[1-9]\d\d)" + _YEAR_END, re.I)
 _GENETICS = re.compile(r"\b(?:alleles?|dominant|recessive|genotypes?|gametes?|heterozygous|homozygous)\b", re.I)
 
 
@@ -88,6 +104,22 @@ def _is_genotype(token):
     return token not in ("II", "pH") and all(p[0].lower() == p[1].lower() for p in pairs)
 
 
+def _two_digits(n):
+    return _ONES[n] if n < 20 else _TENS[n // 10] + (f"-{_ONES[n % 10]}" if n % 10 else "")
+
+
+def _year(n):
+    """1988 -> "nineteen eighty-eight"; Kokoro said "nineteen hundred eighty-eight"."""
+    high, low = divmod(n, 100)
+    tail = "hundred" if low == 0 else f"oh {_ONES[low]}" if low < 10 else _two_digits(low)
+    return f"{_two_digits(high)} {tail}"
+
+
+def years(text):
+    text = _YEARS.sub(lambda m: f"{m[1]} {_year(int(m[2]))} {m[3]} {_year(int(m[4]))}", text)
+    return _YEAR.sub(lambda m: f"{m[1]} {_year(int(m[2]))}", text)
+
+
 def _is_article(text, start, end):
     """A capital or lower-case a that opens a clause and comes before an ordinary word or number is the article."""
     opens = start == 0 or re.search(r"[.!?:;,\"(]\s*$", text[:start])
@@ -122,9 +154,22 @@ def _genotypes(text):
 
 def letter_a(text):
     """Kokoro reads a capital A that opens a clause as the article ("9, A thru E" -> "9, uh thru E"). Mark every
-    capital A that isn't an article with the letter's phonemes."""
-    return re.sub(r"(?<![\w\[/-])A(?![\w\]'/-])",
-                  lambda m: "A" if _is_article(text, m.start(), m.end()) else LETTER_A, text)
+    capital A that isn't an article with the letter's phonemes. A lower-case a is marked only where it is plainly the
+    maths variable ("a is two to the fifth" was "uh is")."""
+    def say(match):
+        if match[0] == "a":
+            after = text[match.end():]
+            word = re.match(r"\s+(\w+)", after)
+            variable = (word[1].lower() in _AFTER_VARIABLE) if word else re.match(r"\s*(?:[.,;:!?]|$)", after)
+            return "[a](/ˈA/)" if variable else "a"
+        return "A" if _is_article(text, match.start(), match.end()) else LETTER_A
+    return re.sub(r"(?<![\w\[/-])[Aa](?![\w\]'’/-])", say, text)
+
+
+def letters(text):
+    """Every capital letter said on its own gets fixed phonemes ("R A X", "F F F F F"); A follows letter_a's rules."""
+    text = letter_a(text)
+    return re.sub(r"(?<![\w\[/-])([B-HJ-Z])(?![\w\]'’/-])", lambda m: f"[{m[1]}](/{LETTER_PHONEMES[m[1]]}/)", text)
 
 
 def hex_digits(text):
@@ -140,6 +185,7 @@ def hex_digits(text):
 
 def speakable(text):
     text = hex_digits(re.sub(r"0x([0-9a-fA-F]+)", r"hex \1", text))  # before units read 3A as amps
+    text = years(text)
     text = text.translate(SUBSCRIPTS)
     text = re.sub(r"(?<=[A-Za-z])_(?=[A-Za-z0-9])", " ", text)  # F_net, mu_k, v_0
     for mark, caret in SUPERSCRIPTS.items():

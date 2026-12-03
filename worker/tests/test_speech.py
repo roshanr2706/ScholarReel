@@ -4,9 +4,10 @@ import unittest
 
 from worker.engine import apply_say_table
 from worker.numbers import quantities, ratios
-from worker.speech import speakable
+from worker.speech import LETTER_PHONEMES, speakable
 
 A = "[A](/ˈA/)"
+L = lambda c: f"[{c}](/{LETTER_PHONEMES[c]}/)"
 
 
 class SpeakableTests(unittest.TestCase):
@@ -17,8 +18,8 @@ class SpeakableTests(unittest.TestCase):
 
     def test_units_after_a_number_are_words(self):
         self.check([("Speed is 3 m/s.", "Speed is 3 meters per second."),
-                    ("a is 9.8 m/s^2 here", "a is 9.8 meters per second squared here"),
-                    ("a is 9.8 m/s² here", "a is 9.8 meters per second squared here"),
+                    ("a is 9.8 m/s^2 here", "[a](/ˈA/) is 9.8 meters per second squared here"),
+                    ("a is 9.8 m/s² here", "[a](/ˈA/) is 9.8 meters per second squared here"),
                     ("Lift 5 kg.", "Lift 5 kilograms."), ("Lift 1 kg.", "Lift 1 kilogram."),
                     ("It takes 100 ms", "It takes 100 milliseconds"), ("Add 10 mL of 2.5 mol/L acid",
                                                                        "Add 10 milliliters of 2.5 moles per liter acid"),
@@ -28,7 +29,7 @@ class SpeakableTests(unittest.TestCase):
                     ("A 4 m² room", "A 4 square meters room"), ("Light at 500 nm", "Light at 500 nanometers")])
 
     def test_underscored_names_are_spaced(self):  # F_net, v_0, mu_k
-        self.check([("F_net equals m a", "F net equals m a"), ("mu_k is 0.2", "mu k is 0.2"),
+        self.check([("F_net equals m a", "F net equals m [a](/ˈA/)"), ("mu_k is 0.2", "mu k is 0.2"),
                     ("from v_0 up", "from v 0 up")])
 
     def test_unit_letters_without_a_number_are_left_alone(self):
@@ -88,10 +89,46 @@ class HexTests(unittest.TestCase):
     """Kokoro read "hex 00 40 3A 7C" as "hex forty three A seven C" and "hex 00403" as "four hundred three"."""
     def test_hex_is_said_digit_by_digit_in_fours(self):
         for written, spoken in [
-                ("Take virtual address hex 00 40 3A 7C.", f"Take virtual address hex 0 0 4 0, 3 {A} 7 C."),
+                ("Take virtual address hex 00 40 3A 7C.", f"Take virtual address hex 0 0 4 0, 3 {A} 7 {L('C')}."),
                 ("The VPN is hex 00403.", "The VPN is hex 0, 0 4 0 3."),
-                ("Number hex 1F2, then a hit", "Number hex 1 F 2, then a hit"),
-                ("hex A7C be", f"hex {A} 7 C be"), ("Load 0x01020304 now", "Load hex 0 1 0 2, 0 3 0 4 now"),
-                ("at 0xff.", "at hex F F.")]:
+                ("Number hex 1F2, then a hit", f"Number hex 1 {L('F')} 2, then a hit"),
+                ("hex A7C be", f"hex {A} 7 {L('C')} be"), ("Load 0x01020304 now", "Load hex 0 1 0 2, 0 3 0 4 now"),
+                ("at 0xff.", f"at hex {L('F')} {L('F')}.")]:
             with self.subTest(written=written):
                 self.assertEqual(apply_say_table(written), spoken)
+
+
+class LetterTests(unittest.TestCase):
+    """Kokoro read "R A X" with an "uh", shortened "F F F F F" to three F's, and read "a is two" as "uh is two"."""
+    def test_every_capital_letter_has_fixed_sounds(self):
+        self.assertEqual(apply_say_table("Answer: F F F F F."), "Answer: " + " ".join([L("F")] * 5) + ".")
+        self.assertEqual(apply_say_table("Write A to F"), f"Write {A} to {L('F')}")
+        self.assertEqual(apply_say_table("The ALU adds."), f"The {A} {L('L')} {L('U')} adds.")
+
+    def test_words_and_the_pronoun_are_left_alone(self):
+        for text in ("I think so.", "An X-ray of the TLB", "A cell divides.", "It's B's turn"):
+            with self.subTest(text=text):
+                self.assertEqual(apply_say_table(text), text)
+
+    def test_lower_case_a_is_a_letter_only_as_the_variable(self):
+        v = "[a](/ˈA/)"
+        for written, spoken in [("a is two to the fifth", f"{v} is two to the fifth"),
+                                ("So multiply by a.", f"So multiply by {v}."), ("Draw a plus sign.", "Draw a plus sign."),
+                                ("a (small) cost", "a (small) cost"), ("It is a 2-step process", "It is a 2-step process")]:
+            with self.subTest(written=written):
+                self.assertEqual(speakable(written), spoken)
+
+
+class YearTests(unittest.TestCase):
+    """Kokoro read "1988" as "nineteen hundred eighty-eight"."""
+    def test_years_are_said_in_pairs(self):
+        for written, spoken in [("In 1988, Belady showed it.", "In nineteen eighty-eight, Belady showed it."),
+                                ("from 1965 to 1975 the", "from nineteen sixty-five to nineteen seventy-five the"),
+                                ("since 1905.", "since nineteen oh five."), ("in 1900 when", "in nineteen hundred when")]:
+            with self.subTest(written=written):
+                self.assertEqual(speakable(written), spoken)
+
+    def test_other_four_digit_numbers_are_left_alone(self):
+        for text in ("It took 1500 cycles.", "in 1500 cells", "from 1200 to 1300 joules"):
+            with self.subTest(text=text):
+                self.assertEqual(speakable(text), text)

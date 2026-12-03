@@ -2,6 +2,10 @@ import copy
 import json
 from pathlib import Path
 import unittest
+
+from worker.speech import LETTER_PHONEMES
+
+L = lambda c: f"[{c}](/{LETTER_PHONEMES[c]}/)"
 from worker.checks import CHECKS, check_beat, register
 from worker.engine import apply_say_table, validate_spec, validate_visual
 
@@ -92,9 +96,9 @@ class ClaimTests(unittest.TestCase):
 
 class SpokenFormulaTests(unittest.TestCase):
     def test_formula_tokens_are_spelled_for_the_voice(self):
-        self.assertEqual(apply_say_table("Plants take in CO2."), "Plants take in C O 2.")
-        self.assertEqual(apply_say_table("Glucose is C6H12O6"), "Glucose is C 6 H 12 O 6")
-        self.assertEqual(apply_say_table("MgCl2 dissolves"), "M G C L 2 dissolves")
+        self.assertEqual(apply_say_table("Plants take in CO2."), f"Plants take in {L('C')} {L('O')} 2.")
+        self.assertEqual(apply_say_table("Glucose is C6H12O6"), f"Glucose is {L('C')} 6 {L('H')} 12 {L('O')} 6")
+        self.assertEqual(apply_say_table("MgCl2 dissolves"), f"{L('M')} {L('G')} {L('C')} {L('L')} 2 dissolves")
 
     def test_other_tokens_are_left_alone(self):
         text = "The F1 generation makes ATP at pH 7 using NADH, vitamin B12 and SHA256."
@@ -102,8 +106,8 @@ class SpokenFormulaTests(unittest.TestCase):
 
     def test_letter_a_is_said_as_a_letter(self):  # Kokoro read "9, A thru E" as "9, uh thru E"
         letter = "[A](/ˈA/)"
-        self.assertEqual(apply_say_table("Digits 0 thru 9, A thru E."), f"Digits 0 thru 9, {letter} thru E.")
-        self.assertEqual(apply_say_table("A and B are alleles."), f"{letter} and B are alleles.")
+        self.assertEqual(apply_say_table("Digits 0 thru 9, A thru E."), f"Digits 0 thru 9, {letter} thru {L('E')}.")
+        self.assertEqual(apply_say_table("A and B are alleles."), f"{letter} and {L('B')} are alleles.")
         self.assertEqual(apply_say_table("Its type is A."), f"Its type is {letter}.")
         self.assertEqual(apply_say_table("Allele A wins"), f"Allele {letter} wins")
 

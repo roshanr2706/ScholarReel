@@ -35,8 +35,8 @@ def apply_say_table(text):
     for table in (SAY_TABLE["instructions"], SAY_TABLE["words"]):
         for word, replacement in table.items():
             text = re.sub(r"\b" + re.escape(word) + r"\b", lambda _: replacement, text)
-    from .speech import letter_a
-    return letter_a(text)
+    from .speech import letters
+    return letters(text)
 
 
 def _valid_pronunciation(entry):

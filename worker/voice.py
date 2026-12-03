@@ -107,6 +107,28 @@ def _captioned(base, spoken, voice):
     return audio, parse_words(reply.get("timestamps"))
 
 
+def _streamed_wav(data):
+    """(audio, rate) for a 16-bit PCM WAV whose data length was never filled in (0 or 0xFFFFFFFF, as a server that
+    streams its WAV writes it), reading every byte to the end. None for any other file, which soundfile reads."""
+    import struct
+    import numpy as np
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return None
+    offset, fmt = 12, None
+    while offset + 8 <= len(data):
+        chunk, size = data[offset:offset + 4], struct.unpack("<I", data[offset + 4:offset + 8])[0]
+        if chunk == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", data[offset + 8:offset + 24])
+        elif chunk == b"data":
+            if fmt is None or fmt[0] != 1 or fmt[5] != 16 or 0 < size <= len(data) - offset - 8:
+                return None  # not 16-bit PCM, or an honest length soundfile handles
+            pcm = data[offset + 8:]
+            audio = np.frombuffer(pcm[:len(pcm) // (2 * fmt[1]) * 2 * fmt[1]], dtype="<i2").astype(np.float32) / 32768
+            return (audio.reshape(-1, fmt[1]) if fmt[1] > 1 else audio), fmt[2]
+        offset += 8 + size + (size & 1)
+    return None
+
+
 def _remote_audio(base, spoken, voice):
     import numpy as np
     import soundfile as sf
@@ -116,7 +138,7 @@ def _remote_audio(base, spoken, voice):
     data = _post(base, f"{base}/audio/speech", {"model": os.environ.get("KOKORO_MODEL", "kokoro"), "input": spoken,
                                                 "voice": voice, "response_format": "wav", "speed": 1.0})
     try:
-        audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=False)
+        audio, rate = _streamed_wav(data) or sf.read(io.BytesIO(data), dtype="float32", always_2d=False)
     except Exception:
         raise RuntimeError("Remote Kokoro did not return a readable WAV file") from None
     if audio.ndim > 1:

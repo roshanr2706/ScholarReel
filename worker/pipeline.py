@@ -8,6 +8,9 @@ from .engine import FADE_SEC, check_sync, validate_spec
 from .process import run
 
 ROOT = Path(__file__).resolve().parent.parent
+# Every reel plays at the same level (-16 LUFS, the usual phone target), whatever the voice; loudnorm works at 192 kHz,
+# so it is resampled back down for AAC.
+LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000"
 
 
 def export_source(spec, timings, beats=None):
@@ -120,7 +123,7 @@ def render_and_mux(job_input, spec, timings, video_id, data_dir, stage, stop):
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "1", "-i", str(work / "clips.txt"),
          "-f", "concat", "-safe", "1", "-i", str(work / "audio.txt"), "-filter_complex", graph,
          "-map", "[v]", "-map", "1:a:0", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-af", f"apad=pad_dur={FADE_SEC}", "-t", str(duration), "-movflags", "+faststart", str(pending)], stop)
+         "-c:a", "aac", "-af", f"{LOUDNESS},apad=pad_dur={FADE_SEC}", "-t", str(duration), "-movflags", "+faststart", str(pending)], stop)
     check_sync(timings, duration_of(pending, stop))
     poster = work / "poster.jpg"
     run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", str(pending), "-frames:v", "1", str(poster)], stop)
