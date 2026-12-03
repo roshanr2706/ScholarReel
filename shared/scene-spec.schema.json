@@ -370,7 +370,7 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 16
+                    "maxLength": 24
                   }
                 },
                 "stages": {
@@ -540,7 +540,7 @@
                       "heading": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 20
+                        "maxLength": 28
                       }
                     }
                   }
@@ -830,7 +830,7 @@
                       "label": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 28
+                        "maxLength": 36
                       },
                       "tier": {
                         "type": "integer",
@@ -865,7 +865,7 @@
                       "label": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 16
+                        "maxLength": 24
                       }
                     }
                   }
@@ -1184,7 +1184,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 },
                 "claimed": {
                   "type": "number"
@@ -1247,7 +1247,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -1513,7 +1513,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 },
                 "claimed": {
                   "type": "number"
@@ -1603,7 +1603,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -1671,7 +1671,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 40
+                  "maxLength": 48
                 }
               }
             }
@@ -1756,7 +1756,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2032,7 +2032,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2346,7 +2346,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2600,7 +2600,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 },
                 "claimed": {
                   "type": "number"
@@ -2731,7 +2731,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2855,7 +2855,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2914,7 +2914,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -2953,7 +2953,7 @@
                       "label": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 14
+                        "maxLength": 20
                       },
                       "value": {
                         "type": "number",
@@ -2971,7 +2971,7 @@
                 "unit": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 12
+                  "maxLength": 16
                 },
                 "yLabel": {
                   "type": "string",
@@ -2986,7 +2986,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -3072,7 +3072,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
@@ -3115,7 +3115,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 48
                 }
               }
             }
