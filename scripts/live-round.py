@@ -80,6 +80,7 @@ def main():
     parser.add_argument("--one", type=Path, help=argparse.SUPPRESS)  # internal: run a single note in this process
     args = parser.parse_args()
     args.out = args.out.resolve()
+    sys.stdout.reconfigure(encoding="utf-8")  # errors quote notation (θ, subscripts) that Windows' cp1252 can't print
     if args.one:
         records = run_note(args.one, args.runs, args.out / args.one.stem)
         (args.out / args.one.stem / "summary.json").write_text(json.dumps(records, indent=1, ensure_ascii=False),
