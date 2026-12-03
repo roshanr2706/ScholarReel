@@ -194,6 +194,36 @@ def caption_mobject(sentence):
     return caption.move_to(DOWN * 4.9), scale
 
 
+MIN_CAPTION_SCALE = 0.75  # smallest a caption may shrink to stay readable
+MAX_CAPTION_PAGES = 3     # past this a sentence is too long to read along with; the model splits it
+
+
+def caption_pages(sentence):
+    """The caption pages for one sentence. A sentence that fits at a readable size is one page; a longer one is halved
+    near its middle, at a comma, colon, semicolon or dash where one is close, until every page fits. The audio stays
+    one clip: only the caption turns the page. Joining the pages with spaces gives the sentence back."""
+    words = sentence.split()
+    if len(words) < 2 or caption_mobject(sentence)[1] >= MIN_CAPTION_SCALE:
+        return [sentence]
+    from .numbers import SCALES, TENS, UNITS
+    spoken = {*UNITS, *TENS, *SCALES, "point", "and", "a", "half", "quarter"}
+
+    def number_word(word):
+        return word.lower().strip(",;:.") in spoken or word.strip(",;:.").replace(".", "").isdigit()
+
+    middle, best = len(sentence) / 2, None
+    for cut in range(1, len(words)):
+        left = " ".join(words[:cut])
+        clause = left[-1] in ",;:" or words[cut] in ("—", "–")
+        # Never between the words of one spoken number: "three hundred | seventy three" reads as two numbers.
+        inside_number = not clause and number_word(words[cut - 1]) and number_word(words[cut])
+        score = abs(len(left) - middle) / len(sentence) - (0.15 if clause else 0) + (0.3 if inside_number else 0)
+        if best is None or score < best[0]:
+            best = (score, cut)
+    cut = best[1]
+    return caption_pages(" ".join(words[:cut])) + caption_pages(" ".join(words[cut:]))
+
+
 def _caption_words(caption, sentence):
     """Glyph slices of each caption word, or [] if glyphs can't be matched to letters (then no word is lit).
 
@@ -260,6 +290,15 @@ def _morph(old, new):
     return [ReplacementTransform(old, new), *moves, *(FadeOut(m) for _, m, _ in left)], fresh, new_parts
 
 
+def _word_start(row, k, count):
+    """When caption word k of count is spoken in row: from the voice's word timings (mapped by position, since the
+    spoken words can differ from the caption), else in proportion to the clip."""
+    spoken = row.get("words") or []
+    if spoken:
+        return spoken[min(len(spoken) - 1, k if len(spoken) == count else k * len(spoken) // count)]["start"]
+    return row.get("audioDurationSec", row["durationSec"]) * k / count
+
+
 def play_beat(scene, spec, index, rows, advance, shown=None):
     """Play beat index of spec and return the Screen it leaves. shown: the Screen the previous beat left (None at the
     start). Under carry "continue" the picture changes in place: carried parts move, never re-fade; under "stack" the
@@ -298,8 +337,14 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
     total = frames(sum(row["durationSec"] for row in rows))
     intro = max(1, frames(min(0.5, rows[0]["durationSec"] / 3)))
     events, offset = [], 0.0
+    pages = [caption_pages(row["sentence"]) for row in rows]
     for number, row in enumerate(rows):
-        events.append((frames(offset), 0, "caption", number))
+        events.append((frames(offset), 0, "caption", (number, 0)))
+        total_words, before = len(row["sentence"].split()), 0
+        for page, text_ in enumerate(pages[number]):
+            if page:
+                events.append((frames(offset + _word_start(row, before, total_words)), 0, "caption", (number, page)))
+            before += len(text_.split())
         if item.caption == "karaoke":
             for k, word in enumerate(row.get("words") or []):
                 events.append((frames(offset + word["start"]), 2, "word", (number, k)))
@@ -312,26 +357,33 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
         events.append((intro, -1, "enter", None))
     events.sort(key=lambda event: (event[0], event[1]))
 
-    state = {"caption": None, "words": [], "lit": None, "row": None}
+    state = {"caption": None, "words": [], "lit": None, "row": None, "page": None, "first": 0}
 
-    def show_caption(number):
+    def show_caption(number, page=0):
         if state["caption"] is not None:
             scene.remove(state["caption"])
-        caption, _ = caption_mobject(rows[number]["sentence"])
-        state.update(caption=caption, words=_caption_words(caption, rows[number]["sentence"]), lit=None, row=number)
+        shown_text = pages[number][page]
+        caption, _ = caption_mobject(shown_text)
+        first = sum(len(p.split()) for p in pages[number][:page])
+        state.update(caption=caption, words=_caption_words(caption, shown_text), lit=None, row=number, page=page,
+                     first=first)
         scene.add(caption)
 
     def light(number, k):
         spoken = rows[number].get("words") or []
-        words = state["words"]
-        if state["row"] != number or not words or not spoken:
+        if state["row"] != number or not spoken:
             return
         # Spoken words can differ from the caption (CO2 is voiced "C O 2"): map by position when counts differ.
-        target = k if len(spoken) == len(words) else min(len(words) - 1, k * len(words) // len(spoken))
+        count = len(rows[number]["sentence"].split())
+        target = k if len(spoken) == count else min(count - 1, k * count // len(spoken))
+        local = target - state["first"]
+        words = state["words"]
+        if not 0 <= local < len(words):
+            return  # a word of another page: the page turns on its own event
         if state["lit"] is not None:
             words[state["lit"]].set_color(item.ink)
-        words[target].set_color(item.accent)
-        state["lit"] = target
+        words[local].set_color(item.accent)
+        state["lit"] = local
 
     show_caption(0)
     clock = 0
@@ -347,8 +399,8 @@ def play_beat(scene, spec, index, rows, advance, shown=None):
         if at > clock:
             advance([], (at - clock) / config.frame_rate)
             clock = at
-        if kind == "caption" and payload > 0:
-            show_caption(payload)
+        if kind == "caption" and payload != (0, 0):
+            show_caption(*payload)
         elif kind == "word":
             light(*payload)
         elif kind == "enter" and clock >= total:

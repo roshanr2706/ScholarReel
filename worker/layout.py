@@ -4,7 +4,6 @@ Builds the same Manim objects the renderer draws, in the reel's look, without re
 """
 INSET = 0.01            # units each text box shrinks by, so text that only touches doesn't count
 MIN_FONT = 12           # smallest effective font size once the body is scaled to fit (byte addresses are 13)
-MIN_CAPTION_SCALE = 0.75
 
 
 def _texts(body):
@@ -105,8 +104,10 @@ def _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject
             if _overlap(boxes[i], boxes[j]):
                 return (f'beat {index}: {why}labels "{_name(texts[i])[:40]}" and "{_name(texts[j])[:40]}" '
                         "overlap" + (fix or "; shorten them or show fewer"))
+    # A long sentence's caption turns pages; only a page that still can't fit (one very long word) is a problem.
+    from .render_spec import MAX_CAPTION_PAGES, MIN_CAPTION_SCALE, caption_pages
     for sentence in sentences(beat["narration"]):
-        _, scale = caption_mobject(sentence)
-        if scale < MIN_CAPTION_SCALE:
+        pages = caption_pages(sentence)
+        if len(pages) > MAX_CAPTION_PAGES or any(caption_mobject(page)[1] < MIN_CAPTION_SCALE for page in pages):
             return f'beat {index}: the sentence "{sentence[:40]}…" is too long for the caption; split it'
     return None

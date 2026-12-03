@@ -153,6 +153,40 @@ class RenderStemTests(unittest.TestCase):
                  for m in item.get_family()]
         self.assertFalse([t for t in texts if t.strip().upper() == "HOOK"], texts)
 
+    def test_long_caption_turns_its_page_on_the_first_word_of_the_next(self):
+        from worker.looks import use_look
+        from worker.render_spec import caption_pages, play_beat
+        use_look("bold")
+        sentence = ("Five moles of oxygen make three moles of carbon dioxide, so eight moles of oxygen make eight times "
+                    "three divided by five, which is four point eight moles of carbon dioxide.")
+        pages = caption_pages(sentence)
+        self.assertEqual(len(pages), 2)
+        count = len(sentence.split())
+        words = [{"word": w, "start": 0.3 * k, "end": 0.3 * k + 0.25} for k, w in enumerate(sentence.split())]
+        rows = [{"sentence": sentence, "durationSec": 0.3 * count + 0.4, "audioDurationSec": 0.3 * count, "words": words}]
+        shown, clock = [], [0.0]
+
+        class StubScene:
+            def add(self, *mobjects):
+                shown.extend((clock[0], str(getattr(m, "original_text", ""))) for m in mobjects)
+
+            def remove(self, *mobjects):
+                pass
+
+        def advance(animations, seconds):
+            clock[0] += seconds
+
+        beat = {"segment": "concept", "narration": sentence, "visual": {"primitive": "title_card", "params": {"text": "O2"}}}
+        try:
+            screen = play_beat(StubScene(), {"beats": [beat]}, 0, rows, advance)
+        finally:
+            use_look(None)
+        turns = [at for at, text_ in shown if text_.replace(chr(10), " ") == pages[1]]
+        self.assertEqual(len(turns), 1)
+        first = len(pages[0].split())
+        self.assertAlmostEqual(turns[0], 0.3 * first, delta=1 / 30 + 0.5)  # a frame, plus the intro the stub counts
+        self.assertEqual(str(screen.caption.original_text).replace(chr(10), " "), pages[1])
+
     def test_caption_has_one_glyph_per_letter(self):  # review: fi/fl ligatures shifted the karaoke highlight
         from worker.looks import LOOKS, use_look
         from worker.render_spec import _caption_words, caption_mobject

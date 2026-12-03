@@ -150,7 +150,7 @@ class LayoutTests(unittest.TestCase):
     def test_only_listed_beats_are_checked(self):
         from worker.layout import check_layout
         spec = one_beat(EXAMPLES["term_card"]["visual"])
-        spec["beats"].append({"segment": "concept", "narration": " ".join(["the membrane lets water through"] * 12) + ".",
+        spec["beats"].append({"segment": "concept", "narration": " ".join(["the membrane lets water through"] * 30) + ".",
                               "visual": EXAMPLES["term_card"]["visual"]})
         check_layout(spec, "night", beats=[0])
         with self.assertRaisesRegex(ValueError, "beat 1: the sentence"):
@@ -158,9 +158,37 @@ class LayoutTests(unittest.TestCase):
 
     def test_long_sentence_fails_caption(self):
         from worker.layout import check_layout
-        sentence = " ".join(["the membrane lets water through"] * 12) + "."
+        sentence = " ".join(["the membrane lets water through"] * 30) + "."
         with self.assertRaisesRegex(ValueError, r'beat 0: the sentence "the membrane lets water through the m.*" is too long'):
             check_layout(one_beat(EXAMPLES["term_card"]["visual"], sentence), "night")
+
+    # Round 9: seven retries were sentences one caption couldn't hold; their captions now turn a page instead.
+    REAL_LONG = ("Halfway, at twelve point five milliliters, the hydrogen ion concentration is one point two five "
+                 "millimoles over thirty-seven point five milliliters, about zero point zero three three molar, so pH is "
+                 "one point four eight.")
+
+    def test_long_sentence_pages_instead_of_failing(self):
+        from worker.layout import check_layout
+        from worker.looks import LOOKS, use_look
+        from worker.render_spec import caption_pages
+        for name in LOOKS:
+            check_layout(one_beat(EXAMPLES["term_card"]["visual"], self.REAL_LONG), name)
+            use_look(name)
+            pages = caption_pages(self.REAL_LONG)
+            self.assertIn(len(pages), (1, 2, 3), name)
+            self.assertEqual(" ".join(pages), self.REAL_LONG)
+
+    def test_page_breaks_prefer_clauses_and_never_split_a_number(self):
+        from worker.looks import use_look
+        from worker.render_spec import caption_pages
+        use_look("bold")
+        sentence = ("Nothing else changes, so the pressure follows temperature directly: four point eight nine times "
+                    "three hundred seventy three point one five over two hundred ninety eight point one five, about six "
+                    "point one two atmospheres.")
+        pages = caption_pages(sentence)
+        self.assertGreater(len(pages), 1)
+        for page in pages[:-1]:
+            self.assertRegex(page, r"[,;:]$")
 
 
 @unittest.skipUnless(HAS_MANIM, "manim not installed")
