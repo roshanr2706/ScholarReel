@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Database } from './db.js'
 import {
   SESSION_TTL_MS, can, createSession, entitlement, type Entitlement, createUser, endAllSessions, endSession, httpError, newToken, sessionUser,
-  setPassword, tokenHash, userById, userByName, verifyPassword, passwordHashOf, type User,
+  setPassword, tokenHash, usedToday, userById, userByName, verifyPassword, passwordHashOf, type User,
 } from './auth.js'
 
 declare global {
@@ -11,7 +11,9 @@ declare global {
   namespace Express { interface Request { user?: User; sessionToken?: string } }
 }
 
-export interface PublicUser { id: string; username: string; isAdmin: boolean; canGenerate: boolean; entitlement: Entitlement }
+export interface PublicUser { id: string; username: string; isAdmin: boolean; canGenerate: boolean; entitlement: Entitlement
+  /** Set only for someone with a daily limit, so the app can say why "make" became "request". */
+  dailyLimit?: { perDay: number; usedToday: number } }
 
 const COOKIE = 'sr_session'
 const FAIL_WINDOW_MS = 15 * 60000
@@ -34,8 +36,11 @@ function setSessionCookie(req: Request, res: Response, token: string) {
 
 export function publicUser(db: Database, user: User, generationEnabled: boolean): PublicUser {
   return { id: user.id, username: user.username, isAdmin: user.isAdmin, canGenerate: generationEnabled && can(db, user, 'generate'),
-    entitlement: entitlement(db, user, generationEnabled) }
+    entitlement: entitlement(db, user, generationEnabled),
+    ...(perDay(user) ? { dailyLimit: { perDay: perDay(user)!, usedToday: usedToday(db, user) } } : {}) }
 }
+
+const perDay = (user: User) => (user.limits.generationsPerDay ?? 0) > 0 ? user.limits.generationsPerDay : null
 
 /** Signed-in gate for /api and /media. Sets req.user and keeps last_active_at roughly current. */
 export function sessionGate(db: Database) {

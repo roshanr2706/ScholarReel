@@ -64,7 +64,7 @@ test('the people list never includes passwords; disabling ends sessions; the adm
   const text = await (await call('/api/admin/users')).text()
   assert.doesNotMatch(text, /password|hash|scrypt/i)
   const people = JSON.parse(text)
-  assert.deepEqual(Object.keys(people[0]).sort(), ['canGenerate', 'createdAt', 'disabled', 'id', 'isAdmin', 'lastActiveAt', 'reelCount', 'username'])
+  assert.deepEqual(Object.keys(people[0]).sort(), ['canGenerate', 'createdAt', 'dailyLimit', 'disabled', 'id', 'isAdmin', 'lastActiveAt', 'reelCount', 'username'])
   assert.equal((await call(`/api/admin/users/${maya.user.id}`, 'PATCH', { disabled: true })).status, 200)
   assert.equal((await maya.call('/api/state')).status, 401)
   const admin = people.find((p: { isAdmin: boolean }) => p.isAdmin)
@@ -152,4 +152,29 @@ test('admin quiz tools: list, rename, date, merge, delete, clear tags', async ()
   assert.equal((await (await sam.call(`/api/study/quizzes/${a.id}`)).json()).reels[0].voters, 1)
   assert.equal((await f.call(`/api/admin/quizzes/${a.id}`, 'DELETE')).status, 204)
   assert.equal(f.db.sql.prepare('SELECT COUNT(*) n FROM classifications').get()!.n, 0)
+})
+
+test('a daily limit turns making into requesting once the day is used, and the admin can lift it', async () => {
+  const { call, userCaller } = await fixture('test-key')
+  const maya = await userCaller('maya')
+  const path = `/api/admin/users/${maya.user.id}`
+  assert.equal((await call(path, 'PATCH', { dailyLimit: 2 })).status, 400)  // generation is still off
+  assert.equal((await call(path, 'PATCH', { canGenerate: true, dailyLimit: 1 })).status, 200)
+  const listed = (await (await call('/api/admin/users')).json()).find((p: { id: string }) => p.id === maya.user.id)
+  assert.equal(listed.dailyLimit, 1)
+  assert.deepEqual((await maya.call('/api/state').then(r => r.json())).user.dailyLimit, { perDay: 1, usedToday: 0 })
+  assert.equal((await maya.call('/api/jobs', 'POST', notes)).status, 202)
+  const after = (await maya.call('/api/state').then(r => r.json())).user
+  assert.equal(after.canGenerate, false)
+  assert.equal(after.entitlement, 'request')
+  assert.deepEqual(after.dailyLimit, { perDay: 1, usedToday: 1 })
+  assert.equal((await maya.call('/api/jobs', 'POST', notes)).status, 403)
+  await call(path, 'PATCH', { canGenerate: false })
+  await call(path, 'PATCH', { canGenerate: true })  // switching back on keeps the limit
+  assert.equal((await (await call('/api/admin/users')).json()).find((p: { id: string }) => p.id === maya.user.id).dailyLimit, 1)
+  assert.equal((await call(path, 'PATCH', { dailyLimit: null })).status, 200)
+  assert.equal((await maya.call('/api/state').then(r => r.json())).user.dailyLimit, undefined)
+  assert.equal((await maya.call('/api/jobs', 'POST', notes)).status, 202)
+  const admin = (await (await call('/api/admin/users')).json()).find((p: { isAdmin: boolean }) => p.isAdmin)
+  assert.equal((await call(`/api/admin/users/${admin.id}`, 'PATCH', { dailyLimit: 3 })).status, 400)
 })

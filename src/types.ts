@@ -62,6 +62,8 @@ export interface PublicUser {
   isAdmin: boolean
   canGenerate: boolean
   entitlement?: Entitlement
+  /** Only for someone with a daily limit: how many reels they may start today and how many they have. */
+  dailyLimit?: { perDay: number; usedToday: number }
 }
 
 /** A reel someone asked the admin to make. */

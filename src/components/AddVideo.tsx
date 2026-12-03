@@ -32,6 +32,8 @@ export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: Crea
   const drafts = state.videos.filter((v) => v.status === 'draft').length
   // People without the generation switch send a request to the admin instead.
   const requestOnly = !state.user?.canGenerate
+  const limit = state.user?.dailyLimit
+  const usedUp = requestOnly && !!limit && limit.usedToday >= limit.perDay
 
   const onFile = async (file: File | undefined) => {
     if (!file) return
@@ -78,6 +80,8 @@ export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: Crea
   return (
     <div className="paper h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl px-4 pb-32 pt-5">
+        {usedUp && <p role="status" className="mb-3 rounded-2xl bg-butter-soft px-4 py-3 text-sm font-semibold text-[#8a5d05]">
+          You’ve made today’s {limit!.perDay} reel{limit!.perDay === 1 ? '' : 's'}. You can still send a request, or make more tomorrow.</p>}
         <PageTitle title={requestOnly ? 'Request a reel' : 'Make a reel'}
           subtitle={requestOnly ? 'Send your notes to the admin, and they’ll make the reel for you.' : 'Turn your notes into a short, narrated explainer video.'} />
 
@@ -177,6 +181,7 @@ export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: Crea
             <p className="text-center text-xs font-semibold text-faint">{requestOnly
               ? 'The admin reviews requests. Your draft will appear on your shelf.'
               : 'Takes a few minutes. You’ll check it before anyone sees it.'}</p>
+            <p className="text-center text-xs text-faint">Reels are written by AI from your notes and checked automatically, but they can still get things wrong. Watch yours before you share it.</p>
           </form>
         )}
         {mode === 'upload' && !requestOnly && <UploadVideo prefillCourse={prefillCourse} />}

@@ -24,21 +24,35 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     const rows = db.sql.prepare(`SELECT u.id, u.username, u.is_admin, u.limits, u.disabled, u.created_at, u.last_active_at,
       (SELECT COUNT(*) FROM videos v WHERE v.owner_id = u.id AND v.removed_at IS NULL) AS reels
       FROM users u ORDER BY u.is_admin DESC, u.created_at`).all()
-    res.json(rows.map(row => ({ id: row.id, username: row.username, isAdmin: !!row.is_admin,
-      canGenerate: JSON.parse(row.limits as string).generationsPerDay !== 0, disabled: !!row.disabled,
+    res.json(rows.map(row => {
+      const perDay = JSON.parse(row.limits as string).generationsPerDay as number | null
+      return { id: row.id, username: row.username, isAdmin: !!row.is_admin,
+      canGenerate: perDay !== 0, dailyLimit: perDay && perDay > 0 ? perDay : null, disabled: !!row.disabled,
       createdAt: Number(row.created_at), lastActiveAt: row.last_active_at == null ? null : Number(row.last_active_at),
-      reelCount: Number(row.reels) })))
+      reelCount: Number(row.reels) }
+    }))
   })
 
   app.patch('/api/admin/users/:id', admin, (req, res) => {
-    const input = z.object({ canGenerate: z.boolean().optional(), disabled: z.boolean().optional() }).strict().parse(req.body)
+    // dailyLimit: reels a person may start per day (null = no limit); people over it send requests instead.
+    const input = z.object({ canGenerate: z.boolean().optional(), dailyLimit: z.number().int().min(1).max(100).nullable().optional(),
+      disabled: z.boolean().optional() }).strict().parse(req.body)
     const target = userById(db, req.params.id as string)
     if (!target) { res.status(404).json({ error: 'User not found.' }); return }
     if (target.isAdmin && (input.disabled === true || input.canGenerate === false))
       throw httpError(400, "The admin account can't be disabled or lose generation.")
+    if (target.isAdmin && input.dailyLimit != null) throw httpError(400, 'The admin account has no daily limit.')
+    const limits = target.limits as { generationsPerDay: number | null; offLimit?: number }
+    const current = limits.generationsPerDay
+    const generating = input.canGenerate ?? current !== 0
+    if (input.dailyLimit !== undefined && !generating) throw httpError(400, 'Turn generation on before setting a daily limit.')
+    // Switching generation off remembers the person's limit (offLimit) so switching it back on restores it.
+    const had = current && current > 0 ? current : current === 0 ? limits.offLimit ?? null : null
+    const perDay = input.dailyLimit !== undefined ? input.dailyLimit : had
+    const next = generating ? { generationsPerDay: perDay } : { generationsPerDay: 0, ...(perDay ? { offLimit: perDay } : {}) }
     db.transaction(() => {
-      if (input.canGenerate !== undefined)
-        db.sql.prepare('UPDATE users SET limits=? WHERE id=?').run(JSON.stringify({ generationsPerDay: input.canGenerate ? null : 0 }), target.id)
+      if (input.canGenerate !== undefined || input.dailyLimit !== undefined)
+        db.sql.prepare('UPDATE users SET limits=? WHERE id=?').run(JSON.stringify(next), target.id)
       if (input.disabled !== undefined) {
         db.sql.prepare('UPDATE users SET disabled=? WHERE id=?').run(input.disabled ? 1 : 0, target.id)
         if (input.disabled) endAllSessions(db, target.id)
@@ -100,7 +114,7 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
   app.get('/api/admin/removed', admin, (req, res) => { res.json(db.removedVideos(req.user!)) })
 
   app.post('/api/admin/videos/:id/restore', admin, (req, res) => {
-    const result = db.sql.prepare('UPDATE videos SET removed_at=NULL WHERE id=? AND removed_at IS NOT NULL').run(req.params.id)
+    const result = db.sql.prepare('UPDATE videos SET removed_at=NULL WHERE id=? AND removed_at IS NOT NULL').run(req.params.id as string)
     if (!result.changes) { res.status(404).json({ error: 'No removed reel with that id.' }); return }
     res.json({ ok: true })
   })
@@ -127,7 +141,7 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
   app.post('/api/admin/reports/:id/close', admin, (req, res) => {
     const { reason } = z.object({ reason: z.string().trim().max(500).optional() }).parse(req.body ?? {})
     const done = db.sql.prepare(`UPDATE reports SET state='closed', reply=COALESCE(?, reply), reply_by=CASE WHEN ? IS NULL THEN reply_by ELSE ? END,
-      closed_at=? WHERE id=? AND state='open'`).run(reason || null, reason || null, req.user!.username, Date.now(), req.params.id)
+      closed_at=? WHERE id=? AND state='open'`).run(reason || null, reason || null, req.user!.username, Date.now(), req.params.id as string)
     if (!done.changes) throw httpError(404, 'Report not found.')
     res.json({ ok: true })
   })

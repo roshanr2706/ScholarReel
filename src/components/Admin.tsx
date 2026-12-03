@@ -4,7 +4,7 @@ import type { ReportView } from '../types'
 import { request } from '../lib/api'
 import { Card, EmptyState, PageTitle, Segmented, btn, field } from './ui'
 
-interface Person { id: string; username: string; isAdmin: boolean; canGenerate: boolean; disabled: boolean; createdAt: number; lastActiveAt: number | null; reelCount: number }
+interface Person { id: string; username: string; isAdmin: boolean; canGenerate: boolean; dailyLimit: number | null; disabled: boolean; createdAt: number; lastActiveAt: number | null; reelCount: number }
 interface PendingRequest { id: string; kind?: 'new' | 'regenerate'; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number
   quizLabel?: string; topic?: string; wantCount?: number }
 interface AdminQuiz { id: string; courseCode: string; term: string; name: string; date: string; createdBy: string; members: number; reels: number }
@@ -111,6 +111,16 @@ function People({ run }: { run: Run }) {
           {!person.isAdmin && (
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
               <Switch on={person.canGenerate} label="Can generate" onChange={next => void patch(person.id, { canGenerate: next })} />
+              {person.canGenerate && (
+                <label className="inline-flex items-center gap-2 text-sm font-bold text-ink">
+                  Reels a day
+                  <select className="rounded-full bg-paper px-3 py-1 text-sm font-bold ring-2 ring-line" value={person.dailyLimit ?? ''}
+                    onChange={e => void patch(person.id, { dailyLimit: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">No limit</option>
+                    {[1, 2, 3, 5, 10, 20].map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+              )}
               <Switch on={person.disabled} label="Disabled" onChange={next => void patch(person.id, { disabled: next })} />
               <button type="button" className={`${btn('ghost', 'sm')} ml-auto`} onClick={() => void run(async () =>
                 setReset({ id: person.id, url: (await request<{ url: string }>(`/api/admin/users/${person.id}/reset-link`, { method: 'POST' })).url }))}>

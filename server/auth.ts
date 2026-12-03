@@ -7,7 +7,7 @@ export interface User {
   username: string
   isAdmin: boolean
   plan: string
-  /** Stored as limits so plans and quotas can come later; today the UI only sets null (unlimited) or 0. */
+  /** Stored as limits so plans and quotas can come later; the admin sets null (unlimited), 0 (off) or a number per day. */
   limits: { generationsPerDay: number | null }
   disabled: boolean
   settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[] }
@@ -128,8 +128,12 @@ export function can(db: Database, user: User, action: 'generate' | 'admin'): boo
   const limit = user.limits.generationsPerDay
   if (limit === null) return true
   if (limit <= 0) return false
-  const used = Number(db.sql.prepare('SELECT COUNT(*) n FROM jobs WHERE owner_id=? AND created_at>=?').get(user.id, startOfToday())!.n)
-  return used < limit
+  return usedToday(db, user) < limit
+}
+
+/** Jobs this person started since local midnight: what a daily limit counts. */
+export function usedToday(db: Database, user: User): number {
+  return Number(db.sql.prepare('SELECT COUNT(*) n FROM jobs WHERE owner_id=? AND created_at>=?').get(user.id, startOfToday())!.n)
 }
 
 export type Entitlement = 'generate' | 'request' | 'upgrade' | 'none'
