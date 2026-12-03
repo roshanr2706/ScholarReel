@@ -370,7 +370,7 @@
                   "items": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 24
+                    "maxLength": 20
                   }
                 },
                 "stages": {
@@ -830,7 +830,7 @@
                       "label": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 36
+                        "maxLength": 28
                       },
                       "tier": {
                         "type": "integer",
@@ -2731,7 +2731,7 @@
                 "label": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 48
+                  "maxLength": 32
                 }
               }
             }
