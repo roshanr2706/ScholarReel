@@ -130,5 +130,36 @@ class PromptTests(unittest.TestCase):
         self.assertIn('"byte_row"', prompt)
 
 
+
+
+class LoadReplyTests(unittest.TestCase):
+    """DeepSeek's two slips at a beat boundary; 12 of 17 broken replies saved from live rounds were one of these."""
+    def setUp(self):
+        self.spec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        self.text = json.dumps(self.spec)
+
+    def test_unclosed_beat_before_the_next_is_closed(self):
+        from worker.script import load_reply
+        broken = self.text.replace('}, {"segment"', ', {"segment"', 2)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(broken)
+        self.assertEqual(load_reply(broken), self.spec)
+
+    def test_beat_closed_twice_at_the_end_is_mended(self):
+        from worker.script import load_reply
+        end = self.text.rindex("}]")
+        broken = self.text[:end] + "}" + self.text[end:]
+        self.assertEqual(load_reply(broken), self.spec)
+
+    def test_other_breaks_raise_the_original_error(self):
+        from worker.script import load_reply
+        broken = self.text.replace('"beats": [', '"beats": [[', 1)
+        with self.assertRaises(json.JSONDecodeError) as caught:
+            load_reply(broken)
+        with self.assertRaises(json.JSONDecodeError) as plain:
+            json.loads(broken)
+        self.assertEqual((caught.exception.msg, caught.exception.pos), (plain.exception.msg, plain.exception.pos))
+
+
 if __name__ == "__main__":
     unittest.main()

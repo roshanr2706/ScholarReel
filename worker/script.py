@@ -36,6 +36,31 @@ CARRY_RULES = (
 )
 
 
+def load_reply(content):
+    """json.loads, mending the two slips DeepSeek makes at a beat boundary: a beat left unclosed before the next
+    {"segment" (`..."claimed": 4.89}}, {"segment"`), and one closed twice before the end of the beats
+    (`"carry": "fresh"}}]`). Anything else, or a mend that doesn't parse, raises the original error; the schema
+    checks whatever a mend produces."""
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError as original:
+        text = content
+        for _ in range(12):
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as error:
+                at = error.pos
+                if error.msg.startswith("Expecting property name") and text[at:].startswith('{"segment"') \
+                        and text[:at].rstrip().endswith(","):
+                    comma = text[:at].rstrip()
+                    text = comma[:-1] + "}," + text[len(comma):]
+                elif error.msg.startswith("Expecting ','") and text[at:at + 1] == "}" and text[at + 1:].lstrip()[:1] == "]":
+                    text = text[:at] + text[at + 1:]
+                else:
+                    raise original from None
+        raise original
+
+
 def make_script(job_input, client=None):
     from .prompting import catalogue, menu_for, shape_example
     if client is None:
@@ -69,7 +94,7 @@ def make_script(job_input, client=None):
             messages=messages, response_format={"type": "json_object"}, max_tokens=5000, temperature=TEMPERATURE)
         content = response.choices[0].message.content or ""
         try:
-            spec = validate_spec(json.loads(content), job_input["courseCode"], job_input["hookStyle"],
+            spec = validate_spec(load_reply(content), job_input["courseCode"], job_input["hookStyle"],
                                  job_input.get("rawNotes", ""))
             from .looks import pick_look
             relax_carries(spec, pick_look(spec["series"]))

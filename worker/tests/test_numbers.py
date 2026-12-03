@@ -12,6 +12,10 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(normalize_numbers("negative nine point eight"), "-9.8")
         self.assertEqual(normalize_numbers("two thousand five hundred"), "2500")
         self.assertEqual(normalize_numbers("one of the forces"), "1 of the forces")
+        # Live VSEPR run: "one hundred four and a half degrees" was read as 104 and 0.5
+        self.assertEqual(normalize_numbers("down to one hundred four and a half degrees"), "down to 104.5 degrees")
+        self.assertEqual(normalize_numbers("two and a quarter meters"), "2.25 meters")
+        self.assertEqual(normalize_numbers("four and a half-life"), "4 and a half-life")
 
     def test_quantities_with_units(self):
         self.assertEqual(quantities("a net force of 6 newtons and 2.5 m/s^2"), [(6.0, "N"), (2.5, "m/s^2")])

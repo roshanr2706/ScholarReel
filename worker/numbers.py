@@ -125,6 +125,10 @@ def normalize_numbers(text):
                     break
                 k += 1
             return sign * float(f"{value}.{digits}"), k
+        # "one hundred four and a half degrees" is 104.5, not 104 and 0.5
+        if (word(k) == "and" and k > i and joined(k - 1) and joined(k) and word(k + 1) == "a" and joined(k + 1)
+                and fraction_at(k + 2)):
+            return sign * (value + 1 / FRACTIONS[word(k + 2)]), k + 3
         if fraction_at(k) and k > i and joined(k - 1):
             return sign * value / FRACTIONS[word(k)], k + 1
         return sign * value, k
