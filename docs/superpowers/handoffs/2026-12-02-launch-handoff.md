@@ -8,13 +8,18 @@ deploy commands) live in the gitignored `DEPLOY.local.md`; this file names them 
 | What | Where | State |
 |---|---|---|
 | Production | can-west-5, Docker Compose | Runs **`main`** (accounts, invite-only sign-in, admin-granted generation, feedback and fix previews). Three reels there; all still validate under the newer rules. |
-| Launch branch | `stem-primitives` (this checkout) | **49 commits ahead of `main`**, head `82f4bda` plus this handoff. Tested and live-measured, **not merged, pushed or deployed**. |
-| STEM batches 2–3 | `claude/stem-batch-2-3-ce03f1` (worktree `.claude/worktrees/stem-batch-2-3-ce03f1`) | 18 commits on top of `stem-primitives` (includes `82f4bda`). All 28 primitives built. Not merged. |
-| Study For | `claude/study-for-c6c668` (worktree `.claude/worktrees/study-for-c6c668`) | 7 commits, branched one commit before `82f4bda`. Built and browser-checked. Not merged. |
+| Launch branch | `stem-primitives` (this checkout) | **79 commits ahead of `main`**, head `f0d2b96`. Both side branches merged in (2026-12-03) and tested as one tree. **Not merged to `main`, pushed or deployed.** |
+| STEM batches 2–3 | `claude/stem-batch-2-3-ce03f1` | **Merged** into `stem-primitives` (`7102408`). All 28 primitives built. |
+| Study For | `claude/study-for-c6c668` | **Merged** into `stem-primitives` (`6f76ddd`). Built and browser-checked. |
 
-Merge check (dry run with `git merge-tree`): each branch merges into `stem-primitives` with **no conflicts**, and the two
-branches change **no file in common** (STEM: 44 files, mostly `worker/`, plus `Dockerfile` and `worker/requirements.txt`;
-Study For: 27 files in `server/`, `src/`, `shared/schema.sql`, docs).
+The merges had no conflicts (the two branches changed no file in common). The worktrees under `.claude/worktrees/` can
+be archived.
+
+**Update 2026-12-03 (after the merge):** worker suite 359 pass under the Manim/RDKit venv (61 skip without it), server
+86 pass. Live rounds on the merged tree with a 16-note corpus: round 7 43/46 (22 first try), round 8 42/48 (25 first
+try). Fixes from those rounds: retry messages give the length limit and quote where JSON breaks (`b550239`);
+`load_reply` mends DeepSeek's two common beat-boundary brace slips (12 of 17 saved broken replies) and "one hundred four
+and a half" reads as 104.5 (`f0d2b96`).
 
 ## 2. What is done
 
@@ -91,21 +96,16 @@ person's tags) and grouped requests. Schema changes in `shared/schema.sql`.
 **Not verified by anyone yet:**
 - Nobody has **watched and listened** to a reel end to end since the speech and repair changes. The latest renders
   (bio, chem, CS from 2026-12-01) were checked by one frame plus phonemizer output only.
-- The new batch 2–3 primitives have **never been in a live DeepSeek script** (no live round on that branch).
-- The last two repairs (flow tree → branch, dropping stray givens) have unit tests but no live round.
-- The combined three-way merge hasn't been built or tested as one tree.
+- `load_reply` and the "and a half" fix have unit tests but no live round yet.
 - Nothing has run on can-west-5 since 2026-11-27; render time there is unmeasured for the new primitives (last
   measured 69 s per 60 s reel on `main`), and the Docker image with RDKit hasn't been built there.
 
 ## 4. Next steps, in order
 
-1. **Merge into `stem-primitives`:** first `refs/heads/claude/stem-batch-2-3-ce03f1`, then
-   `refs/heads/claude/study-for-c6c668`. No conflicts expected. Run `npm test`, `npm run build`, and the worker suite
-   under the Manim/RDKit venv.
-2. **Live round on the merged tree:** `python scripts/live-round.py <out> --runs 3`, then
-   `python scripts/speech-audit.py <out>`. Watch for the model misusing the 28 new primitives and for prompt size
-   (the menus grow; the spec's risk section suggests a compact schema if prompts get too long). Add notes to
-   `scripts/live-notes/` that should pick new primitives (titration, circuits, pedigrees, lenses).
+1. ~~Merge into `stem-primitives`~~ (done 2026-12-03; `npm run build` not rerun since).
+2. ~~Live round on the merged tree~~ (rounds 7–8 done). Optional: one more round to measure `load_reply`; consider
+   relaxing short label `maxLength` caps (pedigree label 32, bar label 14, flow node 28, edge 16), since the layout
+   check already guards real fit and over-length labels are now the most common retry.
 3. **Render and watch** one reel per subject from the merged tree, with sound.
 4. **Fix the two `server/admin.ts` type errors** (small; they block a clean typecheck).
 5. **Merge `stem-primitives` into `main`, deploy to can-west-5** per `DEPLOY.local.md` (`git archive` + `docker
@@ -129,8 +129,8 @@ person's tags) and grouped requests. Schema changes in `shared/schema.sql`.
 
 ## 6. Known gaps and risks
 
-- **Remaining retry causes** (each costs one DeepSeek round trip, ~30–60 s): DeepSeek dropping a brace mid-JSON;
-  labels over schema length limits; some chemistry scripts running long; real chemistry errors (unbalanced
+- **Remaining retry causes** (each costs one DeepSeek round trip, ~30–60 s): labels and captions over schema length
+  limits (the model can't count characters); brace slips `load_reply` doesn't recognise (several stacked in one reply); real chemistry errors (unbalanced
   reactions), which should keep failing.
 - **Off-topic working:** when the model picks the wrong formula, the reel now shows its working without an answer,
   which can still be about a neighbouring quantity (e.g. `v = 0 + 3.2 × 1` in a beat about acceleration).
