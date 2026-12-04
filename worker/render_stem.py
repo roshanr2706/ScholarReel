@@ -218,26 +218,47 @@ def _side_room(spots, width, height):
     return max(height, min([0.98] + [gap - 0.45 for gap in gaps]))
 
 
-def _edge_label_spot(piece, a, b, normal, boxes, taken):
-    """Put an edge label beside its arrow, clear of the line, the node boxes and the labels already placed: try the
-    middle, then nearer each end, then further out. The label's extent along the normal keeps its box off the line
-    ("acetyl-CoA in" sat on its arrow in a live Krebs cycle)."""
-    half_w, half_h = piece.width / 2, piece.height / 2
-    extent = half_w * abs(normal[0]) + half_h * abs(normal[1])
-    def overlap(centre):  # total area this spot shares with the boxes and placed labels (0.06 margin)
-        lo, hi = centre[:2] - [half_w + 0.06, half_h + 0.06], centre[:2] + [half_w + 0.06, half_h + 0.06]
+def _rect_gap(centre, half, point):
+    """Distance from point to the rectangle centre ± half (0 inside)."""
+    dx = max(abs(point[0] - centre[0]) - half[0], 0)
+    dy = max(abs(point[1] - centre[1]) - half[1], 0)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def _edge_label_spot(piece, a, b, outward, boxes, taken, segments):
+    """Put an edge label next to its own arrow, clear of every node box, placed label and arrow: of the clear spots on
+    a grid around the arrow, the one nearest it (the outside of the diagram and the middle of the arrow win ties). A
+    live Krebs cycle put "acetyl-CoA in" on its arrow, then, once kept clear, far from it: spots straight out from the
+    arrow missed the free corner beside it. Returns (piece, score); inf when nothing was clear."""
+    half = (piece.width / 2, piece.height / 2)
+    def samples(p, q, n=24):
+        return [p + (q - p) * k / n for k in range(n + 1)]
+    lines = [samples(p, q) for p, q in segments]
+    own = samples(a, b)
+    middle = (a + b) / 2
+    def overlap(centre):
+        lo = (centre[0] - half[0] - 0.06, centre[1] - half[1] - 0.06)
+        hi = (centre[0] + half[0] + 0.06, centre[1] + half[1] + 0.06)
         area = 0.0
         for other in boxes + taken:
             dx = min(hi[0], other.get_right()[0]) - max(lo[0], other.get_left()[0])
             dy = min(hi[1], other.get_top()[1]) - max(lo[1], other.get_bottom()[1])
             area += max(dx, 0) * max(dy, 0)
-        return area
-    spots = [a + (b - a) * t + normal * (extent + push)
-             for push in (0.12, 0.3, 0.5, 0.75, 1.0, 1.3) for t in (0.5, 0.35, 0.65, 0.2, 0.8)]
-    for centre in spots:
-        if overlap(centre) == 0:
-            return piece.move_to(centre)
-    return piece.move_to(min(spots, key=overlap))  # nowhere clear: the least covered spot, for the layout check to judge
+        crossed = sum(1 for line in lines for point in line if _rect_gap(centre, half, point) < 0.06)
+        return area + 0.01 * crossed
+    def score(centre):
+        gap = min(_rect_gap(centre, half, point) for point in own)
+        inward = 0.25 if (centre - middle) @ outward < 0 else 0.0
+        return gap + inward + 0.05 * float(np.linalg.norm(centre - middle)), gap
+    reach_x = abs(b[0] - a[0]) / 2 + half[0] + 1.0
+    reach_y = abs(b[1] - a[1]) / 2 + half[1] + 1.0
+    spots = [middle + np.array([dx, dy, 0.0]) for dx in np.arange(-reach_x, reach_x + 1e-9, 0.08)
+             for dy in np.arange(-reach_y, reach_y + 1e-9, 0.08)]
+    ranked = sorted(((score(centre), centre) for centre in spots), key=lambda item: item[0][0])
+    for (total, gap), centre in ranked:
+        if gap >= 0.08 and overlap(centre) == 0:  # off its own line too, by more than a hairline
+            return piece.move_to(centre), total
+    return piece.move_to(min(spots, key=overlap)), float("inf")
 
 
 @draw("flow")
@@ -265,7 +286,7 @@ def draw_flow(p):
         boxes[node["id"]] = box
         pieces[node["id"]] = VGroup(box, label)
         group.add(pieces[node["id"]])
-    edge_labels = []
+    edge_labels, segments, pending = [], [], []
     for edge in p["edges"]:
         start, end = boxes[edge["from"]], boxes[edge["to"]]
         # Trim the arrow to the box edges along its direction.
@@ -286,15 +307,24 @@ def draw_flow(p):
         # An arrow appears with whichever of its two nodes appears later.
         owner = pieces[max(edge["from"], edge["to"], key=order.get)]
         owner.add(arrow)
+        segments.append((a, b))
         if edge.get("label"):
             normal = np.array([-unit[1], unit[0], 0.0])
             middle = (a + b) / 2
             if normal[0] * middle[0] + normal[1] * middle[1] < 0:  # put the label on the outside of the diagram
                 normal = -normal
-            placed = _edge_label_spot(text(edge["label"], 18, look().muted), a, b, normal,
-                                      list(boxes.values()), edge_labels)
-            edge_labels.append(placed)
-            owner.add(placed)
+            pending.append((edge["label"], a, b, normal, owner))
+    for label, a, b, normal, owner in pending:  # after every arrow exists, so a label avoids all of them
+        # One line, or two when that's narrower: a short arrow between two boxes leaves a narrow corner.
+        words = label.split()
+        shapes = [label] + ([" ".join(words[:len(words) // 2]) + "\n" + " ".join(words[len(words) // 2:])]
+                            if len(words) > 1 else [])
+        others = [segment for segment in segments if segment[0] is not a]
+        found = [_edge_label_spot(text(shape, 18, look().muted), a, b, normal, list(boxes.values()), edge_labels, others)
+                 for shape in shapes]
+        placed = min(zip(found, (0.0, 0.1)), key=lambda item: item[0][1] + item[1])[0][0]  # one line wins near-ties
+        edge_labels.append(placed)
+        owner.add(placed)
     group.parts = [(node["label"], pieces[node["id"]], group) for node in p["nodes"]]
     return group
 

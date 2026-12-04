@@ -309,10 +309,11 @@ class RelaxTests(unittest.TestCase):
         cell = primitive(table).parts[0][1][0]
         self.assertGreaterEqual(cell.font_size, 20)
 
-    def test_cycle_edge_labels_stay_off_the_boxes(self):  # live reel: "acetyl-CoA in" sat on its arrow and box
-        from manim import Text
+    def test_cycle_edge_labels_sit_beside_their_arrows(self):  # live reel: "acetyl-CoA in" on its arrow, then far off
+        from manim import Arrow, Text
         from worker.looks import use_look
         from worker.render_spec import primitive
+        from worker.render_stem import _rect_gap
         names = ["Citrate", "Isocitrate", "α-Ketoglutarate", "Succinate", "Fumarate", "Oxaloacetate"]
         labels = {0: "", 1: "CO2 out", 2: "CO2 out", 5: "acetyl-CoA in"}
         cycle = {"primitive": "flow", "params": {"layout": "cycle", "nodes": [{"id": f"n{i}", "label": name}
@@ -325,11 +326,20 @@ class RelaxTests(unittest.TestCase):
             boxes = [part[1][0] for part in body.parts]
             edge_texts = [m for part in body.parts for m in part[1].submobjects[2:] if isinstance(m, Text)]
             self.assertEqual(len(edge_texts), 3)
+            arrows = [m for part in body.parts for m in part[1].submobjects[2:] if isinstance(m, Arrow)]
             for label in edge_texts:
                 for box in boxes:
                     apart = (label.get_left()[0] >= box.get_right()[0] or box.get_left()[0] >= label.get_right()[0]
                              or label.get_bottom()[1] >= box.get_top()[1] or box.get_bottom()[1] >= label.get_top()[1])
                     self.assertTrue(apart, f"{name}: '{label.text}' overlaps a box")
+                gaps = []
+                for arrow in arrows:  # no arrow runs through a label, and the nearest one sits right beside it
+                    start, end = arrow.get_start(), arrow.get_end()
+                    points = [start + (end - start) * k / 40 for k in range(41)]
+                    gap = min(_rect_gap(label.get_center(), (label.width / 2, label.height / 2), q) for q in points)
+                    self.assertGreater(gap, 0.02, f"{name}: an arrow runs through '{label.text}'")
+                    gaps.append(gap)
+                self.assertLess(min(gaps), 0.35, f"{name}: '{label.text}' is far from every arrow")
 
     def test_a_membrane_names_its_sides(self):  # live reel: mitochondrial pumping said "out of the cell"
         from manim import Text
