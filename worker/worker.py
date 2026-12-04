@@ -13,6 +13,13 @@ from .queue import claim, finish, heartbeat, release, transition
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     data_dir = Path(os.environ.get("DATA_DIR", "data")).resolve()
+    # Layout checks build Manim text in this process, and Manim caches it under ./media. In the image the working
+    # directory (/app) isn't writable, so point the cache into the data volume.
+    try:
+        from manim import config
+        config.media_dir = str(data_dir / "work" / "manim")
+    except ImportError:
+        pass
     stop = threading.Event()
     owner = str(uuid.uuid4())
     for sig in (signal.SIGTERM, signal.SIGINT):
