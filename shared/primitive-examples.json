@@ -620,7 +620,7 @@
     }
   },
   "vector_add": {
-    "hint": "Two or three vectors added head to tail (angleDeg in standard position: 0 = right, 90 = up). It computes the resultant's magnitude and direction; showComponents adds its x and y parts. Set claimed to the resultant's magnitude when the narration states it.",
+    "hint": "Two or three vectors added head to tail (angleDeg in standard position: 0 = right, 90 = up). It computes the resultant's magnitude and direction; showComponents adds its x and y parts. resultantLabel names the resultant as the narration does (v0 when the vectors are the parts of a velocity, F_net for forces); never a symbol that means something else in the reel. Set claimed to the resultant's magnitude when the narration states it.",
     "visual": {
       "primitive": "vector_add",
       "params": {
@@ -638,6 +638,7 @@
         ],
         "unit": "N",
         "showComponents": true,
+        "resultantLabel": "F_net",
         "claimed": 5
       }
     }

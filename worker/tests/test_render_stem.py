@@ -293,6 +293,20 @@ class RenderStemTests(unittest.TestCase):
             with self.subTest(name=name, params=params):
                 self.assertGreater(primitive({"primitive": name, "params": params}).width, 0)
 
+    def test_resultant_never_borrows_a_bare_r(self):  # a projectile reel called v0 "R", then used R for range
+        from manim import MarkupText, Text
+        from worker.render_spec import primitive
+        parts = [{"label": "vx", "magnitude": 17.3, "angleDeg": 0}, {"label": "vy", "magnitude": 10, "angleDeg": 90}]
+
+        def words(params):
+            body = primitive({"primitive": "vector_add", "params": {"vectors": parts, "unit": "m/s", "showComponents": True, **params}})
+            return " ".join(m.text for m in body.get_family() if isinstance(m, (Text, MarkupText)))
+        named, unnamed = words({"resultantLabel": "v0"}), words({})
+        self.assertIn("v0=20m/s", named.replace(" ", ""))
+        self.assertIn("Resultant", unnamed)
+        for drawn in (named, unnamed):
+            self.assertNotRegex(drawn.replace(" ", ""), r"(?<![A-Za-z])R[xy]?=")
+
     def test_markup_is_escaped(self):
         from worker.render_stem import rich
         self.assertEqual(len(rich([("a<b&c", "base")])), 5)

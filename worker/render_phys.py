@@ -258,11 +258,15 @@ def draw_vector_add(p):
         group.add(piece)
         parts.append(("resultant", piece))
     group.add(Dot(points[0], radius=0.06, color=look().ink))
-    lines = [text(f"R = {fmt(magnitude)} {unit} at {fmt(angle)}°", 28, look().accent)]
+    # The resultant goes by the name the reel uses for it (v0, F_net). Without one it is spelled out, never a bare
+    # letter like R that the same reel may use for something else (range, resistance, the gas constant).
+    name = p.get("resultantLabel")
+    lines = [text(f"{name} = {fmt(magnitude)} {unit} at {fmt(angle)}°" if name
+                  else f"Resultant {fmt(magnitude)} {unit} at {fmt(angle)}°", 28, look().accent)]
     if p.get("showComponents"):
         rx, ry = sum(v["magnitude"] * math.cos(math.radians(v["angleDeg"])) for v in p["vectors"]), \
             sum(v["magnitude"] * math.sin(math.radians(v["angleDeg"])) for v in p["vectors"])
-        lines.append(text(f"Rx = {fmt(rx)} {unit}    Ry = {fmt(ry)} {unit}", 22, look().muted))
+        lines.append(text(f"x part {fmt(rx)} {unit}    y part {fmt(ry)} {unit}", 22, look().muted))
     body = VGroup(group, *lines).arrange(DOWN, buff=0.35)
     body.parts = [(name, piece, body) for name, piece in parts]
     return body

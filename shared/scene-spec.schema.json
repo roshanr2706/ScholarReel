@@ -2100,6 +2100,11 @@
                 "showComponents": {
                   "type": "boolean"
                 },
+                "resultantLabel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
                 "claimed": {
                   "type": "number"
                 }
