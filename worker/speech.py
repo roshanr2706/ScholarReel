@@ -69,7 +69,9 @@ def _power(base, exponent):
         return f"{base} squared"
     if exponent == "3":
         return f"{base} cubed"
-    return f"{base} to the {_ordinal(exponent) if re.fullmatch(r'-?\d+', exponent) else exponent}"
+    # No backslash inside the f-string braces: production runs Python 3.11, which rejects it.
+    power = _ordinal(exponent) if re.fullmatch(r"-?\d+", exponent) else exponent
+    return f"{base} to the {power}"
 
 
 def _units(text):
