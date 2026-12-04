@@ -2928,6 +2928,26 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 48
+                },
+                "sides": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "outside",
+                    "inside"
+                  ],
+                  "properties": {
+                    "outside": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 22
+                    },
+                    "inside": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 22
+                    }
+                  }
                 }
               }
             }

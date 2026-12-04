@@ -306,8 +306,11 @@ def draw_membrane_transport(p):
     for count, (y0, y1), seed in ((p["outside"], (1.05, 1.65), 3), (p["inside"], (-1.05, -1.65), 11)):
         for point in _jitter(int(round(count)), -width / 2 + 0.4, width / 2 - 0.4, y0, y1, seed):
             group.add(Circle(0.11, stroke_width=0, fill_color=particle, fill_opacity=1).move_to(point))
-    group.add(text("outside", 18, look().muted).move_to([-width / 2 + 0.55, 2.1, 0]),
-              text("inside", 18, look().muted).move_to([-width / 2 + 0.5, -2.1, 0]))
+    # Named sides: a membrane isn't always a cell's (protons pumped into a mitochondrion's intermembrane space).
+    sides = p.get("sides")
+    outer, inner = (sides["outside"], sides["inside"]) if sides else ("outside", "inside")
+    group.add(text(outer, 18, look().muted).next_to([-width / 2 + 0.05, 2.1, 0], RIGHT, buff=0),
+              text(inner, 18, look().muted).next_to([-width / 2 + 0.05, -2.1, 0], RIGHT, buff=0))
     parts = []
     if net:
         sign = -1 if net == "in" else 1
@@ -319,11 +322,13 @@ def draw_membrane_transport(p):
         parts.append(("net", arrow))
     name = MODE_NAMES[mode] + ("" if mode == "osmosis" else f" of {p['particle']}")
     if mode == "osmosis":
-        caption = {"in": "water moves into the cell", "out": "water moves out of the cell",
+        caption = {"in": f"water moves into the {inner}" if sides else "water moves into the cell",
+                   "out": f"water moves into the {outer}" if sides else "water moves out of the cell",
                    None: "no net movement of water"}[net]
         key = text(f"dots: {p['particle']} (solute)", 18, look().muted)
     else:
-        caption = {"in": "net movement: into the cell", "out": "net movement: out of the cell",
+        caption = {"in": f"net movement: into the {inner}" if sides else "net movement: into the cell",
+                   "out": f"net movement: into the {outer}" if sides else "net movement: out of the cell",
                    None: "no net movement"}[net]
         key = None
     items = [text(p.get("label") or name, 24, look().ink), group, text(caption, 24, look().accent)]

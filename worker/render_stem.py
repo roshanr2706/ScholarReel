@@ -66,7 +66,8 @@ def draw_compare(p):
     count = len(p["columns"])
     width = 7.6 / count
     def row(cells, size, color):
-        group = VGroup(*(text(cell, size, color, width=width - 0.25) for cell in cells))
+        # Wrap at word boundaries first: a long cell shrank to ~12 px on one line (live reel, "Krebs cycle and ...").
+        group = VGroup(*(text(cell, size, color, width=width - 0.25, wrap_to=width - 0.25) for cell in cells))
         for index, cell in enumerate(group):
             cell.move_to(RIGHT * (index - (count - 1) / 2) * width)
         return group
@@ -193,20 +194,50 @@ def draw_plot(p):
     return group
 
 
-def _flow_label(label, width, height):
+def _flow_label(label, width, height, room=None):
     """The label as one line or two balanced lines, whichever stays bigger once fitted into width × height. In a wide
-    font one line shrinks a lot ("Virtual page number" in bold), while a short label is bigger on one line."""
-    def fitted(value):
+    font one line shrinks a lot ("Virtual page number" in bold), while a short label is bigger on one line. room: the
+    tallest the box may grow to, so two lines needn't squeeze into a one-line box ("Net 2 ATP + 2 NADH")."""
+    def fitted(value, tall):
         piece = text(value, 22, look().ink, width=width)
-        if piece.height > height:
-            piece.scale_to_fit_height(height)
+        if piece.height > tall:
+            piece.scale_to_fit_height(tall)
         return piece
     words = label.split()
-    options = [fitted(label)]
+    options = [fitted(label, height)]
     if len(words) > 1:
         cut = min(range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
-        options.append(fitted(" ".join(words[:cut]) + "\n" + " ".join(words[cut:])))
+        options.append(fitted(" ".join(words[:cut]) + "\n" + " ".join(words[cut:]), max(height, room or height)))
     return max(options, key=lambda piece: piece.font_size)
+
+
+def _side_room(spots, width, height):
+    """How tall a box may grow: nodes stacked in one column keep at least 0.45 between boxes for the arrow."""
+    gaps = [abs(a[1] - b[1]) for a in spots.values() for b in spots.values()
+            if a != b and abs(a[0] - b[0]) < width + 0.1]
+    return max(height, min([0.98] + [gap - 0.45 for gap in gaps]))
+
+
+def _edge_label_spot(piece, a, b, normal, boxes, taken):
+    """Put an edge label beside its arrow, clear of the line, the node boxes and the labels already placed: try the
+    middle, then nearer each end, then further out. The label's extent along the normal keeps its box off the line
+    ("acetyl-CoA in" sat on its arrow in a live Krebs cycle)."""
+    half_w, half_h = piece.width / 2, piece.height / 2
+    extent = half_w * abs(normal[0]) + half_h * abs(normal[1])
+    def overlap(centre):  # total area this spot shares with the boxes and placed labels (0.06 margin)
+        lo, hi = centre[:2] - [half_w + 0.06, half_h + 0.06], centre[:2] + [half_w + 0.06, half_h + 0.06]
+        area = 0.0
+        for other in boxes + taken:
+            dx = min(hi[0], other.get_right()[0]) - max(lo[0], other.get_left()[0])
+            dy = min(hi[1], other.get_top()[1]) - max(lo[1], other.get_bottom()[1])
+            area += max(dx, 0) * max(dy, 0)
+        return area
+    spots = [a + (b - a) * t + normal * (extent + push)
+             for push in (0.12, 0.3, 0.5, 0.75, 1.0, 1.3) for t in (0.5, 0.35, 0.65, 0.2, 0.8)]
+    for centre in spots:
+        if overlap(centre) == 0:
+            return piece.move_to(centre)
+    return piece.move_to(min(spots, key=overlap))  # nowhere clear: the least covered spot, for the layout check to judge
 
 
 @draw("flow")
@@ -220,18 +251,21 @@ def draw_flow(p):
     if p["layout"] == "cycle":  # the bottom pair of an odd cycle sits close (7 nodes: 2.17 apart), so boxes narrow to fit
         width = min([width] + [abs(a[0] - b[0]) - 0.2 for a in spots.values() for b in spots.values()
                                if a != b and abs(a[1] - b[1]) < height + 0.1])
+    room = _side_room(spots, width, height)
     boxes, pieces = {}, {}
     order = {node["id"]: i for i, node in enumerate(p["nodes"])}
     group = VGroup()
     for node in p["nodes"]:
         x, y = spots[node["id"]]
-        label = _flow_label(node["label"], width - 0.2, height - 0.12)
-        box = RoundedRectangle(width=width, height=height, corner_radius=0.12, color=look().accent, stroke_width=3)
+        label = _flow_label(node["label"], width - 0.2, height - 0.12, room - 0.16)
+        box = RoundedRectangle(width=width, height=max(height, label.height + 0.16), corner_radius=0.12,
+                               color=look().accent, stroke_width=3)
         box.move_to([x, y, 0])
         label.move_to(box)
         boxes[node["id"]] = box
         pieces[node["id"]] = VGroup(box, label)
         group.add(pieces[node["id"]])
+    edge_labels = []
     for edge in p["edges"]:
         start, end = boxes[edge["from"]], boxes[edge["to"]]
         # Trim the arrow to the box edges along its direction.
@@ -257,7 +291,10 @@ def draw_flow(p):
             middle = (a + b) / 2
             if normal[0] * middle[0] + normal[1] * middle[1] < 0:  # put the label on the outside of the diagram
                 normal = -normal
-            owner.add(text(edge["label"], 18, look().muted).next_to(middle, normal, buff=0.1))
+            placed = _edge_label_spot(text(edge["label"], 18, look().muted), a, b, normal,
+                                      list(boxes.values()), edge_labels)
+            edge_labels.append(placed)
+            owner.add(placed)
     group.parts = [(node["label"], pieces[node["id"]], group) for node in p["nodes"]]
     return group
 

@@ -887,7 +887,7 @@
     }
   },
   "membrane_transport": {
-    "hint": "Particles crossing a cell membrane: outside and inside are relative concentrations (0-12 dots each). Simple and facilitated diffusion run down the gradient, osmosis moves water toward more solute (particle is the solute), and active transport needs direction and must go against the gradient. A direction that contradicts the gradient fails.",
+    "hint": "Particles crossing a cell membrane: outside and inside are relative concentrations (0-12 dots each). Simple and facilitated diffusion run down the gradient, osmosis moves water toward more solute (particle is the solute), and active transport needs direction and must go against the gradient. A direction that contradicts the gradient fails. sides names the two compartments when they aren't the outside and inside of a cell (protons pumped into the intermembrane space: {\"outside\": \"intermembrane space\", \"inside\": \"matrix\"}, direction out).",
     "visual": {
       "primitive": "membrane_transport",
       "params": {

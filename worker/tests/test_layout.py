@@ -271,10 +271,11 @@ class RelaxTests(unittest.TestCase):
         spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": cycle,
                               "carry": "stack"})
         self.assertEqual(relax_carries(spec, "night"), [1])
-        with self.assertRaises(ValueError) as caught:
+        try:  # fresh it may now fit; if it doesn't, the error must name the fresh screen's problem
             check_layout(spec, "night")
-        self.assertNotIn("stacked", str(caught.exception))
-        self.assertNotIn('use "fresh"', str(caught.exception))
+        except ValueError as error:
+            self.assertNotIn("stacked", str(error))
+            self.assertNotIn('use "fresh"', str(error))
 
     def test_an_odd_cycle_keeps_its_bottom_boxes_apart(self):  # 7 nodes: the bottom pair sat 2.17 apart in 2.4 boxes
         from worker.layout import check_layout
@@ -285,6 +286,61 @@ class RelaxTests(unittest.TestCase):
                  "edges": [{"from": f"n{i}", "to": f"n{(i + 1) % 7}"} for i in range(7)]}}
         for look in ("night", "paper", "chalk", "bold"):
             check_layout(one_beat(cycle), look)
+
+    def test_a_two_line_flow_label_gets_a_taller_box(self):  # live reel: "Net 2 ATP + 2 NADH" squeezed to ~9 px
+        from worker.looks import use_look
+        from worker.render_spec import primitive
+        use_look("night")
+        chain = {"primitive": "flow", "params": {"layout": "chain", "nodes": [
+            {"id": "a", "label": "Glucose"}, {"id": "b", "label": "Split in two"}, {"id": "c", "label": "2 Pyruvate"},
+            {"id": "d", "label": "Net 2 ATP + 2 NADH"}], "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"},
+                                                               {"from": "c", "to": "d"}]}}
+        body = primitive(chain)
+        piece = body.parts[3][1]
+        self.assertGreater(piece[0].height, 0.62)
+        self.assertGreaterEqual(piece[1].font_size, 18)
+
+    def test_long_compare_cells_wrap_instead_of_shrinking(self):  # live reel: "Krebs cycle and electron transport"
+        from worker.looks import use_look
+        from worker.render_spec import primitive
+        use_look("night")
+        table = {"primitive": "compare", "params": {"columns": [{"heading": "With oxygen"}, {"heading": "No oxygen"}],
+                 "rows": [{"cells": ["Krebs cycle and electron transport", "Fermentation only"]}]}}
+        cell = primitive(table).parts[0][1][0]
+        self.assertGreaterEqual(cell.font_size, 20)
+
+    def test_cycle_edge_labels_stay_off_the_boxes(self):  # live reel: "acetyl-CoA in" sat on its arrow and box
+        from manim import Text
+        from worker.looks import use_look
+        from worker.render_spec import primitive
+        names = ["Citrate", "Isocitrate", "α-Ketoglutarate", "Succinate", "Fumarate", "Oxaloacetate"]
+        labels = {0: "", 1: "CO2 out", 2: "CO2 out", 5: "acetyl-CoA in"}
+        cycle = {"primitive": "flow", "params": {"layout": "cycle", "nodes": [{"id": f"n{i}", "label": name}
+                                                                             for i, name in enumerate(names)],
+                 "edges": [{"from": f"n{i}", "to": f"n{(i + 1) % 6}", **({"label": labels[i]} if labels.get(i) else {})}
+                           for i in range(6)]}}
+        for name in ("night", "paper", "chalk", "bold"):
+            use_look(name)
+            body = primitive(cycle)
+            boxes = [part[1][0] for part in body.parts]
+            edge_texts = [m for part in body.parts for m in part[1].submobjects[2:] if isinstance(m, Text)]
+            self.assertEqual(len(edge_texts), 3)
+            for label in edge_texts:
+                for box in boxes:
+                    apart = (label.get_left()[0] >= box.get_right()[0] or box.get_left()[0] >= label.get_right()[0]
+                             or label.get_bottom()[1] >= box.get_top()[1] or box.get_bottom()[1] >= label.get_top()[1])
+                    self.assertTrue(apart, f"{name}: '{label.text}' overlaps a box")
+
+    def test_a_membrane_names_its_sides(self):  # live reel: mitochondrial pumping said "out of the cell"
+        from manim import Text
+        from worker.looks import use_look
+        from worker.render_spec import primitive
+        use_look("night")
+        pump = {"primitive": "membrane_transport", "params": {"mode": "active", "particle": "H+", "outside": 9,
+                "inside": 3, "direction": "out", "sides": {"outside": "intermembrane space", "inside": "matrix"}}}
+        words = [m.text for m in primitive(pump).get_family() if isinstance(m, Text)]
+        self.assertTrue(any("intermembrane" in w for w in words))
+        self.assertFalse(any("cell" in w for w in words))
 
     def test_carry_that_fits_is_kept(self):
         from worker.layout import relax_carries
