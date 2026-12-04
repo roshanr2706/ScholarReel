@@ -8,7 +8,7 @@ import type { Database } from './db.js'
 import { userById, type User } from './auth.js'
 import { HOOKS, normalizeCourseCode } from '../src/lib/engine.js'
 
-export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 const metadata = z.object({
   courseCode: z.string().transform((value, ctx) => {
     const code = normalizeCourseCode(value)
