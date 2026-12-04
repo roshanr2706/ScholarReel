@@ -70,9 +70,13 @@ def rewrite_spec(spec, fixes, client=None, course=None):
             touched = sorted(j for j in range(len(merged["beats"])) if set(depends_on(merged, j)) & set(wanted))
             relax_carries(merged, look or pick_look(merged["series"]), beats=wanted)
             check_layout(merged, look or pick_look(merged["series"]), beats=touched)
-            return merged
+            break
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             messages.extend([{"role": "assistant", "content": content[:24000]},
                              {"role": "user", "content": f"Validation failed: {last_error}. Return the corrected JSON object."}])
-    raise ValueError(f"Fixing the script failed after 3 attempts: {last_error}")
+    else:
+        raise ValueError(f"Fixing the script failed after 3 attempts: {last_error}")
+    # Rewritten beats lost their readings with their old narration; untouched beats keep theirs.
+    from .heteronyms import choose_readings
+    return choose_readings(merged, client)

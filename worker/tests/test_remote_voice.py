@@ -110,6 +110,15 @@ class RemoteVoiceTests(unittest.TestCase):
         self.assertEqual(body["response_format"], "wav")
         self.assertEqual(body["input"], "[M](/ˈɛm/) [E](/ˈi/) [S](/ˈɛs/) I keeps caches coherent.")
 
+    def test_readings_choose_how_heteronyms_sound(self):  # Kokoro guessed "read" and "close" wrong one time in five
+        spec = {"beats": [{"segment": "hook", "narration": "Read the file. Then close it.",
+                           "readings": ["read|past", "close|shut"]}]}
+        with mock.patch.dict(os.environ, {"KOKORO_BASE_URL": self.base}), tempfile.TemporaryDirectory() as tmp:
+            rows = voice.synthesize(spec, "af_heart", Path(tmp), threading.Event())
+        self.assertEqual([body["input"] for _, _, body in self.speech_requests()],
+                         ["[Read](/ɹˈɛd/) the file.", "Then [close](/klˈOz/) it."])
+        self.assertEqual([row["sentence"] for row in rows], ["Read the file.", "Then close it."])
+
     def test_pronunciations_rewrite_the_spoken_text(self):
         import sqlite3
         from worker import pronounce

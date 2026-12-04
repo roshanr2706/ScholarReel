@@ -102,7 +102,7 @@ def make_script(job_input, client=None):
             from .looks import pick_look
             relax_carries(spec, pick_look(spec["series"]))
             check_layout(spec, pick_look(spec["series"]))
-            return spec
+            break
         except (ValueError, TypeError, KeyError, ArithmeticError) as error:
             last_error = str(error)
             if isinstance(error, json.JSONDecodeError):
@@ -112,4 +112,8 @@ def make_script(job_input, client=None):
                               "(check the brackets and commas just before that point)")
             messages.extend([{"role": "assistant", "content": content[:24000]},
                              {"role": "user", "content": f"Validation failed: {last_error}. Return a complete corrected JSON object."}])
-    raise ValueError(f"Script validation failed after 3 attempts: {last_error}")
+    else:
+        raise ValueError(f"Script validation failed after 3 attempts: {last_error}")
+    # Outside the retry loop: a heteronym question never costs a whole new script.
+    from .heteronyms import choose_readings
+    return choose_readings(spec, client)

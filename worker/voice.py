@@ -176,11 +176,15 @@ def synthesize(spec, voice, work_dir, stop, conn=None, cache_dir=None):
     base = remote_url()
     chosen = for_spec(spec, conn) if conn is not None else {}
     rows = []
+    from .heteronyms import protect
     for beat_index, beat in enumerate(spec["beats"]):
+        readings = iter(beat.get("readings", []))
         for sentence in sentences(beat["narration"]):
             if stop.is_set():
                 raise InterruptedError("Worker is stopping")
-            spoken = rewrite(apply_say_table(sentence), chosen)
+            # Words with two readings say the one the script chose; the clean-up and term fixes never see them.
+            held, restore = protect(sentence, readings)
+            spoken = restore(rewrite(apply_say_table(held), chosen))
             audio, words = _voiced(base, spoken, voice, cache_dir)
             audio_sec = len(audio) / SAMPLE_RATE
             if audio_sec <= 0:

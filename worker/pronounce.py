@@ -38,7 +38,7 @@ def risky_terms(text: str) -> list[str]:
 
 
 # Characters misaki emits for American English (seen in Kokoro-FastAPI /dev/phonemize output).
-MISAKI_CHARS = set("bdfhjklmnpstvwzɡŋɹʃʒðθʤʧɾʔəiuɑɔɛɜɪʊʌæAIOWYᵊˈˌ ")
+MISAKI_CHARS = set("bdfhjklmnpstvwzɡŋɹʃʒðθʤʧɾʔəiuɑɔɛɜɪʊʌæAIOWYᵊᵻˈˌ ")
 
 # Multi-character IPA first, so diphthongs and affricates map before their parts.
 _IPA_TO_MISAKI = [

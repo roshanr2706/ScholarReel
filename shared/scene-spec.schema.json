@@ -67,6 +67,14 @@
           "visual"
         ],
         "properties": {
+          "readings": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+\\|[a-z_]+$"
+            }
+          },
           "carry": {
             "enum": [
               "continue",

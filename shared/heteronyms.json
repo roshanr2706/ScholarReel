@@ -1,0 +1,648 @@
+{
+ "read": {
+  "now": {
+   "hint": "present tense, sounds like reed",
+   "example": "I will read it",
+   "phonemes": "ɹˈid"
+  },
+  "past": {
+   "hint": "past tense, sounds like red",
+   "example": "I read it yesterday",
+   "phonemes": "ɹˈɛd"
+  }
+ },
+ "lead": {
+  "guide": {
+   "hint": "to guide; sounds like leed",
+   "example": "lead the team",
+   "phonemes": "lˈid"
+  },
+  "metal": {
+   "hint": "the metal Pb; sounds like led",
+   "example": "a lead pipe",
+   "phonemes": "lˈɛd",
+   "manual": true
+  }
+ },
+ "close": {
+  "shut": {
+   "hint": "to shut or end; z sound",
+   "example": "close the door",
+   "phonemes": "klˈOz"
+  },
+  "near": {
+   "hint": "near, or a close match; s sound",
+   "example": "stay close",
+   "phonemes": "klˈOs"
+  }
+ },
+ "live": {
+  "verb": {
+   "hint": "to be alive or reside; rhymes with give",
+   "example": "we live here",
+   "phonemes": "lˈɪv"
+  },
+  "adjective": {
+   "hint": "alive, powered or real-time; rhymes with hive",
+   "example": "a live wire",
+   "phonemes": "lˈIv"
+  }
+ },
+ "lives": {
+  "verb": {
+   "hint": "he lives; rhymes with gives",
+   "example": "he lives here",
+   "phonemes": "lˈɪvz"
+  },
+  "noun": {
+   "hint": "plural of life; rhymes with hives",
+   "example": "nine lives",
+   "phonemes": "lˈIvz"
+  }
+ },
+ "use": {
+  "verb": {
+   "hint": "to use; z sound",
+   "example": "use it",
+   "phonemes": "jˈuz"
+  },
+  "noun": {
+   "hint": "a use; s sound",
+   "example": "the use of it",
+   "phonemes": "jˈus"
+  }
+ },
+ "uses": {
+  "verb": {
+   "hint": "it uses; z sound",
+   "example": "she uses it",
+   "phonemes": "jˈuzᵻz"
+  },
+  "noun": {
+   "hint": "plural noun, many uses; s sound",
+   "example": "many uses",
+   "phonemes": "jˈusᵻz"
+  }
+ },
+ "used": {
+  "employed": {
+   "hint": "was used, is used to measure; z sound",
+   "example": "it is used to measure heat",
+   "phonemes": "jˈuzd"
+  },
+  "habit": {
+   "hint": "used to = did regularly, or accustomed; s sound",
+   "example": "I used to run",
+   "phonemes": "jˈust"
+  }
+ },
+ "record": {
+  "noun": {
+   "hint": "a record; stress on REC",
+   "example": "a record",
+   "phonemes": "ɹˈɛkəɹd"
+  },
+  "verb": {
+   "hint": "to record; stress on CORD",
+   "example": "record it",
+   "phonemes": "ɹəkˈɔɹd"
+  }
+ },
+ "records": {
+  "noun": {
+   "hint": "plural noun; stress on REC",
+   "example": "the records",
+   "phonemes": "ɹˈɛkəɹdz"
+  },
+  "verb": {
+   "hint": "it records; stress on CORD",
+   "example": "she records it",
+   "phonemes": "ɹəkˈɔɹdz"
+  }
+ },
+ "present": {
+  "noun": {
+   "hint": "a gift, or now as in the present day; stress on PRES",
+   "example": "the present moment",
+   "phonemes": "pɹˈɛzᵊnt"
+  },
+  "verb": {
+   "hint": "to show; stress on SENT",
+   "example": "present it",
+   "phonemes": "pɹizˈɛnt"
+  }
+ },
+ "presents": {
+  "noun": {
+   "hint": "gifts; stress on PRES",
+   "example": "the presents",
+   "phonemes": "pɹˈɛzᵊnts"
+  },
+  "verb": {
+   "hint": "it shows; stress on SENTS",
+   "example": "she presents it",
+   "phonemes": "pɹizˈɛnts"
+  }
+ },
+ "row": {
+  "line": {
+   "hint": "a line, like a matrix row; rhymes with go",
+   "example": "a row of seats",
+   "phonemes": "ɹˈO"
+  },
+  "fight": {
+   "hint": "an argument; rhymes with cow",
+   "example": "a row with him",
+   "phonemes": "ɹˈW",
+   "manual": true
+  }
+ },
+ "rows": {
+  "line": {
+   "hint": "lines, like matrix rows; rhymes with goes",
+   "example": "two rows of seats",
+   "phonemes": "ɹˈOz"
+  },
+  "fight": {
+   "hint": "arguments; rhymes with cows",
+   "example": "noisy rows with him",
+   "phonemes": "ɹˈWz",
+   "manual": true
+  }
+ },
+ "wind": {
+  "air": {
+   "hint": "moving air; rhymes with pinned",
+   "example": "the wind blows",
+   "phonemes": "wˈɪnd"
+  },
+  "turn": {
+   "hint": "to coil or turn; rhymes with kind",
+   "example": "wind the clock",
+   "phonemes": "wˈInd"
+  }
+ },
+ "wound": {
+  "injury": {
+   "hint": "an injury; sounds like woond",
+   "example": "a deep wound",
+   "phonemes": "wˈund"
+  },
+  "turned": {
+   "hint": "past of wind; rhymes with round",
+   "example": "he wound the clock",
+   "phonemes": "wˈWnd"
+  }
+ },
+ "tear": {
+  "crying": {
+   "hint": "a drop from the eye; rhymes with ear",
+   "example": "a tear fell",
+   "phonemes": "tˈɪɹ"
+  },
+  "rip": {
+   "hint": "to rip; rhymes with air",
+   "example": "tear the paper",
+   "phonemes": "tˈɛɹ"
+  }
+ },
+ "tears": {
+  "crying": {
+   "hint": "drops from the eye; rhymes with ears",
+   "example": "tears fell",
+   "phonemes": "tˈɪɹz"
+  },
+  "rip": {
+   "hint": "it rips; rhymes with airs",
+   "example": "she tears the paper",
+   "phonemes": "tˈɛɹz"
+  }
+ },
+ "minute": {
+  "time": {
+   "hint": "sixty seconds; MIN-it",
+   "example": "one minute",
+   "phonemes": "mˈɪnət"
+  },
+  "tiny": {
+   "hint": "very small; my-NOOT",
+   "example": "a minute amount",
+   "phonemes": "mInˈut",
+   "manual": true
+  }
+ },
+ "object": {
+  "noun": {
+   "hint": "a thing; stress on OB",
+   "example": "an object",
+   "phonemes": "ˈɑbʤəkt"
+  },
+  "verb": {
+   "hint": "to protest; stress on JECT",
+   "example": "I object",
+   "phonemes": "əbʤˈɛkt"
+  }
+ },
+ "objects": {
+  "noun": {
+   "hint": "things; stress on OB",
+   "example": "the objects",
+   "phonemes": "ˈɑbʤəkts"
+  },
+  "verb": {
+   "hint": "protests; stress on JECTS",
+   "example": "she objects",
+   "phonemes": "əbʤˈɛkts"
+  }
+ },
+ "subject": {
+  "noun": {
+   "hint": "a topic or person; stress on SUB",
+   "example": "the subject",
+   "phonemes": "sˈʌbʤɛkt"
+  },
+  "verb": {
+   "hint": "to expose to; stress on JECT",
+   "example": "subject it to heat",
+   "phonemes": "səbʤˈɛkt"
+  }
+ },
+ "project": {
+  "noun": {
+   "hint": "a plan or task; stress on PROJ",
+   "example": "a project",
+   "phonemes": "pɹˈɑʤˌɛkt"
+  },
+  "verb": {
+   "hint": "to cast onto, as in vector projection; stress on JECT",
+   "example": "project the vector",
+   "phonemes": "pɹəʤˈɛkt"
+  }
+ },
+ "projects": {
+  "noun": {
+   "hint": "plans or tasks; stress on PROJ",
+   "example": "the projects",
+   "phonemes": "pɹˈɑʤˌɛkts"
+  },
+  "verb": {
+   "hint": "casts onto; stress on JECTS",
+   "example": "it projects the vector",
+   "phonemes": "pɹəʤˈɛkts"
+  }
+ },
+ "produce": {
+  "verb": {
+   "hint": "to make; stress on DUCE",
+   "example": "produce energy",
+   "phonemes": "pɹədˈus"
+  },
+  "noun": {
+   "hint": "fruit and vegetables; stress on PRO",
+   "example": "fresh produce",
+   "phonemes": "pɹˈOdˌus"
+  }
+ },
+ "content": {
+  "noun": {
+   "hint": "what is inside; stress on CON",
+   "example": "the content",
+   "phonemes": "kˈɑntɛnt"
+  },
+  "adjective": {
+   "hint": "satisfied; stress on TENT",
+   "example": "I am content",
+   "phonemes": "kəntˈɛnt"
+  }
+ },
+ "conduct": {
+  "noun": {
+   "hint": "behaviour; stress on CON",
+   "example": "good conduct",
+   "phonemes": "kˈɑndˌʌkt"
+  },
+  "verb": {
+   "hint": "to carry heat or current, or to lead; stress on DUCT",
+   "example": "metals conduct heat",
+   "phonemes": "kəndˈʌkt"
+  }
+ },
+ "contract": {
+  "noun": {
+   "hint": "an agreement; stress on CON",
+   "example": "a contract",
+   "phonemes": "kˈɑntɹˌækt"
+  },
+  "verb": {
+   "hint": "to shrink; stress on TRACT",
+   "example": "metals contract when cooled",
+   "phonemes": "kəntɹˈækt",
+   "manual": true
+  }
+ },
+ "contracts": {
+  "noun": {
+   "hint": "agreements; stress on CON",
+   "example": "the contracts",
+   "phonemes": "kˈɑntɹˌækts"
+  },
+  "verb": {
+   "hint": "shrinks; stress on TRACTS",
+   "example": "the muscle contracts",
+   "phonemes": "kəntɹˈækts",
+   "manual": true
+  }
+ },
+ "desert": {
+  "land": {
+   "hint": "dry land; DEZ-ert",
+   "example": "a hot desert",
+   "phonemes": "dˈɛzəɹt"
+  },
+  "abandon": {
+   "hint": "to abandon; di-ZERT",
+   "example": "desert them",
+   "phonemes": "dəzˈɜɹt"
+  }
+ },
+ "refuse": {
+  "decline": {
+   "hint": "to decline; stress on FUSE",
+   "example": "refuse it",
+   "phonemes": "ɹəfjˈuz"
+  },
+  "trash": {
+   "hint": "garbage; stress on REF",
+   "example": "the refuse",
+   "phonemes": "ɹˈɛfjˌus"
+  }
+ },
+ "permit": {
+  "noun": {
+   "hint": "a licence; stress on PER",
+   "example": "a permit",
+   "phonemes": "pˈɜɹmɪt"
+  },
+  "verb": {
+   "hint": "to allow; stress on MIT",
+   "example": "permit it",
+   "phonemes": "pəɹmˈɪt"
+  }
+ },
+ "progress": {
+  "noun": {
+   "hint": "advancement; stress on PROG",
+   "example": "make progress",
+   "phonemes": "pɹˈɑɡɹəs"
+  },
+  "verb": {
+   "hint": "to advance; stress on GRESS",
+   "example": "as the reactions progress",
+   "phonemes": "pɹəɡɹˈɛs"
+  }
+ },
+ "increase": {
+  "noun": {
+   "hint": "a rise; stress on IN",
+   "example": "an increase",
+   "phonemes": "ˈɪnkɹˌis"
+  },
+  "verb": {
+   "hint": "to rise; stress on CREASE",
+   "example": "increase the force",
+   "phonemes": "ɪnkɹˈis"
+  }
+ },
+ "increases": {
+  "noun": {
+   "hint": "rises; stress on IN",
+   "example": "the increases",
+   "phonemes": "ˈɪnkɹˌisᵻz"
+  },
+  "verb": {
+   "hint": "rises (verb); stress on CREASE",
+   "example": "the force increases",
+   "phonemes": "ɪnkɹˈisᵻz"
+  }
+ },
+ "decrease": {
+  "noun": {
+   "hint": "a drop; stress on DE",
+   "example": "a decrease",
+   "phonemes": "dˈikɹˌis"
+  },
+  "verb": {
+   "hint": "to drop; stress on CREASE",
+   "example": "decrease the force",
+   "phonemes": "dəkɹˈis"
+  }
+ },
+ "decreases": {
+  "noun": {
+   "hint": "drops; stress on DE",
+   "example": "the decreases",
+   "phonemes": "dˈikɹˌisᵻz"
+  },
+  "verb": {
+   "hint": "drops (verb); stress on CREASE",
+   "example": "the force decreases",
+   "phonemes": "dəkɹˈisᵻz"
+  }
+ },
+ "separate": {
+  "adjective": {
+   "hint": "apart, distinct; ends -rit",
+   "example": "two separate parts",
+   "phonemes": "sˈɛpəɹət"
+  },
+  "verb": {
+   "hint": "to split; ends -rate",
+   "example": "separate the parts",
+   "phonemes": "sˈɛpəɹˌAt"
+  }
+ },
+ "estimate": {
+  "noun": {
+   "hint": "a rough value; ends -mit",
+   "example": "a rough estimate",
+   "phonemes": "ˈɛstəmət"
+  },
+  "verb": {
+   "hint": "to judge roughly; ends -mate",
+   "example": "estimate the value",
+   "phonemes": "ˈɛstəmˌAt"
+  }
+ },
+ "approximate": {
+  "adjective": {
+   "hint": "roughly right; ends -mit",
+   "example": "an approximate value",
+   "phonemes": "əpɹˈɑksəmət"
+  },
+  "verb": {
+   "hint": "to come close to; ends -mate",
+   "example": "approximate the curve",
+   "phonemes": "əpɹˈɑksəmˌAt"
+  }
+ },
+ "alternate": {
+  "adjective": {
+   "hint": "every other, or another option; ends -nit",
+   "example": "alternate rows",
+   "phonemes": "ˈɔltəɹnət"
+  },
+  "verb": {
+   "hint": "to switch back and forth; ends -nate",
+   "example": "the signals alternate",
+   "phonemes": "ˈɔltəɹnˌAt"
+  }
+ },
+ "attribute": {
+  "noun": {
+   "hint": "a property; stress on AT",
+   "example": "an attribute",
+   "phonemes": "ˈætɹəbjˌut"
+  },
+  "verb": {
+   "hint": "to credit to; stress on TRIB",
+   "example": "attribute it to luck",
+   "phonemes": "ətɹˈɪbjˌut"
+  }
+ },
+ "compound": {
+  "noun": {
+   "hint": "a substance or mixture; stress on COM",
+   "example": "a chemical compound",
+   "phonemes": "kˈɑmpˌWnd"
+  },
+  "verb": {
+   "hint": "to make worse or combine; stress on POUND",
+   "example": "compound the error",
+   "phonemes": "kəmpˈWnd"
+  }
+ },
+ "extract": {
+  "noun": {
+   "hint": "an excerpt or concentrate; stress on EX",
+   "example": "a plant extract",
+   "phonemes": "ˈɛkstɹˌækt"
+  },
+  "verb": {
+   "hint": "to pull out; stress on TRACT",
+   "example": "extract the oil",
+   "phonemes": "ɪkstɹˈækt"
+  }
+ },
+ "invalid": {
+  "not_valid": {
+   "hint": "not valid; in-VAL-id",
+   "example": "an invalid input",
+   "phonemes": "ɪnvˈælɪd"
+  },
+  "patient": {
+   "hint": "a sick person; IN-va-lid",
+   "example": "an invalid in bed",
+   "phonemes": "ˈɪnvəlɪd"
+  }
+ },
+ "incline": {
+  "noun": {
+   "hint": "a slope; stress on IN",
+   "example": "a steep incline",
+   "phonemes": "ˈɪnklˌIn"
+  },
+  "verb": {
+   "hint": "to tilt; stress on CLINE",
+   "example": "incline the plane",
+   "phonemes": "ɪnklˈIn"
+  }
+ },
+ "insert": {
+  "noun": {
+   "hint": "something inserted; stress on IN",
+   "example": "a paper insert",
+   "phonemes": "ˈɪnsˌɜɹt"
+  },
+  "verb": {
+   "hint": "to put in; stress on SERT",
+   "example": "insert the key",
+   "phonemes": "ɪnsˈɜɹt"
+  }
+ },
+ "import": {
+  "noun": {
+   "hint": "goods brought in; stress on IM",
+   "example": "a cheap import",
+   "phonemes": "ˈɪmpˌɔɹt"
+  },
+  "verb": {
+   "hint": "to bring in; stress on PORT",
+   "example": "import the module",
+   "phonemes": "ɪmpˈɔɹt"
+  }
+ },
+ "export": {
+  "noun": {
+   "hint": "goods sent out; stress on EX",
+   "example": "a major export",
+   "phonemes": "ˈɛkspˌɔɹt"
+  },
+  "verb": {
+   "hint": "to send out; stress on PORT",
+   "example": "export the file",
+   "phonemes": "ɪkspˈɔɹt",
+   "manual": true
+  }
+ },
+ "transfer": {
+  "noun": {
+   "hint": "a move; stress on TRANS",
+   "example": "a transfer",
+   "phonemes": "tɹˈænsfəɹ"
+  },
+  "verb": {
+   "hint": "to move; stress on FER",
+   "example": "transfer the heat",
+   "phonemes": "tɹænsfˈɜɹ",
+   "manual": true
+  }
+ },
+ "digest": {
+  "verb": {
+   "hint": "to break down food; stress on GEST",
+   "example": "enzymes digest food",
+   "phonemes": "dIʤˈɛst"
+  },
+  "noun": {
+   "hint": "a summary; stress on DI",
+   "example": "a weekly digest",
+   "phonemes": "dˈIʤˌɛst"
+  }
+ },
+ "resume": {
+  "continue": {
+   "hint": "to continue; ri-ZOOM",
+   "example": "resume the process",
+   "phonemes": "ɹəzˈum"
+  },
+  "cv": {
+   "hint": "a CV; REZ-oo-may",
+   "example": "a short resume",
+   "phonemes": "ɹˈɛzəmˌA",
+   "manual": true
+  }
+ },
+ "axes": {
+  "graph": {
+   "hint": "plural of axis; AK-seez",
+   "example": "the x and y axes",
+   "phonemes": "ˈæksˌiz"
+  },
+  "tools": {
+   "hint": "plural of axe; AK-siz",
+   "example": "axes and saws",
+   "phonemes": "ˈæksᵻz",
+   "manual": true
+  }
+ }
+}
