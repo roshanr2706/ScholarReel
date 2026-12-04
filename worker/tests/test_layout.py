@@ -206,6 +206,29 @@ class RelaxTests(unittest.TestCase):
         from worker.looks import use_look
         use_look(None)
 
+    def test_bar_value_never_runs_into_the_axis_title(self):  # live round: "ATP per glucose" over "30", 3 retries
+        from worker.layout import check_layout
+        visual = {"primitive": "bar_chart", "params": {"yLabel": "ATP yield (ATP per glucose)", "bars": [
+            {"label": "Electron transport", "value": 30}, {"label": "Glycolysis", "value": 2},
+            {"label": "Krebs cycle", "value": 2}]}}
+        for name in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(visual), name)
+
+    def test_labels_up_to_the_schema_caps_fit(self):  # the caps reject only what layout can't place
+        from worker.engine import validate_visual
+        from worker.layout import check_layout
+        label = "Unaffected parents, sick child"[:34]
+        flow = {"primitive": "flow", "params": {"layout": "chain", "nodes": [
+            {"id": f"n{i}", "label": (label + " and more words")[:34]} for i in range(4)],
+            "edges": [{"from": f"n{i}", "to": f"n{i + 1}"} for i in range(3)]}}
+        cell = "Two unaffected parents can have an affected child, rarely"[:56]
+        table = {"primitive": "compare", "params": {"columns": [{"heading": "Pattern"}, {"heading": "Means"}],
+                                                    "rows": [{"cells": [cell, cell]} for _ in range(4)]}}
+        for visual in (flow, table):
+            validate_visual(visual)
+            for name in ("night", "paper", "chalk", "bold"):
+                check_layout(one_beat(visual), name)
+
     def test_small_text_under_a_stack_goes_fresh_without_a_retry(self):  # live reel: a term card at 14.7 pt
         from worker.layout import check_layout, relax_carries
         flow = {"primitive": "flow", "params": {"layout": "chain", "nodes": [
@@ -233,6 +256,25 @@ class RelaxTests(unittest.TestCase):
         self.assertEqual(relax_carries(spec, "night"), [1])
         self.assertEqual(spec["beats"][1]["carry"], "fresh")
         check_layout(spec, "night")
+
+    def test_a_stack_that_fails_fresh_too_reports_the_fresh_problem(self):  # live round: "use fresh" three times
+        from worker.layout import check_layout, relax_carries
+        branch = {"primitive": "flow", "params": {"layout": "branch", "nodes": [
+            {"id": "pyr", "label": "Pyruvate"}, {"id": "acetyl", "label": "Acetyl-CoA"}, {"id": "co2", "label": "CO2 released"}],
+            "edges": [{"from": "pyr", "to": "acetyl", "label": "NADH made"}, {"from": "pyr", "to": "co2"}]}}
+        names = ["Acetyl-CoA", "Citrate", "α-Ketoglutarate", "Succinate", "Oxaloacetate"]
+        cycle = {"primitive": "flow", "params": {"layout": "cycle", "nodes": [{"id": f"n{i}", "label": name}
+                                                                             for i, name in enumerate(names)],
+                 "edges": [{"from": f"n{i}", "to": f"n{(i + 1) % 5}", **({"label": "CO2 out"} if i in (1, 2) else {})}
+                           for i in range(5)]}}
+        spec = one_beat(branch)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": cycle,
+                              "carry": "stack"})
+        self.assertEqual(relax_carries(spec, "night"), [1])
+        with self.assertRaises(ValueError) as caught:
+            check_layout(spec, "night")
+        self.assertNotIn("stacked", str(caught.exception))
+        self.assertNotIn('use "fresh"', str(caught.exception))
 
     def test_carry_that_fits_is_kept(self):
         from worker.layout import relax_carries

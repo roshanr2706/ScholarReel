@@ -47,9 +47,10 @@ def check_layout(spec, look_name=None, beats=None):
 
 
 def relax_carries(spec, look_name=None, beats=None):
-    """Set "fresh" on every carried or stacked beat that only fails layout because of its carry: fresh always draws a
-    beat on its own, the way reels looked before carry-over. Returns the indexes changed. A beat that also fails
-    when fresh keeps its carry, and check_layout reports its own problem."""
+    """Set "fresh" on every carried or stacked beat that fails layout: fresh always draws a beat on its own, the way
+    reels looked before carry-over, and fixes any failure the carry caused. Returns the indexes changed. A beat that fails fresh too
+    goes fresh as well: its carry can't save it, and check_layout then reports the problem fresh still has. Keeping
+    the carry sent back "use fresh" advice that couldn't work, three times (live round, a crowded Krebs cycle)."""
     from .looks import use_look
     from .engine import sentences
     from .carry import resolve_carry, screen_at
@@ -63,15 +64,7 @@ def relax_carries(spec, look_name=None, beats=None):
                 continue
             if not _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject, sentences):
                 continue
-            beat = spec["beats"][index]
-            had = beat.get("carry")
-            beat["carry"] = "fresh"
-            if _beat_problem(spec, index, resolve_carry(spec), screen_at, place_screen, caption_mobject, sentences):
-                if had is None:
-                    del beat["carry"]
-                else:
-                    beat["carry"] = had
-                continue
+            spec["beats"][index]["carry"] = "fresh"
             changed.append(index)
             break
         else:

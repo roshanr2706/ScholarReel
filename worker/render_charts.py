@@ -141,7 +141,7 @@ def draw_bar_chart(p):
     group, point, _ = chart_axes({"label": "", "min": 0, "max": count}, y_axis, (6.2, 4.0), [], ticks)
     group.remove(group[-2])  # no x title: the bar labels name the axis
     slot = point(1, 0)[0] - point(0, 0)[0]
-    parts = []
+    parts, values = [], []
     for index, bar in enumerate(bars):
         color = look().curves[0] if highlight is None or highlight == index else look().muted
         base, top = point(index + 0.5, 0), point(index + 0.5, bar["value"])
@@ -157,16 +157,23 @@ def draw_bar_chart(p):
         peak = max(top[1], point(index + 0.5, bar["value"] + error)[1]) if bar["value"] >= 0 else base[1]
         value_color = look().accent if highlight == index else look().ink
         if bar["value"] >= 0:
-            piece.add(text(fmt(bar["value"]), 17, value_color).move_to([top[0], peak + 0.2, 0]))
+            value = text(fmt(bar["value"]), 17, value_color).move_to([top[0], peak + 0.2, 0])
         else:
             low = min(top[1], point(index + 0.5, bar["value"] - error)[1])
-            piece.add(text(fmt(bar["value"]).replace("-", "−"), 17, value_color).move_to([top[0], low - 0.2, 0]))
+            value = text(fmt(bar["value"]).replace("-", "−"), 17, value_color).move_to([top[0], low - 0.2, 0])
+        piece.add(value)
+        values.append(value)
         label = _wrapped(bar["label"], 16, look().ink).next_to(point(index + 0.5, ticks[0]), DOWN, buff=0.15)
         piece.add(label)
         group.add(piece)
         parts.append((bar["label"], piece))
     if ticks[0] < 0:
         group.add(Line(point(0, 0), point(count, 0), color=look().muted, stroke_width=2))
+    # The tallest bar's value sits above the plot, where the y title goes: lift the title clear of every value.
+    # No rewording could fix this, and DeepSeek ran out of retries trying (live round, "ATP yield" over "30").
+    clear = max((v.get_top()[1] for v in values), default=None)
+    if clear is not None and group.y_title.get_bottom()[1] < clear + 0.15:
+        group.y_title.shift(UP * (clear + 0.15 - group.y_title.get_bottom()[1]))
     items = [group]
     if p.get("label"):
         items.insert(0, text(p["label"], 24, look().ink))

@@ -571,7 +571,7 @@
                         "items": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 40
+                          "maxLength": 56
                         }
                       }
                     }
@@ -838,7 +838,7 @@
                       "label": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 28
+                        "maxLength": 34
                       },
                       "tier": {
                         "type": "integer",
