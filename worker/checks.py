@@ -116,7 +116,13 @@ def _highlight(name, key):
     return check
 
 
-register("byte_row")(_highlight("byte_row", "bytes"))
+@register("byte_row")
+def _byte_row(params):
+    _highlight("byte_row", "bytes")(params)
+    # Eight "00" bytes stood in for "a buffer" in a live reel and showed nothing; bytes are there to be read.
+    if len(params["bytes"]) > 1 and len({b.upper() for b in params["bytes"]}) == 1:
+        raise ValueError(f"byte_row: every byte is {params['bytes'][0]}, which shows nothing; give the real bytes the "
+                         "narration is about, or use another visual")
 register("code_block")(_highlight("code_block", "lines"))
 
 

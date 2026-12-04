@@ -101,6 +101,12 @@ class VectorProjectileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "never leaves it"):
             validate_visual({"primitive": "projectile", "params": {"v0": 10, "angleDeg": 0}})
 
+    def test_filler_bytes_are_refused(self):  # a live reel drew eight 00 bytes as "a buffer"
+        with self.assertRaisesRegex(ValueError, "every byte is 00, which shows nothing"):
+            validate_visual({"primitive": "byte_row", "params": {"bytes": ["00"] * 8, "startAddress": 4096}})
+        validate_visual({"primitive": "byte_row", "params": {"bytes": ["12", "34", "56", "78"], "startAddress": 4096}})
+        validate_visual({"primitive": "byte_row", "params": {"bytes": ["ff"], "startAddress": 0}})
+
     def test_claims(self):
         check_beat(0, {"segment": "concept", "narration": "It lands 35.3 meters away.",
                        "visual": {"primitive": "projectile", "params": {"v0": 20, "angleDeg": 30, "claimed": 35.3}}})

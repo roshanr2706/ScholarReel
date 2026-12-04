@@ -206,6 +206,23 @@ class RelaxTests(unittest.TestCase):
         from worker.looks import use_look
         use_look(None)
 
+    def test_small_text_under_a_stack_goes_fresh_without_a_retry(self):  # live reel: a term card at 14.7 pt
+        from worker.layout import check_layout, relax_carries
+        flow = {"primitive": "flow", "params": {"layout": "chain", "nodes": [
+            {"id": "open", "label": "open(path, flags)"}, {"id": "fd", "label": "returns fd = 3"},
+            {"id": "read", "label": "read(fd, buf, n)"}, {"id": "close", "label": "close(fd)"}],
+            "edges": [{"from": "open", "to": "fd"}, {"from": "fd", "to": "read"}, {"from": "read", "to": "close"}]}}
+        card = {"primitive": "term_card", "params": {"term": "read(fd, buf, n)", "definition": "Copies up to n bytes into "
+                "buf and returns the count actually read; 0 signals end of file.",
+                "example": "read returns 4096, then 4096, then 2048, then 0"}}
+        spec = one_beat(flow)
+        spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": card,
+                              "carry": "stack"})
+        with self.assertRaisesRegex(ValueError, r"beat 1: stacked under beat 0, text .* too small to read on a stacked"):
+            check_layout(spec, "night")
+        self.assertEqual(relax_carries(spec, "night"), [1])
+        check_layout(spec, "night")
+
     def test_carry_that_does_not_fit_falls_back_to_fresh(self):
         from worker.layout import check_layout, relax_carries
         crowded = {"primitive": "code_block", "params": {"lines": [f"value_{i} = compute_something(argument_{i})"

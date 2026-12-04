@@ -34,7 +34,7 @@
     }
   },
   "byte_row": {
-    "hint": "Bytes in consecutive memory addresses, with one highlighted.",
+    "hint": "Bytes in consecutive memory addresses, with one highlighted. Give the actual values the narration talks about; never filler like all 00.",
     "visual": {
       "primitive": "byte_row",
       "params": {

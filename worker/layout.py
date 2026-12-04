@@ -4,6 +4,7 @@ Builds the same Manim objects the renderer draws, in the reel's look, without re
 """
 INSET = 0.01            # units each text box shrinks by, so text that only touches doesn't count
 MIN_FONT = 12           # smallest effective font size once the body is scaled to fit (byte addresses are 13)
+STACKED_MIN_FONT = 16   # the new visual on a stacked screen; below this a fresh screen reads better (live reel: 14.7)
 
 
 def _texts(body):
@@ -98,6 +99,11 @@ def _beat_problem(spec, index, carries, screen_at, place_screen, caption_mobject
                         f'"{_name(text)[:40]}" gets too small); use "fresh" for beat {index}')
             return (f'beat {index}: {why}text "{_name(text)[:40]}" is too small once the visual fits'
                     + (fix or "; use fewer or shorter labels"))
+    if top is not None:
+        for text in _texts(screen.current):
+            if text.font_size < STACKED_MIN_FONT:
+                return (f'beat {index}: {why}text "{_name(text)[:40]}" is too small to read on a stacked screen'
+                        + fix)
     boxes = [_box(text) for text in texts]
     for i in range(len(texts)):
         for j in range(i + 1, len(texts)):
