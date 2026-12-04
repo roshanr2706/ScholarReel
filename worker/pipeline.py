@@ -10,7 +10,8 @@ from .process import run
 ROOT = Path(__file__).resolve().parent.parent
 # Every reel plays at the same level (-16 LUFS, the usual phone target), whatever the voice; loudnorm works at 192 kHz,
 # so it is resampled back down for AAC.
-LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000"
+# aformat names the layout: production's ffmpeg 5.1 can't pick one for the mono voice clips before apad.
+LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,aformat=sample_rates=48000:channel_layouts=mono"
 
 
 def export_source(spec, timings, beats=None):
