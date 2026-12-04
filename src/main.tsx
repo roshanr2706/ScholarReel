@@ -10,6 +10,9 @@ import './index.css'
 import App from './App'
 import { StoreProvider } from './store'
 import { AuthGate } from './components/AuthGate'
+import { lockNativeFeel } from './lib/pwa'
+
+lockNativeFeel()
 
 // Production only: a service worker in dev serves stale modules.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

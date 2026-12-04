@@ -11,6 +11,7 @@ import { Admin } from './components/Admin'
 import { Profile, type ProfileTab } from './components/Profile'
 import { Study } from './components/Study'
 import { Buddy } from './components/ui'
+import { InstallBanner } from './components/InstallBanner'
 
 type Tab = 'search' | 'study' | 'add' | 'fyp' | 'profile' | 'admin'
 
@@ -70,9 +71,36 @@ export default function App() {
 
   const pendingDrafts = state.videos.filter((v) => v.status === 'draft').length
   const dark = tab === 'fyp'
+  const pick = (id: Tab) => { if (id === 'fyp') setPreview(null); setTab(id) }
+  const draftBadge = (className: string) => pendingDrafts > 0 && (
+    <span className={`grid h-4 min-w-4 place-items-center rounded-full bg-peach px-1 text-[10px] font-extrabold text-white ${className}`} aria-label={`${pendingDrafts} drafts waiting`}>
+      {pendingDrafts}
+    </span>
+  )
 
   return (
-    <div className={`relative flex h-dvh flex-col ${dark ? 'theatre' : 'bg-cream'}`}>
+    <div className={`relative flex h-dvh ${dark ? 'theatre' : 'bg-cream'}`}>
+      {/* Desktop: a side rail, like the web versions of short-video apps. Phones and tablets keep the bottom bar. */}
+      <nav aria-label="Main" className={`hidden w-[84px] shrink-0 flex-col gap-1 border-r px-3 py-6 lg:flex xl:w-64 xl:px-4 ${dark ? 'border-white/10' : 'border-line bg-paper/70'}`}>
+        <div className="mb-6 flex items-center justify-center gap-2.5 xl:justify-start xl:px-2">
+          <Buddy size={40} className="shrink-0" />
+          <span className={`hidden font-display text-[22px] font-semibold xl:block ${dark ? 'text-white' : 'text-ink'}`}>ScholarReel</span>
+        </div>
+        {NAV.map(({ id, label, icon: Icon }) => {
+          const active = tab === id
+          return (
+            <button key={id} onClick={() => pick(id)} aria-current={active ? 'page' : undefined} title={label}
+              className={`relative flex h-12 items-center justify-center gap-3.5 rounded-2xl px-3 text-[15px] font-extrabold transition active:scale-[0.97] xl:justify-start ${
+                active ? (dark ? 'bg-white/15 text-white' : 'bg-lilac-soft text-lilac-deep') : dark ? 'text-white/60 hover:bg-white/8 hover:text-white' : 'text-soft hover:bg-lilac-soft/60 hover:text-ink'}`}>
+              <Icon className={`h-[22px] w-[22px] shrink-0 ${active && id === 'fyp' ? 'fill-current' : ''}`} strokeWidth={id === 'add' ? 3 : 2.5} />
+              <span className="hidden xl:inline">{label}</span>
+              {id === 'profile' && draftBadge('absolute right-2 top-1.5 xl:static xl:ml-auto')}
+            </button>
+          )
+        })}
+      </nav>
+
+      <div className="relative flex min-w-0 flex-1 flex-col">
       {!online && (
         <div role="status" className="flex items-center justify-center gap-2 bg-butter px-4 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-sm font-bold text-white">
           <WifiOff className="h-4 w-4" /> You’re offline. Reels will load again when you reconnect.
@@ -140,30 +168,28 @@ export default function App() {
       </main>
 
       <nav aria-label="Main"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center lg:hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className={`pointer-events-auto grid w-full max-w-md grid-cols-5 gap-1 rounded-[28px] p-1.5 shadow-soft ring-1 backdrop-blur-md ${dark ? 'bg-[#2a2547]/85 ring-white/10' : 'bg-paper/90 ring-line'}`}>
           {NAV.map(({ id, label, icon: Icon }) => {
             const active = tab === id
             return (
               <button
                 key={id}
-                onClick={() => { if (id === 'fyp') setPreview(null); setTab(id) }}
+                onClick={() => pick(id)}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex h-14 flex-col items-center justify-center gap-1 rounded-[22px] text-[11px] font-extrabold transition active:scale-95 ${
                   active ? (dark ? 'bg-white/15 text-white' : 'bg-lilac-soft text-lilac-deep') : dark ? 'text-white/55 hover:text-white/80' : 'text-faint hover:text-soft'}`}
               >
                 <Icon className={`h-5 w-5 ${active && id === 'fyp' ? 'fill-current' : ''}`} strokeWidth={id === 'add' ? 3 : 2.5} />
                 <span>{label}</span>
-                {id === 'profile' && pendingDrafts > 0 && (
-                  <span className="absolute right-[calc(50%-1.4rem)] top-1 grid h-4 min-w-4 place-items-center rounded-full bg-peach px-1 text-[10px] font-extrabold text-white" aria-label={`${pendingDrafts} drafts waiting`}>
-                    {pendingDrafts}
-                  </span>
-                )}
+                {id === 'profile' && draftBadge('absolute right-[calc(50%-1.4rem)] top-1')}
               </button>
             )
           })}
         </div>
       </nav>
+      </div>
+      {!loading && <InstallBanner />}
     </div>
   )
 }

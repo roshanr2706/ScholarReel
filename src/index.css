@@ -44,6 +44,15 @@ body,
   height: 100%;
 }
 
+/* Native-app feel: no zoom, no pull-to-refresh or bounce, no text selection,
+   long-press callouts or image dragging outside places meant for text. */
+html {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
 body {
   background: var(--color-cream);
   color: var(--color-ink);
@@ -51,6 +60,25 @@ body {
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']),
+.select-text {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+img,
+video,
+svg,
+a {
+  -webkit-user-drag: none;
 }
 
 button {

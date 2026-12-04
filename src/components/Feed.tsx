@@ -212,7 +212,7 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   if (!entry) {
     const quizTab = !!studying || activeTab === 'upcoming'
     return (
-      <div className="relative grid h-full place-items-center px-4 pb-24">
+      <div className="relative grid h-full place-items-center px-4 pb-24 lg:pb-0">
         {switcher}
         {settings}
         {entries !== null && (
@@ -241,10 +241,10 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
 
   if (entry.kind === 'card') {
     return (
-      <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24" {...swipe}>
+      <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 lg:pt-[4.5rem]" {...swipe}>
         {switcher}
         {settings}
-        <div className={`relative h-full w-full px-2 ${topPad} sm:h-[calc(100%-1.5rem)] sm:w-auto sm:px-0 sm:pt-0 sm:aspect-[9/16]`}>
+        <div className={`relative h-full w-full px-2 ${topPad} sm:h-[calc(100%-1.5rem)] sm:w-auto sm:px-0 sm:pt-0 sm:aspect-[9/16] lg:h-full`}>
           <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
             <QuizCard card={entry.card} onAnswer={correct => answer(entry, correct)} onNext={() => go(1)} />
           </div>
@@ -273,14 +273,14 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   const railBtn = 'grid h-12 w-12 place-items-center rounded-2xl bg-white/12 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/20 active:scale-90 disabled:opacity-30'
 
   return (
-    <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24" {...swipe}>
+    <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 lg:pt-[4.5rem]" {...swipe}>
       {switcher}
       {settings}
 
       {nextVideo?.mediaUrl && <video key={nextVideo.id} src={apiUrl(nextVideo.mediaUrl)} preload="auto" muted className="hidden" aria-hidden="true" />}
 
       {previewId && (
-        <div className="absolute inset-x-0 top-2 z-20 flex items-center justify-center gap-2 px-3 text-sm">
+        <div className="absolute inset-x-0 top-2 z-20 flex items-center justify-center gap-2 px-3 text-sm lg:top-5">
           <button onClick={onExitPreview} className="inline-flex items-center gap-1 rounded-full bg-white/12 px-3 py-2 font-bold text-white ring-1 ring-white/15 backdrop-blur-md">
             <ArrowLeft className="h-4 w-4" /> Back
           </button>
@@ -298,13 +298,13 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
       )}
 
       {/* On phones the top strip is reserved for the switcher so it never covers the reel's header. */}
-      <div className={`relative h-full w-full px-2 ${topPad} sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16]`}>
+      <div className={`relative h-full w-full px-2 ${topPad} sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16] lg:h-full`}>
         <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
           <ReelStage video={video} onTime={onTime} />
         </div>
 
-        <div className="absolute bottom-5 right-4 z-10 flex flex-col items-center gap-3 sm:-right-16 sm:bottom-2">
-          <button className={`${railBtn} hidden sm:grid`} onClick={() => go(-1)} disabled={idx === 0} aria-label="Previous reel">
+        <div className="absolute bottom-5 right-4 z-10 flex flex-col items-center gap-3 sm:-right-16 sm:bottom-2 lg:-right-[4.75rem] lg:bottom-0">
+          <button className={`${railBtn} hidden sm:grid lg:hidden`} onClick={() => go(-1)} disabled={idx === 0} aria-label="Previous reel">
             <ChevronUp className="h-5 w-5" />
           </button>
           <div className="flex flex-col items-center">
@@ -335,10 +335,15 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
               {copied ? <Check className="h-6 w-6" /> : <Link2 className="h-6 w-6" />}
             </button>
           )}
-          <button className={`${railBtn} hidden sm:grid`} onClick={() => go(1)} disabled={idx === list.length - 1} aria-label="Next reel">
+          <button className={`${railBtn} hidden sm:grid lg:hidden`} onClick={() => go(1)} disabled={idx === list.length - 1} aria-label="Next reel">
             <ChevronDown className="h-5 w-5" />
           </button>
         </div>
+      </div>
+
+      <div className="absolute right-6 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
+        <button className={railBtn} onClick={() => go(-1)} disabled={idx === 0} aria-label="Previous reel"><ChevronUp className="h-6 w-6" /></button>
+        <button className={railBtn} onClick={() => go(1)} disabled={idx === list.length - 1} aria-label="Next reel"><ChevronDown className="h-6 w-6" /></button>
       </div>
 
       {copied && <p role="status" className="absolute bottom-28 left-1/2 z-30 -translate-x-1/2 rounded-full bg-paper px-4 py-2 text-sm font-bold text-ink shadow-soft">Link copied</p>}
