@@ -13,11 +13,25 @@ config.frame_width = 9
 config.frame_height = 16
 
 
-def text(value, size=32, color=None, mono=False, width=7.5, ligatures=True):
+def text(value, size=32, color=None, mono=False, width=7.5, ligatures=True, wrap_to=None):
+    """wrap_to: rewrap at word boundaries until the text is no wider than this, measured in the real font, before any
+    shrinking. A fixed character count can't do that: 34 letters of bold DejaVu at caption size overflow the screen."""
     color = color or look().ink
-    wrapped = "\n".join(textwrap.wrap(value, 34 if not mono else 30, replace_whitespace=False))
-    obj = Text(wrapped, font=look().mono if mono else look().body_font, font_size=size, color=color,
-               disable_ligatures=mono or not ligatures, line_spacing=0.8, weight="NORMAL" if mono else look().weight)
+
+    def build(wrapped):
+        return Text(wrapped, font=look().mono if mono else look().body_font, font_size=size, color=color,
+                    disable_ligatures=mono or not ligatures, line_spacing=0.8, weight="NORMAL" if mono else look().weight)
+    chars = 34 if not mono else 30
+    wrapped = "\n".join(textwrap.wrap(value, chars, replace_whitespace=False))
+    obj = build(wrapped)
+    while wrap_to and obj.width > wrap_to:
+        longest = max(len(line) for line in wrapped.split("\n"))
+        chars = min(longest - 1, int(longest * wrap_to / obj.width))
+        rewrapped = "\n".join(textwrap.wrap(value, max(1, chars), replace_whitespace=False, break_long_words=False,
+                                            break_on_hyphens=False))
+        if chars < 1 or rewrapped == wrapped:
+            break  # one word is wider than wrap_to on its own; only shrinking helps
+        wrapped, obj = rewrapped, build(rewrapped)
     if obj.width > width:
         obj.scale_to_fit_width(width)
     return obj
@@ -187,7 +201,7 @@ def place_screen(spec, index):
 def caption_mobject(sentence):
     """The caption for one sentence and the scale it needed to fit (1 when it fits at full size)."""
     # No ligatures: karaoke finds each word's glyphs by counting letters, and "fi" must stay two glyphs.
-    caption = text(sentence, look().caption_size, width=float("inf"), ligatures=False)
+    caption = text(sentence, look().caption_size, width=float("inf"), ligatures=False, wrap_to=7.5)
     scale = min(1.0, 7.5 / caption.width, CAPTION_H / caption.height)
     if scale < 1:
         caption.scale(scale)

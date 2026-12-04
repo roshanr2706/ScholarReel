@@ -193,6 +193,22 @@ def draw_plot(p):
     return group
 
 
+def _flow_label(label, width, height):
+    """The label as one line or two balanced lines, whichever stays bigger once fitted into width × height. In a wide
+    font one line shrinks a lot ("Virtual page number" in bold), while a short label is bigger on one line."""
+    def fitted(value):
+        piece = text(value, 22, look().ink, width=width)
+        if piece.height > height:
+            piece.scale_to_fit_height(height)
+        return piece
+    words = label.split()
+    options = [fitted(label)]
+    if len(words) > 1:
+        cut = min(range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
+        options.append(fitted(" ".join(words[:cut]) + "\n" + " ".join(words[cut:])))
+    return max(options, key=lambda piece: piece.font_size)
+
+
 @draw("flow")
 def draw_flow(p):
     from .flowgraph import layout
@@ -206,9 +222,7 @@ def draw_flow(p):
     group = VGroup()
     for node in p["nodes"]:
         x, y = spots[node["id"]]
-        label = text(node["label"], 22, look().ink, width=width - 0.2)
-        if label.height > height - 0.12:
-            label.scale_to_fit_height(height - 0.12)
+        label = _flow_label(node["label"], width - 0.2, height - 0.12)
         box = RoundedRectangle(width=width, height=height, corner_radius=0.12, color=look().accent, stroke_width=3)
         box.move_to([x, y, 0])
         label.move_to(box)

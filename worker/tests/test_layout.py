@@ -20,6 +20,13 @@ def force(name, angle, magnitude=10):
 
 @unittest.skipUnless(HAS_MANIM, "manim not installed")
 class LayoutTests(unittest.TestCase):
+    def test_every_look_font_is_installed(self):  # missing fonts measure as substitutes and hide real layout problems
+        import manimpango
+        from worker.looks import LOOKS
+        installed = set(manimpango.list_fonts())
+        missing = sorted({font for look in LOOKS.values() for font in (look.serif, look.sans, look.mono)} - installed)
+        self.assertFalse(missing, f"fonts missing: {missing}; run the layout tests in the Docker image, which has them")
+
     def tearDown(self):
         from worker.looks import use_look
         use_look(None)
@@ -43,7 +50,7 @@ class LayoutTests(unittest.TestCase):
 
     def test_crowded_visual_fails_small_text(self):
         from worker.layout import check_layout
-        lines = [f"value_{i} = compute_the_next_term(value_{i - 1}, step)" for i in range(1, 9)]
+        lines = [f"value_{i} = compute_the_next_term_of_the_series(value_{i - 1}, step_size)" for i in range(1, 13)]
         with self.assertRaisesRegex(ValueError, r"beat 0: text .* is too small once the visual fits"):
             check_layout(one_beat({"primitive": "code_block", "params": {"lines": lines}}), "night")
 
@@ -71,7 +78,7 @@ class LayoutTests(unittest.TestCase):
 
     def test_every_beat_problem_is_reported_together(self):  # DeepSeek fixed one stack per retry and ran out
         from worker.layout import check_layout
-        lines = [f"value_{i} = compute_the_next_term(value_{i - 1}, step)" for i in range(1, 9)]
+        lines = [f"value_{i} = compute_the_next_term_of_the_series(value_{i - 1}, step_size)" for i in range(1, 13)]
         crowded = {"primitive": "code_block", "params": {"lines": lines}}
         spec = one_beat(crowded)
         spec["beats"].append({"segment": "concept", "narration": "A short sentence about this.", "visual": crowded})
@@ -187,8 +194,10 @@ class LayoutTests(unittest.TestCase):
                     "point one two atmospheres.")
         pages = caption_pages(sentence)
         self.assertGreater(len(pages), 1)
-        for page in pages[:-1]:
-            self.assertRegex(page, r"[,;:]$")
+        self.assertRegex(pages[0], r"[,;:]$")  # the colon is near the middle, so the first page ends there
+        spoken = {"four", "point", "eight", "nine", "three", "hundred", "seventy", "one", "five", "two", "ninety", "six"}
+        for page, after in zip(pages, pages[1:]):
+            self.assertFalse(page.split()[-1].strip(",") in spoken and after.split()[0] in spoken, (page, after))
 
 
 @unittest.skipUnless(HAS_MANIM, "manim not installed")
