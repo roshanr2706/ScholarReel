@@ -97,7 +97,8 @@ def make_script(job_input, client=None):
             messages=messages, response_format={"type": "json_object"}, max_tokens=5000, temperature=TEMPERATURE)
         content = response.choices[0].message.content or ""
         try:
-            spec = validate_spec(load_reply(content), job_input["courseCode"], job_input["hookStyle"],
+            from .mend import shorten_visual_text
+            spec = validate_spec(shorten_visual_text(load_reply(content), client), job_input["courseCode"], job_input["hookStyle"],
                                  job_input.get("rawNotes", ""))
             from .looks import pick_look
             relax_carries(spec, pick_look(spec["series"]))

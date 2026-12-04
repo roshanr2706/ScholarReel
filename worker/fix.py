@@ -61,7 +61,8 @@ def rewrite_spec(spec, fixes, client=None, course=None):
                         and merged["beats"][index - 1]["visual"]["primitive"] != beat["visual"]["primitive"]):
                     beat["carry"] = "fresh"
             look = spec.get("look")
-            merged = validate_spec(merged, None, spec.get("hookStyle"))
+            from .mend import shorten_visual_text
+            merged = validate_spec(shorten_visual_text(merged, client), None, spec.get("hookStyle"))
             if look:
                 merged["look"] = look  # validate_spec drops model-written looks; this one is ours
             from .looks import pick_look

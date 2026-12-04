@@ -34,6 +34,8 @@ def run_note(path, runs, out):
     """Runs one note `runs` times in this process; returns a record per run."""
     sys.path.insert(0, str(ROOT))
     from worker import script
+    from worker.heteronyms import CHOOSER_PROMPT
+    from worker.mend import SHORTEN_PROMPT
     job = read_note(path)
     local = threading.local()
     real = script.deepseek_client
@@ -48,6 +50,9 @@ def run_note(path, runs, out):
                 local.errors.append(last["content"][len("Validation failed: "):])
             response = create(*args, **kwargs)
             local.replies.append(response.choices[0].message.content or "")
+            # Small side calls (shortening labels, choosing heteronyms) aren't script attempts.
+            if not kwargs["messages"][0]["content"].startswith((SHORTEN_PROMPT[:40], CHOOSER_PROMPT[:40])):
+                local.scripts += 1
             return response
 
         client.chat.completions.create = wrapped
@@ -57,7 +62,7 @@ def run_note(path, runs, out):
     out.mkdir(parents=True, exist_ok=True)
     records = []
     for run in range(1, runs + 1):
-        local.replies, local.errors = [], []
+        local.replies, local.errors, local.scripts = [], [], 0
         record = {"note": path.stem, "run": run}
         try:
             spec = script.make_script(dict(job))
@@ -65,7 +70,7 @@ def run_note(path, runs, out):
             record.update(passed=True, primitives=[b["visual"]["primitive"] for b in spec["beats"]])
         except ValueError as error:
             record.update(passed=False, final=str(error))
-        record.update(attempts=len(local.replies), errors=list(local.errors))
+        record.update(attempts=local.scripts, calls=len(local.replies), errors=list(local.errors))
         for k, reply in enumerate(local.replies, 1):
             (out / f"run{run}-attempt{k}.json").write_text(reply, encoding="utf-8")
         records.append(record)
@@ -111,7 +116,8 @@ def main():
     (args.out / "summary.json").write_text(json.dumps(records, indent=1, ensure_ascii=False), encoding="utf-8")
     first = sum(1 for r in records if r["passed"] and r["attempts"] == 1)
     print(f"passed {sum(r['passed'] for r in records)}/{len(records)}; first try {first}/{len(records)}; "
-          f"attempts {sum(r['attempts'] for r in records)}")
+          f"attempts {sum(r['attempts'] for r in records)}; side calls "
+          f"{sum(r.get('calls', r['attempts']) - r['attempts'] for r in records)}")
     for r in records:
         tag = f"PASS in {r['attempts']}" if r["passed"] else f"FAIL after {r['attempts']}"
         print(f"{r['note']} #{r['run']}: {tag}  {' '.join(r.get('primitives', []))}")

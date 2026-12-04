@@ -16,6 +16,24 @@ class Species(NamedTuple):
     state: str | None
 
 
+def _caret_charge(text):
+    """Charges as chemists type them, rewritten with ^ (a live script wrote 'H+'): 'H+' -> 'H^+', 'NH4+' -> 'NH4^+',
+    'Ca2+' -> 'Ca^2+' (one element: the digit is its charge). 'SO42-' could be SO4^2- or SO42^-, so it must use ^."""
+    if "^" in text or text in ELECTRON:
+        return text
+    match = re.fullmatch(r"(.*?)(\d*)([+-])(\([a-z]+\))?", text)
+    if not match or not match[1] or not re.search(r"[A-Za-z)\]]$", match[1]):
+        return text
+    body, digits, sign, state = match[1], match[2], match[3], match[4] or ""
+    if not digits:
+        return f"{body}^{sign}{state}"
+    if re.fullmatch(r"[A-Z][a-z]?", body):
+        return f"{body}^{digits}{sign}{state}"
+    if len(digits) == 1:
+        return f"{body}{digits}^{sign}{state}"
+    raise ValueError(f"Write the charge in '{text}' with ^, like 'SO4^2-' or 'Ca^2+'")
+
+
 def _split_suffixes(text):
     """Strip the state and charge from the end of a formula: (body, charge, state)."""
     state = None
@@ -75,7 +93,7 @@ def parse_formula(text):
     text = text.strip()
     if text in ELECTRON:
         return Species(Counter(), -1, None)
-    body, charge, state = _split_suffixes(text)
+    body, charge, state = _split_suffixes(_caret_charge(text))
     atoms = Counter()
     for part in re.split(r"[·*]", body):
         n, i = _count(part, 0)
@@ -107,6 +125,7 @@ def check_balance(left, right):
 
 def formula_segments(text):
     """Split a formula into display pieces: [(text, 'base'|'sub'|'sup')]. Counts after an element or ')' are subscripts."""
+    text = _caret_charge(text)
     body, state_text = text, ""
     match = re.search(r"\([a-z]+\)$", text)
     if match:

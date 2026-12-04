@@ -15,6 +15,16 @@ class FormulaTests(unittest.TestCase):
         self.assertEqual(parse_formula("e^-"), Species(Counter(), -1, None))
         self.assertEqual(parse_formula("e-"), Species(Counter(), -1, None))
 
+    def test_charges_as_chemists_type_them(self):  # live round: "H+" in a respiration reaction cost a retry
+        cases = {"H+": ({"H": 1}, 1), "Cl-(aq)": ({"Cl": 1}, -1), "NH4+": ({"N": 1, "H": 4}, 1),
+                 "HCO3-": ({"H": 1, "C": 1, "O": 3}, -1), "Ca2+": ({"Ca": 1}, 2), "Fe3+(aq)": ({"Fe": 1}, 3)}
+        for text, (atoms, charge) in cases.items():
+            self.assertEqual((dict(parse_formula(text).atoms), parse_formula(text).charge), (atoms, charge), text)
+        self.assertEqual(formula_segments("H+"), [("H", "base"), ("+", "sup")])
+        check_balance([(1, "H2O")], [(1, "H+"), (1, "OH-")])
+        with self.assertRaisesRegex(ValueError, "with \^"):
+            parse_formula("SO42-")  # SO4^2- or SO42^-: ambiguous, so it must say
+
     def test_rejects_unknown_and_malformed(self):
         for bad in ["Xx2", "H2O)", "h2o", "", "H2O^", "NaCl(q)", "(OH", "H0"]:
             with self.assertRaises(ValueError, msg=bad):

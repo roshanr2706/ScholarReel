@@ -276,6 +276,16 @@ class RelaxTests(unittest.TestCase):
         self.assertNotIn("stacked", str(caught.exception))
         self.assertNotIn('use "fresh"', str(caught.exception))
 
+    def test_an_odd_cycle_keeps_its_bottom_boxes_apart(self):  # 7 nodes: the bottom pair sat 2.17 apart in 2.4 boxes
+        from worker.layout import check_layout
+        names = ["Glucose enters", "Pyruvate made", "Acetyl formed", "NADH carries", "ATP synthase", "Oxygen accepts",
+                 "Water leaves"]
+        cycle = {"primitive": "flow", "params": {"layout": "cycle", "nodes": [{"id": f"n{i}", "label": name}
+                                                                             for i, name in enumerate(names)],
+                 "edges": [{"from": f"n{i}", "to": f"n{(i + 1) % 7}"} for i in range(7)]}}
+        for look in ("night", "paper", "chalk", "bold"):
+            check_layout(one_beat(cycle), look)
+
     def test_carry_that_fits_is_kept(self):
         from worker.layout import relax_carries
         spec = one_beat(EXAMPLES["equation"]["visual"])

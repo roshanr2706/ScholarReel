@@ -276,6 +276,9 @@ def validate_spec(spec, course_code=None, hook_style=None, notes=""):
     # The hook style is what was asked for; the model only writes it out. Set it rather than spend a retry.
     if isinstance(spec, dict) and hook_style:
         spec["hookStyle"] = hook_style
+    # A field the schema doesn't have is an extra nothing reads; dropping it beats rewriting the script.
+    from .mend import prune_extras
+    prune_extras(spec, schema)
     errors = sorted(Draft7Validator(schema).iter_errors(spec), key=lambda e: str(e.path))
     if errors:
         raise ValueError("; ".join(_explain(error, schema) for error in errors)[:3000])

@@ -77,8 +77,8 @@ class PipelineTests(unittest.TestCase):
         validate_spec(spec, "CPSC 213", "puzzle")
         bad = copy.deepcopy(spec)
         bad["beats"][0]["visual"]["params"]["code"] = "__import__('os')"
-        with self.assertRaises(ValueError):
-            validate_spec(bad)
+        # A field the schema doesn't have never reaches the renderer: it is dropped, not run.
+        self.assertNotIn("code", validate_spec(bad, "CPSC 213", "puzzle")["beats"][0]["visual"]["params"])
         bad = copy.deepcopy(spec)
         bad["title"] = "CPSC 213 lecture 4"
         with self.assertRaises(ValueError):

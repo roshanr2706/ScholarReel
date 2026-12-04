@@ -217,6 +217,9 @@ def draw_flow(p):
     width = 2.4 if p["layout"] in ("chain", "cycle") else min(2.4, 6.6 / max(
         sum(1 for q in spots.values() if abs(q[1] - y) < 1e-9) for _, y in spots.values()))
     height = 0.5 if p["layout"] == "chain" and count > 6 else 0.62
+    if p["layout"] == "cycle":  # the bottom pair of an odd cycle sits close (7 nodes: 2.17 apart), so boxes narrow to fit
+        width = min([width] + [abs(a[0] - b[0]) - 0.2 for a in spots.values() for b in spots.values()
+                               if a != b and abs(a[1] - b[1]) < height + 0.1])
     boxes, pieces = {}, {}
     order = {node["id"]: i for i, node in enumerate(p["nodes"])}
     group = VGroup()
