@@ -19,6 +19,11 @@ def main():
     parser.add_argument("--hook", choices=["problem", "puzzle", "question", "analogy", "surprising_number"], default="problem")
     parser.add_argument("--output", type=Path, default=Path(os.environ.get("DATA_DIR", "data")))
     args = parser.parse_args()
+    try:  # layout checks build scenes in this process; the cwd (/app in the image) isn't writable
+        from manim import config
+        config.media_dir = str(args.output / "work" / "manim")
+    except ImportError:
+        pass
     if args.rerender:
         video_id = str(args.rerender)
         work = args.output / "work" / video_id
