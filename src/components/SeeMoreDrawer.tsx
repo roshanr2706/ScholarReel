@@ -121,7 +121,7 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
                     <div className="flex items-center gap-2 text-[11px] font-bold text-faint">
                       <span className="uppercase tracking-widest">{r.segment}</span>
                       <span className="ml-auto">{r.durationSec.toFixed(1)}s</span>
-                      <span className={pacingHealthy(r.pacing) ? 'text-[#25936a]' : 'text-rose'} title="Pacing">{r.pacing.toFixed(2)}x</span>
+                      {video.origin !== 'upload' && <span className={pacingHealthy(r.pacing) ? 'text-[#25936a]' : 'text-rose'} title="Pacing">{r.pacing.toFixed(2)}x</span>}
                     </div>
                     <div className="mt-1 flex items-start gap-2">
                       <p className="flex-1 text-[15px] text-ink">{r.sentence}</p>
@@ -136,7 +136,7 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
                   </div>
                 )
               })}
-              <p className="px-1 pt-1 text-xs font-semibold text-faint">{video.origin === 'upload' ? 'This finished video was uploaded without a transcript or beat timings.' : video.measured ? 'Times come from the recorded voice, including a short pause after each sentence.' : 'Durations and pacing are estimates until the pipeline measures real audio.'}</p>
+              <p className="px-1 pt-1 text-xs font-semibold text-faint">{video.origin === 'upload' ? (rows.length ? 'Times come from the uploaded video’s own speech.' : 'This uploaded video has no speech to transcribe.') : video.measured ? 'Times come from the recorded voice, including a short pause after each sentence.' : 'Durations and pacing are estimates until the pipeline measures real audio.'}</p>
             </div>
           )}
 

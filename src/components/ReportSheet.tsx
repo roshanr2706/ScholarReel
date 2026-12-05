@@ -42,7 +42,7 @@ export function ReportSheet({ video, sentenceIndex, atSec, onClose, onSent }: {
 }) {
   const { refresh } = useStore()
   const rows = video.sayRows ?? []
-  const upload = video.origin === 'upload' || !rows.length
+  const upload = !rows.length  // no transcript (an upload with no speech): pin a moment
   const [kind, setKind] = useState<ReportKind | null>(null)
   const [pick, setPick] = useState(Math.min(sentenceIndex, Math.max(0, rows.length - 1)))
   const [note, setNote] = useState('')

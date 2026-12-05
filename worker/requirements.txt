@@ -4,3 +4,4 @@ openai>=1.66,<3
 jsonschema>=4.23,<5
 soundfile>=0.13,<1
 rdkit==2025.3.6
+faster-whisper>=1.1,<2

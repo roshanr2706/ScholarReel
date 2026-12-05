@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { MessageCircleReply, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MessageCircleReply, Sparkles, Upload } from 'lucide-react'
 import type { ReportView, Video } from '../types'
 import { request } from '../lib/api'
 import { useStore } from '../store'
@@ -14,7 +14,9 @@ const KIND_STYLE: Record<ReportView['kind'], string> = {
 
 /** Reports under a reel: public to anyone who can see it. The author can reply and regenerate. */
 export function FeedbackList({ video, reloadKey = 0 }: { video: Video; reloadKey?: number }) {
-  const { refresh } = useStore()
+  const { refresh, uploadVideo } = useStore()
+  const picker = useRef<HTMLInputElement>(null)
+  const [replacing, setReplacing] = useState<'' | 'sending' | 'sent'>('')
   const [reports, setReports] = useState<ReportView[] | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -30,6 +32,19 @@ export function FeedbackList({ video, reloadKey = 0 }: { video: Video; reloadKey
     } catch (err) { setError(err instanceof Error ? err.message : 'That did not work.') }
   }
 
+  // An upload can't be regenerated; its author fixes the video and uploads it as the next version.
+  const replace = async (file?: File) => {
+    if (!file) return
+    setError('')
+    if (!/\.mp4$/i.test(file.name)) return setError('Choose an MP4 video.')
+    if (file.size > 100 * 1024 * 1024) return setError('The biggest video you can upload is 100 MB.')
+    setReplacing('sending')
+    const ok = await uploadVideo(file, { courseCode: video.courseCode, title: video.title, series: video.series,
+      episode: video.episode, total: video.total, hookStyle: video.hookStyle, replaces: video.id })
+    setReplacing(ok ? 'sent' : '')
+    if (picker.current) picker.current.value = ''
+  }
+
   const stats = video.feedback
   return (
     <div className="space-y-3">
@@ -37,6 +52,15 @@ export function FeedbackList({ video, reloadKey = 0 }: { video: Video; reloadKey
         <div className="rounded-2xl bg-cream px-3.5 py-3">
           <p className="text-sm font-bold text-ink">{stats.reporters} of {stats.threshold} people reported problems</p>
           <p className="mt-0.5 text-xs font-semibold text-soft">{stats.likes} like{stats.likes === 1 ? '' : 's'} · {stats.dislikes} dislike{stats.dislikes === 1 ? '' : 's'} · only you{video.mine ? '' : ' (admin)'} can see these</p>
+          {video.mine && video.origin === 'upload' && !video.replacedBy && (
+            <>
+              <input ref={picker} type="file" accept="video/mp4,.mp4" className="hidden" onChange={e => void replace(e.target.files?.[0])} />
+              <button type="button" onClick={() => picker.current?.click()} disabled={replacing === 'sending'} className={`${btn('primary', 'md')} mt-3 w-full`}>
+                <Upload className="h-4 w-4" /> {replacing === 'sending' ? 'Uploading…' : 'Upload a fixed version'}
+              </button>
+              {replacing === 'sent' && <p className="mt-2 text-xs font-semibold text-soft">It’s in your drafts. Publishing it replaces this reel and marks these reports addressed.</p>}
+            </>
+          )}
           {video.mine && stats.canRegenerate && (
             <button type="button" onClick={() => setFixing(true)} className={`${btn('primary', 'md')} mt-3 w-full`}>
               <Sparkles className="h-4 w-4" /> Regenerate with fixes

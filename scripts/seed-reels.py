@@ -1,6 +1,12 @@
-"""Seed the feed: turn a folder of notes into published reels through the app's own API, as the admin.
+"""Seed the feed: turn a folder of notes, or of finished MP4s, into published reels through the app's own API.
 
-Each note is a .md or .txt file. Its course comes from a header comment on the first line, the same one the live-round
+Videos: a folder with .mp4 files uploads them (100 MB each at most). Each one is transcribed on the server, so it gets a
+transcript, topics and study cards like a generated reel. Its course and title come from, in order:
+  manifest.csv   columns file,course,title and optionally series,episode,total,hook (one row per video)
+  NAME.md/.txt   beside NAME.mp4, holding just the header line below
+  the file name  as the title, with --course for the course
+
+Notes: each note is a .md or .txt file. Its course comes from a header comment on the first line, the same one the live-round
 corpus uses:  <!-- CPSC 221 | Basic Algorithms and Data Structures | question -->  (title and hook style optional).
 Notes without a header need --course.
 
@@ -9,16 +15,18 @@ records progress in <folder>/.seed-state.json, so running it again skips notes a
 Your password is asked for at the prompt and never stored.
 
 usage:
-  python scripts/seed-reels.py NOTES_DIR [--url https://scroll.artemiswest.duckdns.org] [--user opshooter123]
+  python scripts/seed-reels.py FOLDER [--url https://scroll.artemiswest.duckdns.org] [--user opshooter123]
                                [--course "CPSC 221"] [--in-flight 3] [--voice af_heart] [--no-publish] [--dry-run]
 """
 import argparse
+import csv
 import getpass
 import http.cookiejar
 import json
 import re
 import sys
 import time
+import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -38,7 +46,7 @@ class Api:
         request = urllib.request.Request(self.base + path, data=data, method=method,
                                          headers={"content-type": "application/json"} if data else {})
         try:
-            with self.opener.open(request, timeout=60) as response:
+            with self.opener.open(request, timeout=600) as response:
                 text = response.read().decode()
                 return response.status, json.loads(text) if text else None
         except urllib.error.HTTPError as error:
@@ -47,6 +55,78 @@ class Api:
                 return error.code, json.loads(text)
             except ValueError:
                 return error.code, {"error": text[:200]}
+
+
+    def upload(self, path, fields):
+        """POST one MP4 and its fields as multipart/form-data to the upload route."""
+        boundary = uuid.uuid4().hex
+        parts = []
+        for key, value in fields.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="{path.name}"\r\n'
+                     f'Content-Type: video/mp4\r\n\r\n'.encode() + path.read_bytes() + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        request = urllib.request.Request(self.base + "/api/videos/upload", data=b"".join(parts), method="POST",
+                                         headers={"content-type": f"multipart/form-data; boundary={boundary}"})
+        try:
+            with self.opener.open(request, timeout=600) as response:
+                return response.status, json.loads(response.read().decode() or "null")
+        except urllib.error.HTTPError as error:
+            text = error.read().decode()
+            try:
+                return error.code, json.loads(text)
+            except ValueError:
+                return error.code, {"error": text[:200]}
+
+
+MAX_UPLOAD = 100 * 1024 * 1024
+
+
+def _header(text):
+    """(course, title, hook) from a <!-- CODE | title | hook --> header, and the text after it."""
+    match = HEADER.match(text)
+    if not match:
+        return ("", "", None), text
+    fields = [f.strip() for f in match.group(1).split("|")]
+    hook = fields[2] if len(fields) > 2 and fields[2] in HOOKS else None
+    return (fields[0], fields[1] if len(fields) > 1 else "", hook), text[match.end():]
+
+
+def video_fields(folder, default_course):
+    """{mp4 name: upload fields} for every MP4 in folder, and the problems found."""
+    manifest, problems = {}, []
+    if (folder / "manifest.csv").exists():
+        with open(folder / "manifest.csv", encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+                if row.get("file"):
+                    manifest[row["file"]] = row
+    out = {}
+    for path in sorted(p for p in folder.iterdir() if p.suffix.lower() == ".mp4" and p.is_file()):
+        row = manifest.get(path.name, {})
+        course, title, hook = row.get("course", ""), row.get("title", ""), row.get("hook") or None
+        if not row:
+            side = next((path.with_suffix(ext) for ext in (".md", ".txt") if path.with_suffix(ext).exists()), None)
+            if side:
+                (course, title, hook), _ = _header(side.read_text(encoding="utf-8"))
+        course = course or default_course
+        title = (title or path.stem.replace("_", " ").replace("-", " ")).strip()[:100]
+        size = path.stat().st_size
+        if not course:
+            problems.append(f"{path.name}: no course: add it to manifest.csv, a header file beside it, or --course")
+        elif not 0 < size <= MAX_UPLOAD:
+            problems.append(f"{path.name}: {size / 1024 / 1024:.0f} MB; uploads must be 100 MB or less")
+        elif hook and hook not in HOOKS:
+            problems.append(f"{path.name}: hook must be one of {', '.join(sorted(HOOKS))}")
+        else:
+            fields = {"courseCode": course, "title": title}
+            for key in ("series", "episode", "total"):
+                if row.get(key):
+                    fields[key] = row[key]
+            if hook:
+                fields["hookStyle"] = hook
+            out[path.name] = fields
+    return out, problems
 
 
 def parse_note(path, default_course):
@@ -82,12 +162,15 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="check the notes and stop")
     args = parser.parse_args()
 
-    notes = sorted(p for p in args.folder.iterdir() if p.suffix.lower() in {".md", ".txt"} and p.is_file())
+    videos = any(p.suffix.lower() == ".mp4" for p in args.folder.iterdir())
+    notes = [] if videos else sorted(p for p in args.folder.iterdir() if p.suffix.lower() in {".md", ".txt"} and p.is_file())
     state_file = args.folder / ".seed-state.json"
     state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
     save = lambda: state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
     bodies, problems = {}, []
+    if videos:
+        bodies, problems = video_fields(args.folder, args.course)
     for path in notes:
         try:
             bodies[path.name] = {**parse_note(path, args.course), "voice": args.voice}
@@ -96,7 +179,11 @@ def main():
     for line in problems:
         print("skip", line)
     todo = [name for name in bodies if state.get(name, {}).get("status") != DONE]
-    print(f"{len(notes)} notes, {len(todo)} to do, {len(problems)} skipped")
+    kind = "videos" if videos else "notes"
+    print(f"{len(bodies) + len(problems)} {kind}, {len(todo)} to do, {len(problems)} skipped")
+    if args.dry_run:
+        for name in todo:
+            print(f"  {name}: {bodies[name]}")
     if args.dry_run or not todo:
         return
 
@@ -104,14 +191,18 @@ def main():
     status, reply = api.call("POST", "/api/auth/login", {"username": args.user, "password": getpass.getpass(f"Password for {args.user}: ")})
     if status != 200:
         sys.exit(f"Sign-in failed: {reply.get('error')}")
-    if not reply["user"]["canGenerate"]:
-        sys.exit("This account can't generate reels right now (generation off on the server, or the account is request-only).")
+    if not videos and not reply["user"]["canGenerate"]:  # uploads need only the account switch; the server says if not
+        sys.exit("This account can't generate or upload reels right now (the account is request-only).")
 
     waiting, running = list(todo), {}  # running: note name -> job id
     while waiting or running:
         while waiting and len(running) < args.in_flight:
             name = waiting[0]
-            status, reply = api.call("POST", "/api/jobs", bodies[name])
+            if videos:
+                print(f"send  {name}", flush=True)
+                status, reply = api.upload(args.folder / name, bodies[name])
+            else:
+                status, reply = api.call("POST", "/api/jobs", bodies[name])
             if status == 429:  # queue full: let something finish first
                 break
             waiting.pop(0)

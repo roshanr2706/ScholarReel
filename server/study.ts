@@ -236,7 +236,7 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
     const video = db.sql.prepare(`SELECT v.metadata FROM videos v WHERE v.id=? AND ${LIVE}`).get(videoId)
     if (!video) return
     const meta = JSON.parse(video.metadata as string) as Video
-    if (meta.origin === 'upload' || !meta.beats?.length) return
+    if (!meta.beats?.length) return  // a transcribed upload has beats too; one with no speech has none
     const run = db.sql.prepare('SELECT * FROM card_runs WHERE video_id=?').get(videoId)
     const now = Date.now()
     if (run && (run.state === 'done' || (run.state === 'failed' && (Number(run.attempts) >= 3 || now - Number(run.updated_at) < 3600000))

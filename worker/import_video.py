@@ -56,12 +56,28 @@ def import_video(job_input, video_id, data_dir, stage, stop):
             run(["ffmpeg", "-y", "-v", "error", "-i", str(pending), "-frames:v", "1", str(poster)], stop)
         if not poster.is_file():
             raise ValueError("The uploaded video contains no readable frames.")
+        # The speech becomes a transcript, beats and topics, as a generated reel has. Best-effort: a video with no
+        # speech, or a transcription failure, still imports, as before.
+        extra = {}
+        if audio:
+            try:
+                from .transcribe import hear, split_sentences, transcript_metadata
+                extra = transcript_metadata(split_sentences(hear(pending, stop)), duration, job_input["title"],
+                                            job_input["courseCode"])
+            except InterruptedError:
+                raise
+            except Exception as error:
+                print(f"transcription skipped: {error}", flush=True)
         os.replace(pending, media / f"{video_id}.mp4")
         os.replace(poster, media / f"{video_id}.jpg")
         metadata = {"id": video_id, "courseCode": job_input["courseCode"], "series": job_input.get("series") or job_input["title"],
             "episode": job_input.get("episode", 1), "total": job_input.get("total", 1), "title": job_input["title"], "hookStyle": job_input.get("hookStyle", "question"),
-            "topics": [], "beats": [], "status": "draft", "likes": 0, "origin": "upload", "durationSec": duration,
+            "topics": extra.get("topics", []), "beats": extra.get("beats", []), "status": "draft", "likes": 0, "origin": "upload", "durationSec": duration,
             "mediaUrl": f"/media/{video_id}.mp4", "posterUrl": f"/media/{video_id}.jpg"}
+        if extra.get("sayRows"):
+            metadata.update(sayRows=extra["sayRows"], measured=True)
+        if job_input.get("replaces"):  # a fixed version of an earlier reel: publishing it retires that one
+            metadata.update(replaces=job_input["replaces"], version=int(job_input.get("version", 2)))
         (work / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         return metadata
     except InterruptedError:

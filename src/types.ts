@@ -131,6 +131,8 @@ export interface UploadInput {
   episode?: number
   total?: number
   hookStyle?: HookStyle
+  /** A fixed version of this reel (uploads only). */
+  replaces?: string
 }
 
 export type FeedTab = 'foryou' | 'upcoming' | 'mine'

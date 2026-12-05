@@ -114,7 +114,7 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     if (video.replacedBy) return fail(res, 409, 'This reel has a newer version. Report problems there.')
     const input = reportInput.parse(req.body)
     let pin: { sentence_index: number | null; beat_index: number | null; sentence: string | null; at_sec: number | null }
-    if (video.origin === 'upload') {
+    if (!video.sayRows?.length) {  // an upload with no transcript: pin the moment instead of a sentence
       if (input.atSec === undefined) return fail(res, 400, 'Pick the moment in the video.')
       pin = { sentence_index: null, beat_index: null, sentence: null, at_sec: input.atSec }
       // No sentence to pin a unique index on, so one open report per person within 2 seconds. The handler is synchronous

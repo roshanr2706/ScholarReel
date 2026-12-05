@@ -21,6 +21,8 @@ const metadata = z.object({
   episode: z.coerce.number().int().min(1).max(100).default(1),
   total: z.coerce.number().int().min(1).max(100).default(1),
   hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).default('question'),
+  /** A fixed version of one of the uploader's reels: publishing it retires that reel and addresses its reports. */
+  replaces: z.string().uuid().optional(),
 }).refine(input => input.episode <= input.total, { message: 'Episode cannot exceed the series total.' })
 
 export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPLOAD_BYTES,
@@ -30,7 +32,7 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
       destination: join(db.dataDir, 'uploads'),
       filename: (_req, _file, done) => done(null, `${randomUUID()}.mp4`),
     }),
-    limits: { fileSize: maxBytes, files: 1, fields: 7, fieldSize: 2048, parts: 8 },
+    limits: { fileSize: maxBytes, files: 1, fields: 8, fieldSize: 2048, parts: 9 },
     fileFilter: (_req, file, done) => {
       if (!/\.mp4$/i.test(file.originalname)) { done(Object.assign(new Error('Choose an MP4 video.'), { status: 400 })); return }
       done(null, true)
@@ -59,9 +61,18 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
         db.transaction(() => {
           const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
           if (pending >= 20) throw Object.assign(new Error('The processing queue is full. Try again after a job finishes.'), { status: 429 })
+          let version: number | undefined
+          if (input.replaces) {
+            const old = db.sql.prepare('SELECT metadata FROM videos WHERE id=? AND owner_id=? AND removed_at IS NULL AND replaced_by IS NULL')
+              .get(input.replaces, req.user!.id)
+            if (!old) throw Object.assign(new Error('You can only replace a current reel of yours.'), { status: 409 })
+            if (db.sql.prepare("SELECT 1 FROM jobs WHERE json_extract(input,'$.replaces')=? AND state != 'failed' AND dismissed=0")
+              .get(input.replaces)) throw Object.assign(new Error('A new version of this reel is already on its way.'), { status: 409 })
+            version = (Number(JSON.parse(old.metadata as string).version) || 1) + 1
+          }
           db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
           const owner = userById(db, req.user!.id)!
-          const jobInput = { ...input, kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
+          const jobInput = { ...input, ...(version ? { version } : {}), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
           db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)")
             .run(id, JSON.stringify(jobInput), input.title, now, now, owner.id)
         })
