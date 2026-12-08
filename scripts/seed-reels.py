@@ -2,7 +2,8 @@
 
 Videos: a folder with .mp4 files uploads them (100 MB each at most). Each one is transcribed on the server, so it gets a
 transcript, topics and study cards like a generated reel. Its course and title come from, in order:
-  manifest.csv   columns file,course,title and optionally series,episode,total,hook (one row per video)
+  manifest.csv   columns file,course,title and optionally course_title,series,episode,total,hook (one row per
+                 video; see scripts/manifest-template.csv and scripts/manifest-guide.md)
   NAME.md/.txt   beside NAME.mp4, holding just the header line below
   the file name  as the title, with --course for the course
 
@@ -80,6 +81,7 @@ class Api:
 
 
 MAX_UPLOAD = 100 * 1024 * 1024
+COURSE = re.compile(r"^[A-Za-z]{2,5}\s*\d{3}[A-Za-z]?$")  # the server's normalizeCourseCode
 
 
 def _header(text):
@@ -102,6 +104,8 @@ def video_fields(folder, default_course):
                 if row.get("file"):
                     manifest[row["file"]] = row
     out = {}
+    names = {p.name for p in folder.iterdir() if p.suffix.lower() == ".mp4" and p.is_file()}
+    problems += [f"manifest.csv: {name}: no such video in the folder" for name in manifest if name not in names]
     for path in sorted(p for p in folder.iterdir() if p.suffix.lower() == ".mp4" and p.is_file()):
         row = manifest.get(path.name, {})
         course, title, hook = row.get("course", ""), row.get("title", ""), row.get("hook") or None
@@ -112,14 +116,23 @@ def video_fields(folder, default_course):
         course = course or default_course
         title = (title or path.stem.replace("_", " ").replace("-", " ")).strip()[:100]
         size = path.stat().st_size
+        numbers = [row.get(key, "") for key in ("episode", "total")]
         if not course:
             problems.append(f"{path.name}: no course: add it to manifest.csv, a header file beside it, or --course")
+        elif not COURSE.match(course):
+            problems.append(f"{path.name}: course '{course}' must look like CPSC 221")
+        elif any(n and not (n.isdigit() and 1 <= int(n) <= 100) for n in numbers) or                 (all(numbers) and int(numbers[0]) > int(numbers[1])):
+            problems.append(f"{path.name}: episode and total must be 1 to 100, with episode at most total")
+        elif len(row.get("course_title", "")) > 160 or len(row.get("series", "")) > 100:
+            problems.append(f"{path.name}: course_title is at most 160 characters and series at most 100")
         elif not 0 < size <= MAX_UPLOAD:
             problems.append(f"{path.name}: {size / 1024 / 1024:.0f} MB; uploads must be 100 MB or less")
         elif hook and hook not in HOOKS:
             problems.append(f"{path.name}: hook must be one of {', '.join(sorted(HOOKS))}")
         else:
             fields = {"courseCode": course, "title": title}
+            if row.get("course_title"):
+                fields["courseTitle"] = row["course_title"]
             for key in ("series", "episode", "total"):
                 if row.get(key):
                     fields[key] = row[key]
