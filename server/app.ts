@@ -109,7 +109,11 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.post('/api/courses', (req, res) => {
     const input = z.object({ code: courseCode, title: z.string().trim().max(160).optional() }).parse(req.body)
     db.transaction(() => {
-      db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=CASE WHEN excluded.title=excluded.code THEN courses.title ELSE excluded.title END').run(input.code, input.title || courseTitle(input.code) || input.code)
+      // Courses are shared by everyone: a member only names a course that is new or still has no title (title = code).
+      // Only an admin may rename one that already has a title.
+      if (req.user!.isAdmin && input.title && input.title.toUpperCase() !== input.code)
+        db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=excluded.title').run(input.code, input.title)
+      else ensureCourse(db, input.code, input.title || courseTitle(input.code))
       const settings = fresh(req).settings
       settings.myCourses = [...new Set([...settings.myCourses, input.code])]
       db.saveUserSettings(req.user!.id, settings)
@@ -149,6 +153,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.post('/api/jobs', (req, res) => {
     if (!capabilities().generationEnabled) { res.status(503).json({ error: capabilities().generationReason }); return }
     if (!can(db, fresh(req), 'generate')) { res.status(403).json({ error: 'Your account sends requests instead. Use Request a reel.' }); return }
+    // A new version of a reel goes through /api/videos/:id/regenerate, which checks the author, the reports and the preview.
+    if ((req.body as { kind?: unknown })?.kind !== undefined) { res.status(400).json({ error: "Use the reel's Fix button to make a new version." }); return }
     res.status(202).json(enqueue(req.body, req.user!.id))
   })
   app.post('/api/requests', (req, res) => {

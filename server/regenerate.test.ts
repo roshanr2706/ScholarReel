@@ -283,3 +283,12 @@ test('a double tap on an uploaded video makes one report', async () => {
   assert.equal((await json(twice)).error, 'You already reported this moment.')
   assert.equal((await send(40)).status, 201)
 })
+
+test('a new version cannot skip the author, report and preview checks by posting straight to /api/jobs', async () => {
+  const { db, userCaller } = await world()
+  const zed = await userCaller('zed', { canGenerate: true })
+  const r = await zed.call('/api/jobs', 'POST', { kind: 'regenerate', sourceVideoId: 'pub', courseCode: 'CPSC 213', voice: 'af_heart',
+    hookStyle: 'question', title: 'pub', fixes: [{ action: 'fix', change: 'Anything.', beats: [0], reports: [] }] })
+  assert.equal(r.status, 400)
+  assert.equal(Number(db.sql.prepare('SELECT COUNT(*) n FROM jobs').get()!.n), 0)
+})

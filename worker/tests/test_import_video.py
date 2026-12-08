@@ -19,6 +19,32 @@ class UploadValidationTests(unittest.TestCase):
             with patch("worker.import_video.run", return_value=output):
                 with self.assertRaises(ValueError): probe(Path("file.mp4"), threading.Event())
 
+    def test_upload_is_only_ever_read_as_a_local_mp4(self):
+        # A playlist disguised as an MP4 must not make ffmpeg guess its format or open other files or URLs.
+        from worker import import_video as module
+        commands = []
+
+        def fake_run(command, stop, timeout=None):
+            commands.append(command)
+            if command[0] == "ffprobe":
+                return '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p"}],"format":{"duration":"4","format_name":"mov,mp4,m4a,3gp,3g2,mj2"}}'
+            Path(command[-1]).write_bytes(b"x")
+            return ""
+        with tempfile.TemporaryDirectory() as directory:
+            name = "1" * 8 + "-0000-0000-0000-" + "1" * 12 + ".mp4"
+            (Path(directory) / "uploads").mkdir()
+            source = Path(directory) / "uploads" / name
+            source.write_bytes(b"x")
+            with patch.object(module, "run", side_effect=fake_run):
+                import_video({"uploadFile": name, "courseCode": "CPSC 213", "title": "Caches"}, "vid", directory, lambda _: None, threading.Event())
+        reads_upload = [c for c in commands if str(source.resolve()) in c]
+        self.assertEqual([c[0] for c in reads_upload], ["ffprobe", "ffmpeg"])
+        for command in reads_upload:
+            at = command.index(str(source.resolve()))
+            before = command[:at]
+            self.assertIn(["-f", "mov"], [before[i:i + 2] for i in range(len(before))])
+            self.assertIn(["-protocol_whitelist", "file"], [before[i:i + 2] for i in range(len(before))])
+
     def test_speech_becomes_a_transcript_and_a_fix_replaces_its_reel(self):
         import json
         from worker import import_video as module

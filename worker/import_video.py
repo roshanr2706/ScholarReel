@@ -6,11 +6,15 @@ from pathlib import Path
 import re
 from .process import run
 
+# Uploads are read only as MP4 from the local file: ffmpeg never guesses the format from the content (an HLS or
+# concat playlist could otherwise make it open other files or URLs) and never opens anything but a plain file.
+SAFE_INPUT = ["-f", "mov", "-protocol_whitelist", "file"]
+
 
 def probe(path, stop):
     try:
         data = json.loads(run(["ffprobe", "-v", "error", "-show_entries",
-            "format=duration,format_name:stream=codec_type,codec_name,pix_fmt,width,height", "-of", "json", str(path)], stop, timeout=30))
+            "format=duration,format_name:stream=codec_type,codec_name,pix_fmt,width,height", "-of", "json", *SAFE_INPUT, str(path)], stop, timeout=30))
     except (RuntimeError, json.JSONDecodeError) as error:
         raise ValueError("This file could not be read as a video. Export a playable MP4 and try again.") from error
     video = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
@@ -59,7 +63,7 @@ def import_video(job_input, video_id, data_dir, stage, stop):
             "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p",
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-threads", "2"]
         audio_options = ["-c:a", "copy"] if audio and audio["codec_name"] == "aac" else ["-c:a", "aac"]
-        run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
+        run(["ffmpeg", "-y", "-v", "error", *SAFE_INPUT, "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?",
              *video_options, *audio_options, "-map_metadata", "-1", "-movflags", "+faststart", str(pending)], stop)
         _, _, duration = probe(pending, stop)
         if abs(duration - original_duration) > 0.2:

@@ -150,3 +150,16 @@ test('describeSay shows phoneme overrides in plain words', () => {
   assert.equal(describeSay('Read [endianness](/ˈɛndiənnəs/) first.'), 'Read endianness (ˈɛndiənnəs) first.')
   assert.equal(describeSay('Use H to N L.'), 'Use H to N L.')
 })
+
+test("a member can't rename a course that already has a title; an admin can", async () => {
+  const { call, userCaller } = await fixture()
+  const maya = await userCaller('maya')
+  const title = async (code: string) => (await (await call('/api/state')).json()).courses.find((c: { code: string }) => c.code === code)?.title
+  await call('/api/courses', 'POST', { code: 'math200', title: 'Calculus' })
+  assert.equal((await maya.call('/api/courses', 'POST', { code: 'MATH 200', title: 'Defaced' })).status, 201)
+  assert.equal(await title('MATH 200'), 'Calculus')
+  await call('/api/courses', 'POST', { code: 'MATH 200', title: 'Calculus I' })
+  assert.equal(await title('MATH 200'), 'Calculus I')
+  await maya.call('/api/courses', 'POST', { code: 'ZZZZ 999', title: 'A new course' })  // a new course: the member names it
+  assert.equal(await title('ZZZZ 999'), 'A new course')
+})
