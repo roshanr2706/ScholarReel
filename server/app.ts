@@ -9,7 +9,7 @@ import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
-import { courseTitle, ensureCourse, isMajor, mountCatalogRoutes } from './catalog.js'
+import { backfillCourseTitles, courseTitle, ensureCourse, isMajor, mountCatalogRoutes } from './catalog.js'
 import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 import { moveStudyLinks, mountStudyRoutes, quizRow } from './study.js'
@@ -52,6 +52,7 @@ export interface AppOptions {
 
 export function createApp(db: Database, options: AppOptions = {}) {
   if (options.admin) ensureAdmin(db, options.admin.username, options.admin.password)
+  backfillCourseTitles(db)
   const app = express()
   app.disable('x-powered-by')
   // Nginx Proxy Manager on the LAN supplies the client IP and https.

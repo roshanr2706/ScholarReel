@@ -20,9 +20,19 @@ export const subjectOf = (code: string) => code.split(' ')[0]
 
 /** Adds a course if it's new. Its title is the one given, else UBC's, else the code; a better title replaces a bare code. */
 export function ensureCourse(db: Database, code: string, title?: string) {
-  const name = title?.trim() || TITLES.get(code) || code
+  const given = title?.trim() && title.trim().toUpperCase() !== code ? title.trim() : ''  // "CPSC 320" isn't a title
+  const name = given || TITLES.get(code) || code
   db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=excluded.title WHERE courses.title=courses.code')
     .run(code, name)
+}
+
+/** Courses added before titles came from the catalog (title = code) get UBC's title. Runs at startup. */
+export function backfillCourseTitles(db: Database) {
+  const update = db.sql.prepare('UPDATE courses SET title=? WHERE code=? AND title=code')
+  for (const { code } of db.sql.prepare('SELECT code FROM courses WHERE title=code').all() as { code: string }[]) {
+    const title = TITLES.get(code)
+    if (title) update.run(title, code)
+  }
 }
 
 export function mountCatalogRoutes(app: Express) {

@@ -115,6 +115,22 @@ test('someone who joins from an invite onboards: courses get UBC titles, a major
   assert.equal((await me('/api/settings', 'PUT', { onboarded: false })).status, 400)  // no going back
 })
 
+test('courses named only by their code get UBC titles, at startup and when added again', async () => {
+  const { Database } = await import('./db.js')
+  const { backfillCourseTitles, ensureCourse } = await import('./catalog.js')
+  const { mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const db = new Database(join(mkdtempSync(join(tmpdir(), 'titles-')), 'db.sqlite'))
+  db.sql.prepare("INSERT INTO courses VALUES ('CPSC 320','CPSC 320'), ('CPSC 313','Hardware'), ('ZZZZ 999','ZZZZ 999')").run()
+  backfillCourseTitles(db)
+  const title = (code: string) => db.sql.prepare('SELECT title FROM courses WHERE code=?').get(code)!.title
+  assert.deepEqual(['CPSC 320', 'CPSC 313', 'ZZZZ 999'].map(title), ['Intermediate Algorithm Design and Analysis', 'Hardware', 'ZZZZ 999'])
+  ensureCourse(db, 'CPSC 221', 'CPSC 221')  // a "title" that is just the code
+  assert.equal(title('CPSC 221'), 'Basic Algorithms and Data Structures')
+  db.sql.close()
+})
+
 test('invite links expire after 7 days', async () => {
   const { call, anon, db } = await fixture()
   const token = tokenOf((await (await call('/api/admin/invites', 'POST')).json()).url)
