@@ -7,13 +7,14 @@ import { Database } from './db.js'
 import { HOOKS, buildFeed, normalizeCourseCode, searchVideos, selectNextHookStyle } from '../src/lib/engine.js'
 import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
-import { can, ensureAdmin, userById, type User } from './auth.js'
+import { can, ensureAdmin, entitlement, usedToday, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
 import { backfillCourseTitles, courseTitle, ensureCourse, isMajor, mountCatalogRoutes } from './catalog.js'
 import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 import { moveStudyLinks, mountStudyRoutes, quizRow } from './study.js'
-import { deepseekStudyAI, type StudyAI } from './study-ai.js'
+import { deepseek, deepseekStudyAI, type StudyAI } from './study-ai.js'
+import { MAX_PARTS, SPLIT_PROMPT, planParts, type SplitPlanner } from './split.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
 const courseCode = z.string().transform((s, ctx) => {
@@ -25,7 +26,9 @@ const courseCode = z.string().transform((s, ctx) => {
 const studyFor = z.object({ quizId: z.string().min(1).max(64), topic: z.string().trim().min(1).max(80).optional() }).strict()
 const jobInput = z.object({ courseCode, courseTitle: z.string().trim().max(160).default(''),
   rawNotes: z.string().trim().min(40).max(50000), voice, hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).optional(),
-  studyFor: studyFor.optional() })
+  studyFor: studyFor.optional(),
+  /** A suggested reel's title, when long notes were split; otherwise the notes' first line names the job. */
+  title: z.string().trim().min(1).max(80).optional() })
 const fixReport = z.object({ kind: z.string(), sentence: z.string().optional(), note: z.string(), reply: z.string().optional() })
 /** A "regenerate with fixes" job: the worker rewrites only these beats of the source reel's script. */
 export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoId: z.string().min(1), courseCode, courseTitle: z.string().default(''),
@@ -48,6 +51,8 @@ export interface AppOptions {
   deepseekBaseUrl?: string; deepseekModel?: string; planFixes?: PlanFixes
   /** Topic matching and quiz cards; tests pass stubs. */
   studyAI?: StudyAI
+  /** Splits too-long notes into suggested reels; tests pass a stub. Without one, notes split at their headings. */
+  splitNotes?: SplitPlanner
 }
 
 export function createApp(db: Database, options: AppOptions = {}) {
@@ -131,6 +136,24 @@ export function createApp(db: Database, options: AppOptions = {}) {
     res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null, new Map(db.courses().map(c => [c.code, c.title]))), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
   })
   app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
+  const splitNotes = options.splitNotes ?? (key ? (input => deepseek({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }, SPLIT_PROMPT, input)) as SplitPlanner : undefined)
+  const QUEUE_LIMIT = 20, REQUEST_LIMIT = 5
+  // Before a reel is made: are the notes too long for one, and how many reels may this person start right now?
+  app.post('/api/jobs/plan', async (req, res) => {
+    const input = jobInput.pick({ courseCode: true, courseTitle: true, rawNotes: true }).parse(req.body)
+    const user = fresh(req)
+    const mode = entitlement(db, user, generationEnabled())
+    let left = 0
+    if (mode === 'generate') {
+      const queued = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
+      const perDay = user.limits.generationsPerDay
+      left = Math.min(QUEUE_LIMIT - queued, perDay === null ? MAX_PARTS : perDay - usedToday(db, user))
+    } else if (mode === 'request') {
+      left = REQUEST_LIMIT - Number(db.sql.prepare("SELECT COUNT(*) n FROM requests WHERE owner_id=? AND state='pending'").get(user.id)!.n)
+    }
+    const reels = await planParts(input.rawNotes, input, splitNotes)
+    res.json({ reels, mode, left: Math.max(0, left) })
+  })
   mountUploadRoutes(app, db, options.maxUploadBytes, user => can(db, user, 'generate'))
   const enqueue = (raw: unknown, ownerId: string) => {
     const regen = (raw as { kind?: string })?.kind === 'regenerate'
@@ -139,13 +162,13 @@ export function createApp(db: Database, options: AppOptions = {}) {
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const pending = Number(db.sql.prepare("SELECT COUNT(*) AS n FROM jobs WHERE state NOT IN ('draft','failed')").get()!.n)
-      if (pending >= 20) { const error = new Error('The generation queue is full. Try again after a job finishes.'); Object.assign(error, { status: 429 }); throw error }
+      if (pending >= QUEUE_LIMIT) { const error = new Error('The generation queue is full. Try again after a job finishes.'); Object.assign(error, { status: 429 }); throw error }
       if (!input.hookStyle) {
         const previous = db.sql.prepare('SELECT input FROM jobs ORDER BY created_at DESC,rowid DESC LIMIT 1').get()
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
       ensureCourse(db, input.courseCode, input.courseTitle)
-      const title = 'fixes' in input ? `Fix: ${input.title}` : titleOf(input.rawNotes)
+      const title = 'fixes' in input ? `Fix: ${input.title}` : input.title ?? titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })
     return db.job(id)
@@ -163,9 +186,9 @@ export function createApp(db: Database, options: AppOptions = {}) {
     const id = randomUUID(), now = Date.now()
     db.transaction(() => {
       const waiting = Number(db.sql.prepare("SELECT COUNT(*) n FROM requests WHERE owner_id=? AND state='pending'").get(req.user!.id)!.n)
-      if (waiting >= 5) throw Object.assign(new Error('You already have 5 requests waiting.'), { status: 429 })
+      if (waiting >= REQUEST_LIMIT) throw Object.assign(new Error(`You already have ${REQUEST_LIMIT} requests waiting.`), { status: 429 })
       db.sql.prepare("INSERT INTO requests (id,owner_id,input,title,state,created_at,quiz_id,topic) VALUES (?,?,?,?,'pending',?,?,?)")
-        .run(id, req.user!.id, JSON.stringify(input), titleOf(input.rawNotes), now, input.studyFor?.quizId ?? null, input.studyFor?.topic ?? null)
+        .run(id, req.user!.id, JSON.stringify(input), input.title ?? titleOf(input.rawNotes), now, input.studyFor?.quizId ?? null, input.studyFor?.topic ?? null)
     })
     res.status(202).json(requestsOf(db, req.user!.id).find(r => r.id === id))
   })

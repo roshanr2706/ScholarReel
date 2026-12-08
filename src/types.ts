@@ -121,6 +121,8 @@ export interface JobInput {
   voice: Voice
   hookStyle?: HookStyle
   studyFor?: { quizId: string; topic?: string }
+  /** A suggested reel's title, when long notes were split. */
+  title?: string
 }
 
 export interface UploadInput {
@@ -179,6 +181,10 @@ export interface QuizCardView {
 export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string } | { kind: 'card'; card: QuizCardView; quizId?: string }
 
 /** What Create is opened with from Study: the course, and the quiz and topic the reel is for. */
+/** POST /api/jobs/plan: one reel, or several suggested reels when the notes are too long for one. */
+export interface NotesPart { title: string; rawNotes: string; words: number }
+export interface NotesPlan { reels: NotesPart[]; mode: 'generate' | 'request' | 'none'; left: number }
+
 export interface CreatePrefill { course: string; quiz?: { id: string; label: string }; topic?: string }
 
 /** UBC Vancouver's subjects and undergraduate courses, and its majors, from GET /api/catalog. */

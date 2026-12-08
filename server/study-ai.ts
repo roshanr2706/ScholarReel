@@ -26,7 +26,7 @@ export const CARD_PROMPT = [
   'Return one JSON object only, shaped {"cards":[{"beatIndex":int,"kind":"mc"|"tf"|"short","prompt":string,"choices":[string]|null,"answer":string,"explanation":string}]}.',
 ].join('\n')
 
-async function deepseek(opts: { apiKey: string; baseUrl?: string; model?: string }, system: string, user: unknown): Promise<unknown> {
+export async function deepseek(opts: { apiKey: string; baseUrl?: string; model?: string }, system: string, user: unknown): Promise<unknown> {
   const base = (opts.baseUrl || 'https://api.deepseek.com').replace(/\/+$/, '')
   const response = await fetch(`${base}/chat/completions`, {
     method: 'POST', signal: AbortSignal.timeout(60000),
