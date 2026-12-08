@@ -107,13 +107,18 @@ button {
     var(--color-stage);
 }
 
-@keyframes reel-next {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: none; }
+/* Reel to reel: the new one slides in from where the finger left it, the old one slides out the other way. */
+@keyframes reel-enter {
+  from { transform: translateY(var(--from)); }
+  to { transform: none; }
 }
-@keyframes reel-prev {
-  from { opacity: 0; transform: translateY(-28px); }
-  to { opacity: 1; transform: none; }
+@keyframes reel-leave {
+  from { transform: translateY(var(--from)); filter: brightness(1); }
+  to { transform: translateY(var(--to)); filter: brightness(0.55); }
+}
+@keyframes reel-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes sheet-up {
   from { transform: translateY(100%); }
@@ -132,8 +137,8 @@ button {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
-.reel-next { animation: reel-next 0.28s ease-out; }
-.reel-prev { animation: reel-prev 0.28s ease-out; }
+.reel-enter { animation: reel-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
+.reel-leave { animation: reel-leave 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .sheet-up { animation: sheet-up 0.25s ease-out; }
 .pop { animation: pop 0.35s ease-out; }
 .bob { animation: bob 3s ease-in-out infinite; }
@@ -144,5 +149,7 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reel-next, .reel-prev, .sheet-up, .pop, .bob, .shimmer { animation: none; }
+  .sheet-up, .pop, .bob, .shimmer { animation: none; }
+  .reel-enter { animation: reel-fade 0.2s ease-out; }
+  .reel-leave { display: none; }
 }

@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Database } from './db.js'
 import { addReel, closeFixtures, fixture } from './testkit.js'
-import { applySayTable, describeSay, orderByHook, shelf } from '../src/lib/engine.js'
+import { applySayTable, describeSay, orderByHook, searchVideos, shelf } from '../src/lib/engine.js'
 import type { Video } from '../src/types.js'
 
 afterEach(closeFixtures)
@@ -68,6 +68,13 @@ test('settings are normalized and cross-origin writes are restricted', async () 
   assert.equal(good.status, 200)
   assert.equal(good.headers.get('access-control-allow-origin'), 'https://frontend.example')
   assert.equal((await call('/api/feed?scope=invalid')).status, 400)
+})
+test('search finds a course by its title as well as its code', () => {
+  const reels = [{ ...reel('sys'), status: 'published' as const }]
+  const titles = new Map([['CPSC 213', 'Introduction to Computer Systems']])
+  assert.deepEqual(searchVideos(reels, 'computer systems', null, titles).map(v => v.id), ['sys'])
+  assert.deepEqual(searchVideos(reels, 'cpsc213', null).map(v => v.id), ['sys'])
+  assert.deepEqual(searchVideos(reels, 'computer systems', null).map(v => v.id), [])
 })
 test("the shelf holds only this person's own drafts and posts, and what they saved", () => {
   const theirs = { ...reel('theirs'), status: 'published' as const, mine: false }

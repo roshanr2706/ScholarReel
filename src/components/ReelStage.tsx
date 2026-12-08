@@ -3,6 +3,7 @@ import { FastForward, Lock, Play, Volume2, VolumeX } from 'lucide-react'
 import type { Video } from '../types'
 import { beatIndexAt, sentences, totalDuration } from '../lib/engine'
 import { apiUrl } from '../lib/api'
+import { justUnlocked, soundBlocked, useSound } from '../lib/sound'
 
 /** Static 9:16 header in the format standard: series label, serif title, rule. */
 export function ReelHeader({ video, compact = false }: { video: Video; compact?: boolean }) {
@@ -28,7 +29,7 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
   const ref = useRef<HTMLVideoElement>(null)
   const [hasMp4, setHasMp4] = useState(true)
   const [playing, setPlaying] = useState(true)
-  const [muted, setMuted] = useState(true)
+  const sound = useSound()
   const [t, setT] = useState(0)
   // Hold the right side for 2x; while holding, drag down to keep it. Tap the pill to go back to 1x.
   const [fast, setFast] = useState<'off' | 'held' | 'locked'>('off')
@@ -36,6 +37,22 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
   const hold = useRef<{ timer: number; x: number; y: number; active: boolean } | null>(null)
   const skipClick = useRef(false)
   useEffect(() => { if (ref.current) ref.current.playbackRate = rate }, [rate, hasMp4])
+
+  // Start with sound when allowed. A browser that won't start sound before a tap gets a muted start instead.
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !hasMp4) return
+    el.muted = sound.muted
+    void el.play().catch((error: unknown) => {
+      if ((error as { name?: string })?.name !== 'NotAllowedError' || el.muted) return
+      soundBlocked()
+      el.muted = true
+      void el.play().catch(() => {})
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasMp4, video.id])
+  // Later changes (the mute button, or the tap that lets sound through) apply to the playing reel.
+  useEffect(() => { if (ref.current) ref.current.muted = sound.muted }, [sound.muted])
 
   // Clock for the timeline preview.
   useEffect(() => {
@@ -85,6 +102,7 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
 
   const togglePlay = () => {
     if (skipClick.current) { skipClick.current = false; return }
+    if (justUnlocked()) return  // that tap turned the sound on; keep playing
     const el = ref.current
     if (hasMp4 && el) {
       if (el.paused) void el.play().catch(() => {})
@@ -131,10 +149,9 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
           src={apiUrl(video.mediaUrl || `/media/${video.id}.mp4`)}
           poster={video.posterUrl ? apiUrl(video.posterUrl) : undefined}
           className="h-full w-full object-contain"
-          autoPlay
           loop
           playsInline
-          muted={muted}
+          muted
           onError={() => setHasMp4(false)}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
@@ -182,14 +199,16 @@ export function ReelStage({ video, onTime }: { video: Video; onTime?: (t: number
 
       {hasMp4 ? (
         <button
-          className="absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 backdrop-blur-md"
+          className={`absolute left-3 top-3 flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-2xl text-white ring-1 ring-white/20 backdrop-blur-md ${sound.waiting ? 'bg-black/55 px-3 text-sm font-extrabold' : 'bg-white/15'}`}
           onClick={(e) => {
             e.stopPropagation()
-            setMuted((m) => !m)
+            if (justUnlocked()) return  // the tap itself let the sound through
+            sound.setWanted(!sound.wanted)
           }}
-          aria-label={muted ? 'Unmute' : 'Mute'}
+          aria-label={sound.muted ? 'Unmute' : 'Mute'}
         >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          {sound.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          {sound.waiting && 'Tap for sound'}
         </button>
       ) : (
         // The rendered MP4 carries its own progress bar; the preview draws one.

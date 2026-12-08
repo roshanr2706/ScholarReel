@@ -123,7 +123,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.get('/api/search', (req, res) => {
     const q = z.string().max(200).default('').parse(req.query.q)
     const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
-    res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
+    res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null, new Map(db.courses().map(c => [c.code, c.title]))), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
   })
   app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
   mountUploadRoutes(app, db, options.maxUploadBytes, user => can(db, user, 'generate'))

@@ -7,6 +7,7 @@ import { normalizeCourseCode } from '../lib/engine'
 import { isoDay, scoreLabel, shortDate, termOf, untilDate } from '../lib/study'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { Card, CourseTag, EmptyState, PageTitle, SectionTitle, btn, field, label } from './ui'
+import { CourseField } from './CoursePicker'
 
 interface Props {
   quizId: string | null
@@ -52,7 +53,7 @@ function StudyHome({ setQuizId, onStudy }: Props) {
     } catch (err) { setError(errorOf(err)) } finally { setBusy(false) }
   }
   const submit = async (force = false) => {
-    if (!code) return setError('Add a course code, like CPSC 313.')
+    if (!code) return setError('Pick the course, like CPSC 313.')
     if (!name.trim()) return setError('Name it, like Quiz 4 or Midterm 1.')
     if (!date) return setError('Pick the date.')
     setBusy(true); setError(''); setSuggestion(null)
@@ -81,11 +82,7 @@ function StudyHome({ setQuizId, onStudy }: Props) {
             <div className="grid grid-cols-[1fr_auto] gap-2">
               <div>
                 <label className={label} htmlFor="study-course">Course</label>
-                <input id="study-course" list="study-course-list" value={course} onChange={e => setCourse(e.target.value)} placeholder="CPSC 313"
-                  className={`${field} font-bold uppercase tracking-wide`} autoCapitalize="characters" />
-                <datalist id="study-course-list">
-                  {[...state.myCourses, ...state.courses.map(c => c.code).filter(c => !state.myCourses.includes(c))].map(c => <option key={c} value={c} />)}
-                </datalist>
+                <CourseField id="study-course" value={course} onChange={setCourse} suggestions={state.myCourses} />
               </div>
               <div className="w-28">
                 <label className={label} htmlFor="study-term">Term</label>

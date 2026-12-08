@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { normalizeCourseCode } from '../lib/engine'
 import { HOOK_INFO } from '../lib/labels'
 import { Card, SectionTitle, btn, field, label } from './ui'
+import { CourseField } from './CoursePicker'
 
 export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   const { state, uploadVideo } = useStore()
@@ -36,7 +37,7 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const code = normalizeCourseCode(course)
-    if (!code) return setError('Add a course code, like CPSC 221.')
+    if (!code) return setError('Pick the course, like CPSC 221.')
     if (!file || !title.trim()) return setError('Choose a video and give it a title.')
     if (!Number.isInteger(episode) || !Number.isInteger(total) || episode < 1 || total < episode || total > 100) return setError('Episode numbers need to be between 1 and 100, and the episode can’t be bigger than the total.')
     setError('')
@@ -73,8 +74,7 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
         </div>
         <div>
           <label className={label} htmlFor="upload-course">Course</label>
-          <input id="upload-course" list="upload-course-list" value={course} onChange={e => setCourse(e.target.value)} className={`${field} font-bold uppercase tracking-wide`} placeholder="CPSC 213" />
-          <datalist id="upload-course-list">{state.courses.map(c => <option key={c.code} value={c.code}>{c.title}</option>)}</datalist>
+          <CourseField id="upload-course" value={course} onChange={setCourse} suggestions={state.myCourses} />
         </div>
         <details className="rounded-2xl bg-cream px-4 py-3 ring-2 ring-line">
           <summary className="cursor-pointer text-sm font-bold text-ink">Part of a series? (optional)</summary>

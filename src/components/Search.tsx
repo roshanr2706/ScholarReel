@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Search as SearchIcon, Sparkles, X } from 'lucide-react'
 import { useStore } from '../store'
 import { normalizeCourseCode, searchVideos } from '../lib/engine'
@@ -12,7 +12,8 @@ export function Search({ onOpen, onGenerate }: { onOpen: (id: string) => void; o
 
   const published = state.videos.filter((v) => v.status === 'published')
   const count = (code: string) => published.filter((v) => v.courseCode === code).length
-  const results = searchVideos(state.videos, query, course)
+  const titles = useMemo(() => new Map(state.courses.map(c => [c.code, c.title])), [state.courses])
+  const results = searchVideos(state.videos, query, course, titles)
 
   // What to offer when nothing matches: the selected course, or a typed course code.
   const missingCourse = course ?? normalizeCourseCode(query)

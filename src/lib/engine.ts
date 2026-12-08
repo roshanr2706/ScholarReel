@@ -121,13 +121,14 @@ export function normalizeCourseCode(input: string): string | null {
   return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null
 }
 
-export function searchVideos(videos: Video[], query: string, courseCode: string | null): Video[] {
+/** courseTitles lets "computer systems" find CPSC 213's reels. */
+export function searchVideos(videos: Video[], query: string, courseCode: string | null, courseTitles?: Map<string, string>): Video[] {
   const q = squash(query)
   return videos.filter((v) => {
     if (v.status !== 'published') return false
     if (courseCode && v.courseCode !== courseCode) return false
     if (!q) return true
-    return [v.courseCode, v.title, v.series, ...v.topics].some((field) => squash(field).includes(q))
+    return [v.courseCode, courseTitles?.get(v.courseCode) ?? '', v.title, v.series, ...v.topics].some((field) => squash(field).includes(q))
   })
 }
 

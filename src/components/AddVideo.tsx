@@ -9,6 +9,7 @@ import { JobList } from './JobList'
 import { UploadVideo } from './UploadVideo'
 import { VoicePicker } from './VoicePicker'
 import { Card, PageTitle, SectionTitle, Segmented, TONES, btn, field, label } from './ui'
+import { CourseField } from './CoursePicker'
 
 export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: CreatePrefill; onClearQuiz: () => void; onViewDrafts: () => void }) {
   const { state, createJob, createRequest } = useStore()
@@ -55,7 +56,7 @@ export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: Crea
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const code = normalizeCourseCode(course)
-    if (!code) return setError('Add a course code, like CPSC 221.')
+    if (!code) return setError('Pick the course, like CPSC 221.')
     if (notes.trim().length < 40) return setError('Add a few more lines of notes so there is enough to explain.')
     setError('')
     setSent(false)
@@ -112,11 +113,7 @@ export function AddVideo({ prefill, onClearQuiz, onViewDrafts }: { prefill: Crea
               <SectionTitle icon={NotebookPen} tone="lilac">Your notes</SectionTitle>
               <div className="mb-3">
                 <label className={label} htmlFor="course">Course</label>
-                <input id="course" list="course-list" value={course} onChange={(e) => setCourse(e.target.value)} placeholder="CPSC 221"
-                  className={`${field} font-bold uppercase tracking-wide`} autoCapitalize="characters" />
-                <datalist id="course-list">
-                  {state.courses.map((c) => <option key={c.code} value={c.code}>{c.title}</option>)}
-                </datalist>
+                <CourseField id="course" value={course} onChange={setCourse} suggestions={state.myCourses} />
               </div>
 
               <div

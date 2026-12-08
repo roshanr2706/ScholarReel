@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Compass, GraduationCap, Heart, Layers, Link2, Send, Settings2, Sparkles, ThumbsDown, X } from 'lucide-react'
 import type { FeedItem, FeedTab, Quiz, Video } from '../types'
 import { useStore } from '../store'
@@ -35,6 +35,14 @@ interface Props {
 export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, currentId, setCurrentId, preview, onExitPreview, onPublish, onOpenVideo, onAddVideo }: Props) {
   const { state, toggleLike, toggleSave, removeDislike, setHiddenFeeds } = useStore()
   const [dir, setDir] = useState(1)
+  // Swiping: the reel follows the finger (drag, in px), then the old one slides away while the new one slides in.
+  const [drag, setDrag] = useState(0)
+  const [settling, setSettling] = useState(false)
+  const [enterFrom, setEnterFrom] = useState(0)
+  // Only an item someone moved to slides in; the first one on load (or after a tab change) just appears.
+  const [entering, setEntering] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<{ key: string; poster?: string; dir: number; from: number } | null>(null)
+  const touchStart = useRef<{ y: number; at: number } | null>(null)
   const [more, setMore] = useState<DrawerView | null>(null)
   const [reporting, setReporting] = useState<{ sentenceIndex: number; atSec: number } | null>(null)
   const [reportsSent, setReportsSent] = useState(0)
@@ -99,14 +107,21 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   }, [currentId, list])
 
   const go = useCallback(
-    (d: number) => {
+    (d: number, fromPx = 0) => {
       const next = list[idx + d]
       if (!next) return
+      const now = list[idx]
+      const nowVideo = now?.kind === 'reel' ? byId.get(now.videoId) ?? preview : undefined
+      setLeaving(now ? { key: `${now.key}:${Date.now()}`, poster: nowVideo?.posterUrl ? apiUrl(nowVideo.posterUrl) : undefined, dir: d, from: fromPx } : null)
+      setEnterFrom(fromPx)
+      setEntering(next.key)
+      setDrag(0)
+      setSettling(false)
       setDir(d)
       setPos(idx + d)
       if (next.kind === 'reel') { lastCurrent.current = next.videoId; setCurrentId(next.videoId) }
     },
-    [list, idx, setCurrentId],
+    [list, idx, setCurrentId, byId, preview],
   )
 
   const pickTab = (t: FeedTab) => { lastCurrent.current = ''; setCurrentId(''); setCourse(''); setPos(0); setEntries(null); setTab(t) }
@@ -140,14 +155,62 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   }
   const swipe = {
     onWheel,
-    onTouchStart: (e: React.TouchEvent) => { touchY.current = e.touches[0].clientY },
+    onTouchStart: (e: React.TouchEvent) => {
+      touchY.current = e.touches[0].clientY
+      touchStart.current = { y: e.touches[0].clientY, at: performance.now() }
+      setSettling(false)
+      setDrag(0)
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      if (touchY.current === null || more) return
+      let dy = e.touches[0].clientY - touchY.current
+      // A small wobble is a tap (or the start of a hold for 2x), not a swipe.
+      if (Math.abs(dy) < 10) { if (drag) setDrag(0); return }
+      // Past the first or last item the reel resists instead of following.
+      if ((dy > 0 && idx === 0) || (dy < 0 && idx >= list.length - 1)) dy *= 0.3
+      setDrag(dy)
+    },
     onTouchEnd: (e: React.TouchEvent) => {
       if (touchY.current === null || more) return
       const dy = e.changedTouches[0].clientY - touchY.current
+      const speed = Math.abs(dy) / Math.max(1, performance.now() - (touchStart.current?.at ?? 0))
       touchY.current = null
-      if (Math.abs(dy) > 50) go(dy < 0 ? 1 : -1)
+      touchStart.current = null
+      const height = (e.currentTarget as HTMLElement).clientHeight || 700
+      const d = dy < 0 ? 1 : -1
+      // Far enough, or a quick flick: move on. Otherwise spring back.
+      if ((Math.abs(dy) > height * 0.18 || (speed > 0.45 && Math.abs(dy) > 30)) && list[idx + d]) go(d, dy)
+      else { setSettling(true); setDrag(0) }
     },
   }
+  /** One item in the swipe track: the outgoing item slides off as this one slides in, then it follows the finger. */
+  const posterOf = (item: Entry | undefined) => {
+    const found = item?.kind === 'reel' ? byId.get(item.videoId) : undefined
+    return found?.posterUrl ? apiUrl(found.posterUrl) : undefined
+  }
+  // While dragging, the item the finger is pulling in peeks from the edge, right where it will slide in from.
+  const peek = drag < 0 ? list[idx + 1] : drag > 0 ? list[idx - 1] : undefined
+  const slide = (key: string, content: ReactNode) => (
+    <div className="relative h-full w-full overflow-hidden rounded-[28px]">
+      {peek && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[28px] bg-canvas"
+          style={{ transform: `translateY(calc(${drag < 0 ? '100%' : '-100%'} + ${drag}px))` }}>
+          {posterOf(peek) && <img src={posterOf(peek)} alt="" className="h-full w-full object-contain" />}
+        </div>
+      )}
+      {leaving && (
+        <div key={leaving.key} aria-hidden="true" onAnimationEnd={() => setLeaving(null)}
+          className="reel-leave pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[28px] bg-canvas"
+          style={{ '--from': `${leaving.from}px`, '--to': leaving.dir > 0 ? '-100%' : '100%' } as CSSProperties}>
+          {leaving.poster && <img src={leaving.poster} alt="" className="h-full w-full object-contain" />}
+        </div>
+      )}
+      <div key={key} className={`${key === entering ? 'reel-enter' : ''} relative z-[1] h-full w-full ${settling ? 'transition-transform duration-300 ease-out' : ''}`}
+        style={{ '--from': `calc(${dir > 0 ? '100%' : '-100%'} + ${enterFrom}px)`, transform: drag ? `translateY(${drag}px)` : undefined } as CSSProperties}>
+        {content}
+      </div>
+    </div>
+  )
 
   const tabLabel = (t: FeedTab) => t === 'foryou' ? 'For you' : t === 'upcoming' ? 'Upcoming' : `My courses · ${state.myCourses.length}`
   const pill = (on: boolean) => `whitespace-nowrap rounded-full px-3 py-1.5 transition ${on ? 'bg-white text-lilac-deep shadow-soft' : 'text-white/70 hover:text-white'}`
@@ -245,9 +308,7 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
         {switcher}
         {settings}
         <div className={`relative h-full w-full px-2 ${topPad} sm:h-[calc(100%-1.5rem)] sm:w-auto sm:px-0 sm:pt-0 sm:aspect-[9/16] lg:h-full`}>
-          <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
-            <QuizCard card={entry.card} onAnswer={correct => answer(entry, correct)} onNext={() => go(1)} />
-          </div>
+          {slide(entry.key, <QuizCard card={entry.card} onAnswer={correct => answer(entry, correct)} onNext={() => go(1)} />)}
         </div>
       </div>
     )
@@ -299,9 +360,7 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
 
       {/* On phones the top strip is reserved for the switcher so it never covers the reel's header. */}
       <div className={`relative h-full w-full px-2 ${topPad} sm:px-0 sm:h-[calc(100%-1.5rem)] sm:w-auto sm:pt-0 sm:aspect-[9/16] lg:h-full`}>
-        <div key={entry.key} className={`h-full w-full ${dir > 0 ? 'reel-next' : 'reel-prev'}`}>
-          <ReelStage video={video} onTime={onTime} />
-        </div>
+        {slide(entry.key, <ReelStage video={video} onTime={onTime} />)}
 
         <div className="absolute bottom-5 right-4 z-10 flex flex-col items-center gap-3 sm:-right-16 sm:bottom-2 lg:-right-[4.75rem] lg:bottom-0">
           <button className={`${railBtn} hidden sm:grid lg:hidden`} onClick={() => go(-1)} disabled={idx === 0} aria-label="Previous reel">
