@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Database } from './db.js'
 import { addReel, closeFixtures, fixture } from './testkit.js'
-import { applySayTable, describeSay, orderByHook } from '../src/lib/engine.js'
+import { applySayTable, describeSay, orderByHook, shelf } from '../src/lib/engine.js'
 import type { Video } from '../src/types.js'
 
 afterEach(closeFixtures)
@@ -69,6 +69,13 @@ test('settings are normalized and cross-origin writes are restricted', async () 
   assert.equal(good.headers.get('access-control-allow-origin'), 'https://frontend.example')
   assert.equal((await call('/api/feed?scope=invalid')).status, 400)
 })
+test("the shelf holds only this person's own drafts and posts, and what they saved", () => {
+  const theirs = { ...reel('theirs'), status: 'published' as const, mine: false }
+  const mine = { ...reel('mine'), status: 'published' as const, mine: true }
+  const draft = { ...reel('draft'), mine: true }
+  const got = shelf([theirs, mine, draft], ['theirs'])
+  assert.deepEqual([got.drafts, got.posted, got.saved].map(list => list.map(v => v.id)), [['draft'], ['mine'], ['theirs']])
+})
 test("a reel's source is a debug view, off until its setting is on", async () => {
   const { db, dir, userCaller } = await fixture()
   const sam = await userCaller('sam')
@@ -83,6 +90,10 @@ test("a reel's source is a debug view, off until its setting is on", async () =>
   assert.equal(shown.status, 200)
   assert.equal(await shown.text(), 'class Reel: pass\n')
   assert.equal((await sam.call('/api/settings', 'PUT', { showSource: 'yes' })).status, 400)
+  addReel(db, dir, 'nosource', sam.user.id, 'published')
+  const missing = await sam.call('/api/videos/nosource/source')
+  assert.equal(missing.status, 404)
+  assert.deepEqual(await missing.json(), { error: 'Not found.' })  // never the server's file path
 })
 test('finished videos can be queued without an API key, with metadata and persistent disk storage', async () => {
   const { db, dir, upload } = await fixture()

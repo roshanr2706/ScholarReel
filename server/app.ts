@@ -261,7 +261,10 @@ export function createApp(db: Database, options: AppOptions = {}) {
     const status = Number((error as { status?: number })?.status) || 500
     if (status >= 500) console.error(error instanceof Error ? error.message : 'Server error')
     const suggestion = (error as { suggestion?: unknown })?.suggestion
-    res.status(status).json({ error: status >= 500 ? 'The backend could not complete the request.' : (error as Error).message, ...(suggestion ? { suggestion } : {}) })
+    // A file-system error (a missing file from sendFile, say) names paths on the server: never send its message.
+    const system = typeof (error as { syscall?: unknown })?.syscall === 'string'
+    const message = status >= 500 ? 'The backend could not complete the request.' : system ? 'Not found.' : (error as Error).message
+    res.status(status).json({ error: message, ...(suggestion ? { suggestion } : {}) })
   })
   return app
 }

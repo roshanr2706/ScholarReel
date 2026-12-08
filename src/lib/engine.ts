@@ -140,3 +140,9 @@ export function makeBeat(segment: Segment, narration: string, primitive: string,
   return { segment, narration, primitive, durationSec: estimateDuration(narration), pacing }
 }
 
+/** The profile shelf: this person's own drafts and posted reels, and every published reel they saved. */
+export function shelf(videos: Video[], saved: string[]) {
+  const published = videos.filter((v) => v.status === 'published')
+  return { drafts: videos.filter((v) => v.status === 'draft' && v.mine), posted: published.filter((v) => v.mine),
+    saved: published.filter((v) => saved.includes(v.id)) }
+}

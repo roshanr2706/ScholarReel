@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bookmark, BookOpen, Bug, Check, Download, Inbox, LogOut, Mic, NotebookPen, Plus, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
 import { useAuth } from './AuthGate'
-import { normalizeCourseCode } from '../lib/engine'
+import { normalizeCourseCode, shelf } from '../lib/engine'
 import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { JobList } from './JobList'
@@ -17,9 +17,7 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
   const [newCourse, setNewCourse] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
-  const drafts = state.videos.filter((v) => v.status === 'draft')
-  const published = state.videos.filter((v) => v.status === 'published')
-  const saved = published.filter((v) => state.saved.includes(v.id))
+  const { drafts, posted: published, saved } = shelf(state.videos, state.saved)
   const counts: Record<ProfileTab, number> = { drafts: drafts.length, published: published.length, saved: saved.length, courses: state.myCourses.length }
   const TABS: { id: ProfileTab; label: string }[] = [
     { id: 'drafts', label: `Drafts ${counts.drafts}` },
