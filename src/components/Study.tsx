@@ -79,19 +79,22 @@ function StudyHome({ setQuizId, onStudy }: Props) {
         <Card className="mt-4">
           <SectionTitle icon={GraduationCap} tone="lilac">What are you studying for?</SectionTitle>
           <form className="space-y-3" onSubmit={e => { e.preventDefault(); void submit() }}>
-            <div className="grid grid-cols-[1fr_auto] gap-2">
-              <div>
-                <label className={label} htmlFor="study-course">Course</label>
-                <CourseField id="study-course" value={course} onChange={setCourse} suggestions={state.myCourses} />
-              </div>
-              <div className="w-28">
-                <label className={label} htmlFor="study-term">Term</label>
-                <input id="study-term" value={term} onChange={e => setTerm(e.target.value.toUpperCase())} className={`${field} font-bold`} />
-              </div>
+            {/* The course picker has two boxes of its own, so it gets the full width; the short term box sits by the name. */}
+            <div>
+              <label className={label} htmlFor="study-course">Course</label>
+              <CourseField id="study-course" value={course} onChange={setCourse} suggestions={state.myCourses} />
             </div>
             <div>
-              <label className={label} htmlFor="study-name">Quiz or test</label>
-              <input id="study-name" value={name} onChange={e => setName(e.target.value)} placeholder="Quiz 4" className={field} autoComplete="off" />
+              <div className="grid grid-cols-[1fr_7rem] gap-2">
+                <div>
+                  <label className={label} htmlFor="study-name">Quiz or test</label>
+                  <input id="study-name" value={name} onChange={e => setName(e.target.value)} placeholder="Quiz 4" className={field} autoComplete="off" />
+                </div>
+                <div>
+                  <label className={label} htmlFor="study-term">Term</label>
+                  <input id="study-term" value={term} onChange={e => setTerm(e.target.value.toUpperCase())} className={`${field} font-bold`} />
+                </div>
+              </div>
               {known.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2" aria-label="Quizzes people already study for">
                   {known.map(q => (
