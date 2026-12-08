@@ -47,4 +47,32 @@ class UploadValidationTests(unittest.TestCase):
             self.assertEqual(json.loads((Path(directory) / "work" / "new-id" / "metadata.json").read_text())["replaces"], "old-id")
 
 
+class TopicMergeTests(unittest.TestCase):
+    def test_named_topics_come_first_and_heard_ones_fill_the_room(self):
+        from worker.import_video import merge_topics
+        self.assertEqual(merge_topics(["Greedy", "exchange argument"], ["greedy", "Interval scheduling", " exchange  argument "]),
+                         ["Greedy", "exchange argument", "Interval scheduling"])
+        self.assertEqual(merge_topics(None, ["caches", "caches"]), ["caches"])  # none named: the transcript's, as before
+        self.assertEqual(merge_topics([], []), [])
+        named = [f"topic {i}" for i in range(7)]
+        self.assertEqual(merge_topics(named, ["heard one", "heard two"]), named + ["heard one"])  # 8 at most
+        self.assertEqual(merge_topics([f"named {i}" for i in range(8)], ["heard"])[-1], "named 7")
+
+    def test_an_upload_keeps_its_named_topics_ahead_of_the_transcript(self):
+        from worker import import_video as module
+
+        def fake_run(command, stop, timeout=None):
+            Path(command[-1]).write_bytes(b"x")
+            return ""
+        with tempfile.TemporaryDirectory() as directory:
+            name = "1" * 8 + "-0000-0000-0000-" + "0" * 12 + ".mp4"
+            (Path(directory) / "uploads").mkdir()
+            (Path(directory) / "uploads" / name).write_bytes(b"x")
+            job = {"uploadFile": name, "courseCode": "CPSC 320", "title": "Greedy", "topics": ["exchange argument"]}
+            heard = {"beats": [], "topics": ["greedy algorithms", "Exchange argument"]}
+            with patch.object(module, "probe", return_value=({"codec_name": "h264", "pix_fmt": "yuv420p"}, {"codec_name": "aac"}, 4.0)),                     patch.object(module, "run", side_effect=fake_run),                     patch("worker.transcribe.hear", return_value=[]),                     patch("worker.transcribe.transcript_metadata", return_value=heard):
+                meta = import_video(job, "vid", directory, lambda _: None, threading.Event())
+            self.assertEqual(meta["topics"], ["exchange argument", "greedy algorithms"])
+
+
 if __name__ == "__main__": unittest.main()

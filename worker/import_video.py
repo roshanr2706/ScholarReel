@@ -23,6 +23,22 @@ def probe(path, stop):
     return video, audio, duration
 
 
+MAX_TOPICS, MAX_TOPIC_LENGTH = 8, 60  # the scene-spec bounds; the server's upload route uses the same
+
+
+def merge_topics(given, heard):
+    """The uploader's topics first, then transcript topics while there is room. Repeats (ignoring case) are dropped."""
+    out, seen = [], set()
+    for topic in [*(given or []), *(heard or [])]:
+        if not isinstance(topic, str):
+            continue
+        topic = " ".join(topic.split())[:MAX_TOPIC_LENGTH]
+        if topic and topic.lower() not in seen and len(out) < MAX_TOPICS:
+            seen.add(topic.lower())
+            out.append(topic)
+    return out
+
+
 def import_video(job_input, video_id, data_dir, stage, stop):
     data_dir = Path(data_dir).resolve()
     filename = job_input.get("uploadFile", "")
@@ -72,7 +88,7 @@ def import_video(job_input, video_id, data_dir, stage, stop):
         os.replace(poster, media / f"{video_id}.jpg")
         metadata = {"id": video_id, "courseCode": job_input["courseCode"], "series": job_input.get("series") or job_input["title"],
             "episode": job_input.get("episode", 1), "total": job_input.get("total", 1), "title": job_input["title"], "hookStyle": job_input.get("hookStyle", "question"),
-            "topics": extra.get("topics", []), "beats": extra.get("beats", []), "status": "draft", "likes": 0, "origin": "upload", "durationSec": duration,
+            "topics": merge_topics(job_input.get("topics"), extra.get("topics")), "beats": extra.get("beats", []), "status": "draft", "likes": 0, "origin": "upload", "durationSec": duration,
             "mediaUrl": f"/media/{video_id}.mp4", "posterUrl": f"/media/{video_id}.jpg"}
         if extra.get("sayRows"):
             metadata.update(sayRows=extra["sayRows"], measured=True)

@@ -133,6 +133,8 @@ export interface UploadInput {
   hookStyle?: HookStyle
   /** A fixed version of this reel (uploads only). */
   replaces?: string
+  /** Topics the uploader names, separated by ; or , (shown before topics heard in the transcript). */
+  topics?: string
 }
 
 export type FeedTab = 'foryou' | 'upcoming' | 'mine'

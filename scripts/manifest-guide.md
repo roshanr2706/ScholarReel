@@ -16,6 +16,7 @@ One row per video. The header row must stay exactly as in the template. Quote an
 | `episode` | no | Part number in the series, 1 to 100. |
 | `total` | no | Number of parts in the series, 1 to 100, never less than `episode`. Every row of a series has the same `total`. |
 | `hook` | no | How the video opens (the feed mixes openings so they don't repeat). One of the values below. Empty means `question`. |
+| `topics` | no | What a student would search for to find this video, separated by `;` (`greedy; exchange argument`). Up to 8 topics, each up to 60 characters. Blank entries and repeats (ignoring case) are dropped. See "Topics" below. |
 
 Hook values:
 
@@ -32,5 +33,14 @@ taught. Group videos into a series only when they are clearly parts of one lesso
 If the course isn't clear, leave the row out and list the file separately rather than guessing. A wrong course puts the
 reel in front of the wrong students.
 
-Topics, the transcript and study cards are not in the manifest. The server makes them from the video's speech after
-upload.
+## Topics
+
+Name the ideas the video teaches, in the words a student would type into search: "exchange argument", not
+"lecture 4". Topics show on the reel, match in search, and link the reel to quiz topics in Study For. Use the same
+spelling across videos of a course so they group together ("greedy algorithms" everywhere, not sometimes "greedy").
+
+Your topics are kept as written and shown first. The server also hears topics in the video's speech; those are added
+after yours while there is room (8 in all). Leave `topics` empty and the reel gets only the heard ones, as before.
+A comma also separates topics, so don't put one inside a topic.
+
+The transcript and study cards are not in the manifest. The server makes them from the video's speech after upload.

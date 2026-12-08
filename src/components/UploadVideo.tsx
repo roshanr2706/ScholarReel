@@ -16,6 +16,7 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
   const [episode, setEpisode] = useState(1)
   const [total, setTotal] = useState(1)
   const [hook, setHook] = useState<HookStyle>('question')
+  const [topics, setTopics] = useState('')
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -39,16 +40,19 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
     const code = normalizeCourseCode(course)
     if (!code) return setError('Pick the course, like CPSC 221.')
     if (!file || !title.trim()) return setError('Choose a video and give it a title.')
+    const topicList = topics.split(/[,;]/).map(t => t.trim()).filter(Boolean)
+    if (topicList.length > 8 || topicList.some(t => t.length > 60)) return setError('Give at most 8 topics, each up to 60 characters.')
     if (!Number.isInteger(episode) || !Number.isInteger(total) || episode < 1 || total < episode || total > 100) return setError('Episode numbers need to be between 1 and 100, and the episode can’t be bigger than the total.')
     setError('')
     setSubmitted(false)
     setUploading(true)
     const success = await uploadVideo(file, { courseCode: code, courseTitle: state.courses.find(c => c.code === code)?.title || '',
-      title: title.trim(), series: series.trim(), episode, total, hookStyle: hook })
+      title: title.trim(), series: series.trim(), episode, total, hookStyle: hook, ...(topicList.length ? { topics: topicList.join('; ') } : {}) })
     setUploading(false)
     if (success) {
       setFile(null)
       setTitle('')
+      setTopics('')
       setSubmitted(true)
       if (picker.current) picker.current.value = ''
     }
@@ -75,6 +79,11 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
         <div>
           <label className={label} htmlFor="upload-course">Course</label>
           <CourseField id="upload-course" value={course} onChange={setCourse} suggestions={state.myCourses} />
+        </div>
+        <div>
+          <label className={label} htmlFor="upload-topics">Topics (optional)</label>
+          <input id="upload-topics" value={topics} maxLength={600} onChange={e => setTopics(e.target.value)} className={field} placeholder="Greedy algorithms; exchange argument" aria-describedby="upload-topics-hint" />
+          <p id="upload-topics-hint" className="mt-1 text-xs text-soft">What would someone search to find it? Separate with ; and we’ll add any others we hear in the video.</p>
         </div>
         <details className="rounded-2xl bg-cream px-4 py-3 ring-2 ring-line">
           <summary className="cursor-pointer text-sm font-bold text-ink">Part of a series? (optional)</summary>

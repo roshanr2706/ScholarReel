@@ -1,5 +1,5 @@
-file,course,course_title,title,series,episode,total,hook
-binary-search.mp4,CPSC 221,Basic Algorithms and Data Structures,Why binary search halves the work,,,,question
-heaps-part1.mp4,CPSC 221,Basic Algorithms and Data Structures,Heaps: the shape rule,Heaps,1,2,analogy
-heaps-part2.mp4,CPSC 221,Basic Algorithms and Data Structures,Heaps: sifting down,Heaps,2,2,problem
-le-chatelier.mp4,CHEM 121,Structure and Bonding in Chemistry,Le Chatelier's principle in one push,,,,surprising_number
+file,course,course_title,title,series,episode,total,hook,topics
+binary-search.mp4,CPSC 221,Basic Algorithms and Data Structures,Why binary search halves the work,,,,question,binary search; logarithmic time
+heaps-part1.mp4,CPSC 221,Basic Algorithms and Data Structures,Heaps: the shape rule,Heaps,1,2,analogy,heaps; complete binary trees
+heaps-part2.mp4,CPSC 221,Basic Algorithms and Data Structures,Heaps: sifting down,Heaps,2,2,problem,
+le-chatelier.mp4,CHEM 121,Structure and Bonding in Chemistry,Le Chatelier's principle in one push,,,,surprising_number,Le Chatelier's principle; chemical equilibrium

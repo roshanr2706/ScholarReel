@@ -10,6 +10,34 @@ import { HOOKS, normalizeCourseCode } from '../src/lib/engine.js'
 import { ensureCourse } from './catalog.js'
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+/** A reel holds at most this many topics, each this long: the same bounds as generated topics (scene-spec schema). */
+export const MAX_TOPICS = 8, MAX_TOPIC_LENGTH = 60
+
+/**
+ * Topics the uploader names, sent as one form field: "greedy; exchange argument" or "greedy, exchange argument".
+ * Entries are trimmed with inner spaces collapsed; empty ones and repeats (ignoring case) are dropped, the first
+ * spelling kept. The worker puts these first and adds topics heard in the transcript only while there is room
+ * (MAX_TOPICS in all), so an upload that names none gets only transcript topics, as before.
+ */
+export const uploadTopics = z.string().max(2000).transform((value, ctx) => {
+  const seen = new Set<string>(), topics: string[] = []
+  for (const raw of value.split(/[,;]/)) {
+    const topic = raw.trim().replace(/\s+/g, ' ')
+    if (!topic || seen.has(topic.toLowerCase())) continue
+    if (topic.length > MAX_TOPIC_LENGTH) {
+      ctx.addIssue({ code: 'custom', message: `Keep each topic to ${MAX_TOPIC_LENGTH} characters: "${topic.slice(0, 30)}…" is too long.` })
+      return z.NEVER
+    }
+    seen.add(topic.toLowerCase())
+    topics.push(topic)
+  }
+  if (topics.length > MAX_TOPICS) {
+    ctx.addIssue({ code: 'custom', message: `Give at most ${MAX_TOPICS} topics.` })
+    return z.NEVER
+  }
+  return topics
+})
+
 const metadata = z.object({
   courseCode: z.string().transform((value, ctx) => {
     const code = normalizeCourseCode(value)
@@ -24,6 +52,7 @@ const metadata = z.object({
   hookStyle: z.enum(HOOKS as ['problem', 'puzzle', 'question', 'analogy', 'surprising_number']).default('question'),
   /** A fixed version of one of the uploader's reels: publishing it retires that reel and addresses its reports. */
   replaces: z.string().uuid().optional(),
+  topics: uploadTopics.optional(),
 }).refine(input => input.episode <= input.total, { message: 'Episode cannot exceed the series total.' })
 
 export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPLOAD_BYTES,
@@ -33,7 +62,7 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
       destination: join(db.dataDir, 'uploads'),
       filename: (_req, _file, done) => done(null, `${randomUUID()}.mp4`),
     }),
-    limits: { fileSize: maxBytes, files: 1, fields: 8, fieldSize: 2048, parts: 9 },
+    limits: { fileSize: maxBytes, files: 1, fields: 9, fieldSize: 2048, parts: 10 },
     fileFilter: (_req, file, done) => {
       if (!/\.mp4$/i.test(file.originalname)) { done(Object.assign(new Error('Choose an MP4 video.'), { status: 400 })); return }
       done(null, true)
@@ -73,7 +102,9 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
           }
           ensureCourse(db, input.courseCode, input.courseTitle)
           const owner = userById(db, req.user!.id)!
-          const jobInput = { ...input, ...(version ? { version } : {}), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
+          const { topics, ...rest } = input
+          // Only named topics go to the worker; without them the job input is exactly as before.
+          const jobInput = { ...rest, ...(topics?.length ? { topics } : {}), ...(version ? { version } : {}), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
           db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)")
             .run(id, JSON.stringify(jobInput), input.title, now, now, owner.id)
         })

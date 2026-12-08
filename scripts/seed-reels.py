@@ -2,8 +2,9 @@
 
 Videos: a folder with .mp4 files uploads them (100 MB each at most). Each one is transcribed on the server, so it gets a
 transcript, topics and study cards like a generated reel. Its course and title come from, in order:
-  manifest.csv   columns file,course,title and optionally course_title,series,episode,total,hook (one row per
-                 video; see scripts/manifest-template.csv and scripts/manifest-guide.md)
+  manifest.csv   columns file,course,title and optionally course_title,series,episode,total,hook,topics (one row per
+                 video; see scripts/manifest-template.csv and scripts/manifest-guide.md). topics is a ;-separated
+                 list ("greedy; exchange argument"): they are shown first, and transcript topics fill the rest
   NAME.md/.txt   beside NAME.mp4, holding just the header line below
   the file name  as the title, with --course for the course
 
@@ -81,6 +82,7 @@ class Api:
 
 
 MAX_UPLOAD = 100 * 1024 * 1024
+MAX_TOPICS, MAX_TOPIC_LENGTH = 8, 60  # the server's limits (server/uploads.ts)
 COURSE = re.compile(r"^[A-Za-z]{2,5}\s*\d{3}[A-Za-z]?$")  # the server's normalizeCourseCode
 
 
@@ -92,6 +94,23 @@ def _header(text):
     fields = [f.strip() for f in match.group(1).split("|")]
     hook = fields[2] if len(fields) > 2 and fields[2] in HOOKS else None
     return (fields[0], fields[1] if len(fields) > 1 else "", hook), text[match.end():]
+
+
+def parse_topics(text):
+    """The manifest's topics cell as a list: split on ; or , (as the server does), trimmed, blanks and repeats dropped.
+    Raises ValueError when there are too many or one is too long."""
+    out, seen = [], set()
+    for raw in re.split(r"[;,]", text or ""):
+        topic = " ".join(raw.split())
+        if not topic or topic.lower() in seen:
+            continue
+        if len(topic) > MAX_TOPIC_LENGTH:
+            raise ValueError(f"topic '{topic[:30]}...' is over {MAX_TOPIC_LENGTH} characters")
+        seen.add(topic.lower())
+        out.append(topic)
+    if len(out) > MAX_TOPICS:
+        raise ValueError(f"{len(out)} topics; give at most {MAX_TOPICS}")
+    return out
 
 
 def video_fields(folder, default_course):
@@ -117,6 +136,10 @@ def video_fields(folder, default_course):
         title = (title or path.stem.replace("_", " ").replace("-", " ")).strip()[:100]
         size = path.stat().st_size
         numbers = [row.get(key, "") for key in ("episode", "total")]
+        try:
+            topics, topic_problem = parse_topics(row.get("topics", "")), ""
+        except ValueError as error:
+            topics, topic_problem = [], str(error)
         if not course:
             problems.append(f"{path.name}: no course: add it to manifest.csv, a header file beside it, or --course")
         elif not COURSE.match(course):
@@ -129,6 +152,8 @@ def video_fields(folder, default_course):
             problems.append(f"{path.name}: {size / 1024 / 1024:.0f} MB; uploads must be 100 MB or less")
         elif hook and hook not in HOOKS:
             problems.append(f"{path.name}: hook must be one of {', '.join(sorted(HOOKS))}")
+        elif topic_problem:
+            problems.append(f"{path.name}: {topic_problem}")
         else:
             fields = {"courseCode": course, "title": title}
             if row.get("course_title"):
@@ -138,6 +163,8 @@ def video_fields(folder, default_course):
                     fields[key] = row[key]
             if hook:
                 fields["hookStyle"] = hook
+            if topics:
+                fields["topics"] = "; ".join(topics)
             out[path.name] = fields
     return out, problems
 
