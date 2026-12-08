@@ -15,6 +15,10 @@ interface State {
   hiddenFeeds: FeedTab[]
   /** Debug: show the Source tab (the reel's Manim export). Off by default. */
   showSource: boolean
+  /** A UBC major's name, or '' when none is picked. */
+  major: string
+  /** false until someone who joined picks courses and a major. */
+  onboarded: boolean
   generationEnabled: boolean
   generationReason?: string
   user?: PublicUser
@@ -31,6 +35,8 @@ interface Store {
   toggleSave: (id: string, quizId?: string) => Promise<boolean>
   setHiddenFeeds: (hidden: FeedTab[]) => Promise<boolean>
   setShowSource: (on: boolean) => Promise<boolean>
+  setMajor: (major: string) => Promise<boolean>
+  finishOnboarding: (courses: string[], major: string) => Promise<boolean>
   removeDislike: (id: string) => Promise<boolean>
   toggleCourse: (code: string) => Promise<boolean>
   addCourse: (code: string, title?: string) => Promise<boolean>
@@ -45,7 +51,7 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, generationEnabled: false, requests: [] }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, major: '', onboarded: true, generationEnabled: false, requests: [] }
 const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
@@ -120,6 +126,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toggleSave: (id, quizId) => mutate(`/api/videos/${id}/save`, 'POST', quizId ? { quizId } : undefined),
     setHiddenFeeds: hidden => mutate('/api/settings', 'PUT', { hiddenFeeds: hidden }),
     setShowSource: on => mutate('/api/settings', 'PUT', { showSource: on }),
+    setMajor: major => mutate('/api/settings', 'PUT', { major }),
+    finishOnboarding: (courses, major) => mutate('/api/settings', 'PUT', { myCourses: courses, major, onboarded: true }),
     removeDislike: id => mutate(`/api/videos/${id}/dislike`),
     toggleCourse: code => mutate('/api/settings', 'PUT', () => ({ myCourses: current.current.myCourses.includes(code)
       ? current.current.myCourses.filter(c => c !== code) : [...current.current.myCourses, code] })),

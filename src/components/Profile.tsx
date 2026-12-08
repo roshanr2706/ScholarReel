@@ -1,20 +1,23 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Bug, Check, Download, Inbox, LogOut, Mic, NotebookPen, Plus, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
+import { Bookmark, BookOpen, Bug, Check, Download, GraduationCap, Inbox, LogOut, Mic, NotebookPen, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
 import { useAuth } from './AuthGate'
-import { normalizeCourseCode, shelf } from '../lib/engine'
+import { shelf } from '../lib/engine'
+import { useCatalog } from '../lib/catalog'
+import { CoursePicker } from './CoursePicker'
+import { MajorPicker } from './Onboarding'
 import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { JobList } from './JobList'
 import { VoicePicker } from './VoicePicker'
-import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTone, field } from './ui'
+import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTone } from './ui'
 
 export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
 
 export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void; onAdmin: () => void }) {
-  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice, setShowSource } = useStore()
+  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice, setShowSource, setMajor } = useStore()
+  const catalog = useCatalog()
   const { user, signOut } = useAuth()
-  const [newCourse, setNewCourse] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
   const { drafts, posted: published, saved } = shelf(state.videos, state.saved)
@@ -25,14 +28,6 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
     { id: 'saved', label: `Saved ${counts.saved}` },
     { id: 'courses', label: 'Settings' },
   ]
-
-  const submitCourse = (e: React.FormEvent) => {
-    e.preventDefault()
-    const code = normalizeCourseCode(newCourse)
-    if (!code) return
-    void addCourse(code)
-    setNewCourse('')
-  }
 
   return (
     <div className="paper h-full overflow-y-auto">
@@ -133,11 +128,13 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
                     )
                   })}
                 </ul>
-                <form onSubmit={submitCourse} className="mt-3 flex gap-2">
-                  <input value={newCourse} onChange={(e) => setNewCourse(e.target.value)} placeholder="Add a course, like STAT 302"
-                    className={`${field} font-bold uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal`} aria-label="New course code" />
-                  <button type="submit" disabled={!normalizeCourseCode(newCourse)} className={`${btn('primary')} !px-4`} aria-label="Add course"><Plus className="h-5 w-5" /></button>
-                </form>
+                {catalog && <div className="mt-3"><CoursePicker catalog={catalog} taken={state.myCourses} onAdd={code => void addCourse(code)} /></div>}
+              </Card>
+
+              <Card>
+                <SectionTitle icon={GraduationCap} tone="sky">Major</SectionTitle>
+                <p className="-mt-1 mb-3 text-sm text-soft">{state.major ? `${state.major}: its subjects come next in For you, after your courses.` : 'Pick one to bring its subjects up in For you.'}</p>
+                {catalog && <MajorPicker catalog={catalog} value={state.major} onChange={m => void setMajor(m)} />}
               </Card>
 
               <Card>

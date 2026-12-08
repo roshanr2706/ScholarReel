@@ -97,6 +97,24 @@ test('invite links: admin only, single use, a taken username keeps the link usab
   assert.equal((await reused.json()).error, 'This link has expired or was already used.')
 })
 
+test('someone who joins from an invite onboards: courses get UBC titles, a major, then done', async () => {
+  const { call, anon, cookieOf, db } = await fixture()
+  const token = tokenOf((await (await call('/api/admin/invites', 'POST')).json()).url)
+  const joined = await anon(`/api/auth/links/${token}`, 'POST', { username: 'newbie', password: 'newbie-password' })
+  const me = (path: string, method = 'GET', body?: unknown) => anon(path, method, body, { Cookie: cookieOf(joined)! })
+  assert.equal((await (await me('/api/state')).json()).onboarded, false)
+  assert.equal((await (await call('/api/state')).json()).onboarded, true)  // accounts from before onboarding skip it
+  const catalog = await (await me('/api/catalog')).json()
+  assert.ok(catalog.subjects.some((s: { code: string }) => s.code === 'CPSC'))
+  assert.ok(catalog.majors.some((m: { name: string }) => m.name === 'Computer Science (BSc)'))
+  const done = await me('/api/settings', 'PUT', { myCourses: ['cpsc213'], major: 'Computer Science (BSc)', onboarded: true })
+  assert.equal(done.status, 200)
+  const state = await (await me('/api/state')).json()
+  assert.deepEqual([state.onboarded, state.major, state.myCourses], [true, 'Computer Science (BSc)', ['CPSC 213']])
+  assert.equal(db.sql.prepare("SELECT title FROM courses WHERE code='CPSC 213'").get()!.title, 'Introduction to Computer Systems')
+  assert.equal((await me('/api/settings', 'PUT', { onboarded: false })).status, 400)  // no going back
+})
+
 test('invite links expire after 7 days', async () => {
   const { call, anon, db } = await fixture()
   const token = tokenOf((await (await call('/api/admin/invites', 'POST')).json()).url)

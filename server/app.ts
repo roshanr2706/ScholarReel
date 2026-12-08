@@ -9,6 +9,7 @@ import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
+import { courseTitle, ensureCourse, isMajor, mountCatalogRoutes } from './catalog.js'
 import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 import { moveStudyLinks, mountStudyRoutes, quizRow } from './study.js'
@@ -33,7 +34,9 @@ export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoI
     beats: z.array(z.number().int().min(0)).min(1), reports: z.array(fixReport) })).min(1).max(20) })
 export type RegenInput = z.infer<typeof regenInput>
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional(),
-  hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional(), showSource: z.boolean().optional() }).strict()
+  hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional(), showSource: z.boolean().optional(),
+  major: z.string().trim().max(120).refine(name => name === '' || isMajor(name), 'Pick a major from the list.').optional(),
+  onboarded: z.literal(true).optional() }).strict()
 
 const titleOf = (notes: string) =>
   (notes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
@@ -69,6 +72,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
     myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [], showSource: !!user.settings.showSource,
+    major: user.settings.major ?? '', onboarded: user.settings.onboarded !== false,
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
@@ -87,6 +91,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const key = options.apiKey?.trim()
   const study = mountStudyRoutes(app, db, { generationEnabled: () => capabilities().generationEnabled,
     studyAI: options.studyAI ?? (key ? deepseekStudyAI({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : {}) })
+  mountCatalogRoutes(app)
   app.get('/api/state', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot(fresh(req))) })
   app.get('/api/settings', (req, res) => res.json({ ...fresh(req).settings, courses: db.courses() }))
   app.put('/api/settings', (req, res) => {
@@ -94,7 +99,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     const next = db.transaction(() => {
       const next = { ...fresh(req).settings, ...input }
       next.myCourses = [...new Set(next.myCourses)]
-      for (const code of next.myCourses) db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(code, code)
+      for (const code of next.myCourses) ensureCourse(db, code)
       db.saveUserSettings(req.user!.id, next)
       return next
     })
@@ -103,7 +108,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.post('/api/courses', (req, res) => {
     const input = z.object({ code: courseCode, title: z.string().trim().max(160).optional() }).parse(req.body)
     db.transaction(() => {
-      db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=CASE WHEN excluded.title=excluded.code THEN courses.title ELSE excluded.title END').run(input.code, input.title || input.code)
+      db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=CASE WHEN excluded.title=excluded.code THEN courses.title ELSE excluded.title END').run(input.code, input.title || courseTitle(input.code) || input.code)
       const settings = fresh(req).settings
       settings.myCourses = [...new Set([...settings.myCourses, input.code])]
       db.saveUserSettings(req.user!.id, settings)
@@ -134,7 +139,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
         const previous = db.sql.prepare('SELECT input FROM jobs ORDER BY created_at DESC,rowid DESC LIMIT 1').get()
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
-      db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
+      ensureCourse(db, input.courseCode, input.courseTitle)
       const title = 'fixes' in input ? `Fix: ${input.title}` : titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })

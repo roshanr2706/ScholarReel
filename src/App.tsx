@@ -4,6 +4,7 @@ import type { CreatePrefill, FeedTab, Quiz, Video } from './types'
 import { useStore } from './store'
 import { request } from './lib/api'
 import { useOnline } from './lib/pwa'
+import { Onboarding } from './components/Onboarding'
 import { Feed } from './components/Feed'
 import { Search } from './components/Search'
 import { AddVideo } from './components/AddVideo'
@@ -31,7 +32,7 @@ export default function App() {
     const wanted = new URLSearchParams(window.location.search).get('tab')
     return NAV.some(n => n.id === wanted) ? (wanted as Tab) : 'fyp'
   })
-  const [feedTab, setFeedTab] = useState<FeedTab>('mine')
+  const [feedTab, setFeedTab] = useState<FeedTab>('foryou')
   const [studying, setStudying] = useState<Quiz | null>(null)
   const [quizId, setQuizId] = useState<string | null>(null)
   const [prefill, setPrefill] = useState<CreatePrefill>({ course: '' })
@@ -77,6 +78,8 @@ export default function App() {
       {pendingDrafts}
     </span>
   )
+
+  if (!loading && !state.onboarded) return <Onboarding />
 
   return (
     <div className={`relative flex h-dvh ${dark ? 'theatre' : 'bg-cream'}`}>

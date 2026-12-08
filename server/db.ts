@@ -5,7 +5,11 @@ import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
 import type { User } from './auth.js'
 
 export type FeedTab = 'foryou' | 'upcoming' | 'mine'
-export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[]; showSource?: boolean }
+export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[]; showSource?: boolean
+  /** A UBC major's name from shared/ubc-majors.json, or '' for undecided. */
+  major?: string
+  /** false only for someone who joined and hasn't finished onboarding; missing means done. */
+  onboarded?: boolean }
 export class Database {
   readonly sql: DatabaseSync
   constructor(readonly dataDir: string) {

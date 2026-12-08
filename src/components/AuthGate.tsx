@@ -3,6 +3,7 @@ import { LogIn } from 'lucide-react'
 import type { PublicUser } from '../types'
 import { request } from '../lib/api'
 import { Buddy, Card, btn, field, label } from './ui'
+import { StepLabel } from './Onboarding'
 
 interface Auth { user: PublicUser; signOut: () => Promise<void>; signedOut: () => void }
 const AuthCtx = createContext<Auth | null>(null)
@@ -70,11 +71,12 @@ function ErrorText({ children }: { children: string }) {
   return children ? <p role="alert" className="mt-3 rounded-2xl bg-rose-soft px-3 py-2 text-sm font-semibold text-rose">{children}</p> : null
 }
 
-function Header({ title, subtitle, mood = 'happy' }: { title: string; subtitle: string; mood?: 'happy' | 'sleepy' | 'wow' }) {
+function Header({ title, subtitle, mood = 'happy', step }: { title: string; subtitle: string; mood?: 'happy' | 'sleepy' | 'wow'; step?: number }) {
   return (
     <div className="mb-5 flex flex-col items-center text-center">
       <Buddy size={84} mood={mood} className="bob" />
-      <h1 className="mt-3 font-display text-[28px] font-semibold text-ink">{title}</h1>
+      {step && <div className="mt-3"><StepLabel step={step} /></div>}
+      <h1 className={`${step ? '' : 'mt-3'} font-display text-[28px] font-semibold text-ink`}>{title}</h1>
       <p className="mt-1 text-[15px] text-soft">{subtitle}</p>
     </div>
   )
@@ -130,8 +132,8 @@ function LinkPage({ token, onDone }: { token: string; onDone: (user: PublicUser)
   const invite = link.kind === 'invite'
   return (
     <>
-      <Header mood="wow" title={invite ? "You're invited!" : 'Set a new password'}
-        subtitle={invite ? 'Pick a username and password to join ScholarReel.' : `For ${link.username}`} />
+      <Header step={invite ? 1 : undefined} mood="wow" title={invite ? "You're invited!" : 'Set a new password'}
+        subtitle={invite ? 'Pick a username and password. Next: your courses and major.' : `For ${link.username}`} />
       <Card className="p-5">
         <form onSubmit={submit}>
           {invite && (

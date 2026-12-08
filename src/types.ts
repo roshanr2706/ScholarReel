@@ -178,3 +178,8 @@ export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string } | { ki
 
 /** What Create is opened with from Study: the course, and the quiz and topic the reel is for. */
 export interface CreatePrefill { course: string; quiz?: { id: string; label: string }; topic?: string }
+
+/** UBC Vancouver's subjects and undergraduate courses, and its majors, from GET /api/catalog. */
+export interface CatalogSubject { code: string; title: string; courses: [string, string][] }
+export interface CatalogMajor { name: string; subjects: string[] }
+export interface Catalog { subjects: CatalogSubject[]; majors: CatalogMajor[] }

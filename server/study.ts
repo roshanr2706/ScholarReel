@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { Database } from './db.js'
 import { httpError, startOfToday, userById, type User } from './auth.js'
 import { buildFeed, normalizeCourseCode, orderByHook } from '../src/lib/engine.js'
+import { ensureCourse, majorSubjects, subjectOf } from './catalog.js'
 import type { Video } from '../src/types.js'
 import { keywordMatch, toCards, toMatches, type Candidate, type StudyAI } from './study-ai.js'
 import {
@@ -110,7 +111,7 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
       const made = Number(db.sql.prepare('SELECT COUNT(*) n FROM quizzes WHERE created_by=? AND created_at>=?').get(userId, startOfToday())!.n)
       if (made >= QUIZZES_PER_DAY) throw httpError(429, 'You can add up to 10 quizzes a day.')
       const id = randomUUID()
-      db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseCode)
+      ensureCourse(db, input.courseCode)
       db.sql.prepare('INSERT INTO quizzes VALUES (?,?,?,?,?,?,?,?)').run(id, input.courseCode, term, name, quizKey(name), input.date, userId, Date.now())
       join(id, userId, input.date)
       return { status: 201, id }
@@ -337,16 +338,21 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
       })
       res.json({ items }); return
     }
-    // For You: interests plus adjacent courses, or everything when there are no interests yet.
+    // For You ranks every reel, so it is never empty: this person's courses (taken, quizzed on, reacted to) first,
+    // then adjacent courses (classmates' and the same department's), then their major's subjects, then the rest.
     const interests = new Set(user.settings.myCourses)
     for (const row of upcomingQuizzes(user.id)) interests.add(row.course_code as string)
     for (const row of db.sql.prepare(`SELECT DISTINCT v.course_code FROM user_reactions r JOIN videos v ON v.id = r.video_id WHERE r.user_id=?`).all(user.id))
       interests.add(row.course_code as string)
     const others = db.sql.prepare('SELECT settings FROM users WHERE id<>? AND disabled=0').all(user.id)
       .map(row => (JSON.parse(row.settings as string).myCourses ?? []) as string[])
-    const courses = new Set([...interests, ...adjacentCourses([...interests], others, db.courses().map(c => c.code))])
-    const reels = interests.size ? published.filter(v => courses.has(v.courseCode)) : published
-    res.json({ items: orderByHook(reels).map(v => ({ kind: 'reel', videoId: v.id })), courses: [...courses] })
+    const adjacent = new Set(adjacentCourses([...interests], others, db.courses().map(c => c.code)))
+    const major = new Set(majorSubjects(user.settings.major))
+    const tier = (v: Video) => interests.has(v.courseCode) ? 0 : adjacent.has(v.courseCode) ? 1 : major.has(subjectOf(v.courseCode)) ? 2 : 3
+    const tiers: Video[][] = [[], [], [], []]
+    for (const video of published) tiers[tier(video)].push(video)
+    const courses = [...new Set([...interests, ...adjacent, ...tiers[2].map(v => v.courseCode)])]
+    res.json({ items: tiers.flatMap(orderByHook).map(v => ({ kind: 'reel', videoId: v.id })), courses })
   })
 
   /** Called after a reel is published: the creator's vote and topic link for the quiz it was made for, then its cards. */

@@ -119,7 +119,7 @@ export function mountPublicAuthRoutes(app: Express, db: Database, generationEnab
       if (!link) throw httpError(404, DEAD_LINK)
       let account: User | undefined
       if (link.kind === 'invite') {
-        account = createUser(db, body.username ?? '', body.password)
+        account = createUser(db, body.username ?? '', body.password, { onboarding: true })
       } else {
         account = link.userId ? userById(db, link.userId) : undefined
         if (!account || account.disabled) throw httpError(404, DEAD_LINK)

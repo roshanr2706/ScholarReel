@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Plus } from 'lucide-react'
+import type { Catalog, CatalogSubject } from '../types'
+import { matchSubjects } from '../lib/catalog'
+import { btn, field } from './ui'
+
+const NUMBER = /^\d{3}[A-Za-z]?$/
+
+/** Adds a UBC course in two parts: the subject ("CPSC", or "computer" to search titles), then its number ("213"). */
+export function CoursePicker({ catalog, taken, onAdd }: { catalog: Catalog; taken: string[]; onAdd: (code: string) => void }) {
+  const [subjectText, setSubjectText] = useState('')
+  const [subject, setSubject] = useState<CatalogSubject | null>(null)
+  const [number, setNumber] = useState('')
+  const [open, setOpen] = useState<'subject' | 'number' | null>(null)
+  const [active, setActive] = useState(0)
+  const numberBox = useRef<HTMLInputElement>(null)
+
+  const subjects = useMemo(() => subject ? [] : matchSubjects(catalog, subjectText), [catalog, subject, subjectText])
+  const courses = useMemo(() => subject
+    ? subject.courses.filter(([n]) => n.startsWith(number.toUpperCase()) && !taken.includes(`${subject.code} ${n}`)).slice(0, 8)
+    : [], [subject, number, taken])
+
+  const pickSubject = (found: CatalogSubject, digits = '') => {
+    setSubject(found); setSubjectText(found.code); setNumber(digits); setOpen('number'); setActive(0)
+  }
+  // Once a subject is picked the number box is enabled: move there (after the render that enables it).
+  useEffect(() => { if (subject) numberBox.current?.focus() }, [subject])
+  const add = (n: string) => {
+    if (!subject || !NUMBER.test(n)) return
+    const code = `${subject.code} ${n.toUpperCase()}`
+    if (!taken.includes(code)) onAdd(code)
+    setNumber(''); setActive(0)
+    numberBox.current?.focus()
+  }
+  const typedSubject = (text: string) => {
+    // A whole code typed in one go ("cpsc213", "CPSC 213") splits into its two parts.
+    const whole = /^\s*([A-Za-z]{2,5})\s*(\d[0-9A-Za-z]{0,3})\s*$/.exec(text)
+    const found = whole && catalog.subjects.find(s => s.code === whole[1].toUpperCase())
+    if (found) { pickSubject(found, whole![2]); return }
+    setSubjectText(text); setSubject(null); setOpen('subject'); setActive(0)
+  }
+  const keys = (e: KeyboardEvent, list: unknown[], choose: (i: number) => void, fallback?: () => void) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(i + 1, list.length - 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(i - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (list.length) choose(active); else fallback?.() }
+    else if (e.key === 'Escape') setOpen(null)
+  }
+  const exactNumber = subject && NUMBER.test(number) && !subject.courses.some(([n]) => n === number.toUpperCase())
+
+  return (
+    <div className="relative">
+      <div className="flex gap-2">
+        <div className="relative w-[42%]">
+          <input value={subjectText} onChange={e => typedSubject(e.target.value)} onFocus={() => !subject && setOpen('subject')}
+            onBlur={() => setTimeout(() => setOpen(o => (o === 'subject' ? null : o)), 120)}
+            onKeyDown={e => keys(e, subjects, i => pickSubject(subjects[i]), () => {
+              const exact = catalog.subjects.find(s => s.code === subjectText.trim().toUpperCase())
+              if (exact) pickSubject(exact)
+            })}
+            placeholder="Subject" aria-label="Subject, like CPSC" autoCapitalize="characters" autoComplete="off"
+            role="combobox" aria-expanded={open === 'subject' && subjects.length > 0} aria-controls="subject-options"
+            className={`${field} font-bold uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal`} />
+        </div>
+        <div className="relative flex-1">
+          <input ref={numberBox} value={number} disabled={!subject} inputMode="numeric" maxLength={4}
+            onChange={e => { setNumber(e.target.value.replace(/[^0-9A-Za-z]/g, '')); setOpen('number'); setActive(0) }}
+            onFocus={() => setOpen('number')} onBlur={() => setTimeout(() => setOpen(o => (o === 'number' ? null : o)), 120)}
+            onKeyDown={e => keys(e, courses, i => add(courses[i][0]), () => add(number))}
+            placeholder="Number" aria-label="Course number, like 213" autoComplete="off"
+            role="combobox" aria-expanded={open === 'number' && courses.length > 0} aria-controls="course-options"
+            className={`${field} font-bold disabled:opacity-50`} />
+        </div>
+        <button type="button" onClick={() => add(number)} disabled={!subject || !NUMBER.test(number)}
+          className={`${btn('primary')} !px-4`} aria-label="Add course"><Plus className="h-5 w-5" /></button>
+      </div>
+
+      {open === 'subject' && subjects.length > 0 && (
+        <ul id="subject-options" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-72 overflow-y-auto rounded-2xl bg-paper p-1.5 shadow-soft ring-2 ring-line">
+          {subjects.map((s, i) => (
+            <li key={s.code} role="option" aria-selected={i === active}>
+              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSubject(s)}
+                className={`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left ${i === active ? 'bg-lilac-soft' : 'hover:bg-cream'}`}>
+                <span className="w-12 shrink-0 whitespace-nowrap font-extrabold text-ink">{s.code}</span>
+                <span className="truncate text-sm text-soft">{s.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open === 'number' && subject && (courses.length > 0 || exactNumber) && (
+        <ul id="course-options" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-72 overflow-y-auto rounded-2xl bg-paper p-1.5 shadow-soft ring-2 ring-line">
+          {courses.map(([n, title], i) => (
+            <li key={n} role="option" aria-selected={i === active}>
+              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => add(n)}
+                className={`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left ${i === active ? 'bg-lilac-soft' : 'hover:bg-cream'}`}>
+                <span className="shrink-0 whitespace-nowrap font-extrabold text-ink">{subject.code} {n}</span>
+                <span className="truncate text-sm text-soft">{title}</span>
+              </button>
+            </li>
+          ))}
+          {exactNumber && courses.length === 0 && (
+            <li><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => add(number)}
+              className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-lilac-deep hover:bg-cream">
+              Add {subject.code} {number.toUpperCase()} (not in UBC’s list)
+            </button></li>
+          )}
+        </ul>
+      )}
+    </div>
+  )
+}

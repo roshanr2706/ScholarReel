@@ -10,7 +10,7 @@ export interface User {
   /** Stored as limits so plans and quotas can come later; the admin sets null (unlimited), 0 (off) or a number per day. */
   limits: { generationsPerDay: number | null }
   disabled: boolean
-  settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[]; showSource?: boolean }
+  settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[]; showSource?: boolean; major?: string; onboarded?: boolean }
   createdAt: number
   lastActiveAt: number | null
 }
@@ -54,14 +54,16 @@ export const userById = (db: Database, id: string) => toUser(db.sql.prepare('SEL
 export const userByName = (db: Database, name: string) => toUser(db.sql.prepare('SELECT * FROM users WHERE username=?').get(name))
 export const passwordHashOf = (db: Database, id: string) => db.sql.prepare('SELECT password_hash FROM users WHERE id=?').get(id)?.password_hash as string | undefined
 
-export function createUser(db: Database, username: string, password: string, opts: { isAdmin?: boolean; canGenerate?: boolean } = {}): User {
+export function createUser(db: Database, username: string, password: string, opts: { isAdmin?: boolean; canGenerate?: boolean; onboarding?: boolean } = {}): User {
   validateUsername(username)
   validatePassword(password)
   if (userByName(db, username)) throw httpError(409, 'That username is taken.')
   const id = randomUUID()
   const limits = { generationsPerDay: opts.isAdmin || opts.canGenerate ? null : 0 }
-  db.sql.prepare('INSERT INTO users (id,username,password_hash,is_admin,limits,created_at) VALUES (?,?,?,?,?,?)')
-    .run(id, username, hashPassword(password), opts.isAdmin ? 1 : 0, JSON.stringify(limits), Date.now())
+  // Someone who joins from an invite starts with onboarding: courses and a major, so For You fits from the first reel.
+  const settings = { myCourses: [], voice: 'af_heart', ...(opts.onboarding ? { onboarded: false } : {}) }
+  db.sql.prepare('INSERT INTO users (id,username,password_hash,is_admin,limits,settings,created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(id, username, hashPassword(password), opts.isAdmin ? 1 : 0, JSON.stringify(limits), JSON.stringify(settings), Date.now())
   return userById(db, id)!
 }
 

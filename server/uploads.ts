@@ -7,6 +7,7 @@ import { z } from 'zod'
 import type { Database } from './db.js'
 import { userById, type User } from './auth.js'
 import { HOOKS, normalizeCourseCode } from '../src/lib/engine.js'
+import { ensureCourse } from './catalog.js'
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 const metadata = z.object({
@@ -70,7 +71,7 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
               .get(input.replaces)) throw Object.assign(new Error('A new version of this reel is already on its way.'), { status: 409 })
             version = (Number(JSON.parse(old.metadata as string).version) || 1) + 1
           }
-          db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run(input.courseCode, input.courseTitle || input.courseCode)
+          ensureCourse(db, input.courseCode, input.courseTitle)
           const owner = userById(db, req.user!.id)!
           const jobInput = { ...input, ...(version ? { version } : {}), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
           db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)")

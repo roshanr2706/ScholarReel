@@ -261,18 +261,24 @@ test('feeds: upcoming by course, mine with light cards, for you by interests and
   assert.equal(upcoming.items[0].quizId, quiz.id)
   assert.deepEqual((await json(await f.maya.call('/api/study/feed?tab=upcoming&course=BIOL121'))).items, [])
 
-  // For You: maya's interest is CPSC 213 (her quiz); nobody else shares it, so CPSC 110 comes in by department, BIOL doesn't.
+  // For You ranks rather than filters. maya's interest is CPSC 213 (her quiz); nobody else shares it, so CPSC 110 is
+  // adjacent by department and BIOL isn't: the biology reel comes last, after her course's reels.
+  const ids = (body: { items: { videoId: string }[] }) => body.items.map(i => i.videoId)
   let foryou = await json(await f.maya.call('/api/study/feed?tab=foryou'))
-  assert.ok(!foryou.items.some((i: { videoId: string }) => i.videoId === 'bio'))
-  assert.ok(foryou.courses.includes('CPSC 110'))
+  assert.equal(ids(foryou).at(-1), 'bio')
+  assert.ok(foryou.courses.includes('CPSC 110') && !foryou.courses.includes('BIOL 121'))
   // A classmate who follows CPSC 213 and BIOL 121 makes BIOL adjacent.
   const pal = await f.userCaller('pal')
   await pal.call('/api/settings', 'PUT', { myCourses: ['CPSC 213', 'BIOL 121'] })
   foryou = await json(await f.maya.call('/api/study/feed?tab=foryou'))
-  assert.ok(foryou.items.some((i: { videoId: string }) => i.videoId === 'bio'))
+  assert.ok(foryou.courses.includes('BIOL 121'))
   // No interests at all: everything.
   const fresh = await f.userCaller('fresh')
   assert.equal((await json(await fresh.call('/api/study/feed?tab=foryou'))).items.length, 3)
+  // A major puts its subjects first, before reels from unrelated subjects.
+  assert.equal((await fresh.call('/api/settings', 'PUT', { major: 'Biology' })).status, 200)
+  assert.equal(ids(await json(await fresh.call('/api/study/feed?tab=foryou')))[0], 'bio')
+  assert.equal((await fresh.call('/api/settings', 'PUT', { major: 'Underwater Basketry' })).status, 400)
 
   // My Courses: one card after every 5 reels.
   for (let i = 0; i < 4; i++) addReel(f.db, f.dir, `more${i}`, f.sam.user.id, 'published')
