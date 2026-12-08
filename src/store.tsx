@@ -13,6 +13,8 @@ interface State {
   disliked: string[]
   voice: Voice
   hiddenFeeds: FeedTab[]
+  /** Debug: show the Source tab (the reel's Manim export). Off by default. */
+  showSource: boolean
   generationEnabled: boolean
   generationReason?: string
   user?: PublicUser
@@ -28,6 +30,7 @@ interface Store {
   /** quizId: the quiz being studied, so the save counts as a vote for it. */
   toggleSave: (id: string, quizId?: string) => Promise<boolean>
   setHiddenFeeds: (hidden: FeedTab[]) => Promise<boolean>
+  setShowSource: (on: boolean) => Promise<boolean>
   removeDislike: (id: string) => Promise<boolean>
   toggleCourse: (code: string) => Promise<boolean>
   addCourse: (code: string, title?: string) => Promise<boolean>
@@ -42,7 +45,7 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], generationEnabled: false, requests: [] }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, generationEnabled: false, requests: [] }
 const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
@@ -116,6 +119,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toggleLike: id => mutate(`/api/videos/${id}/like`),
     toggleSave: (id, quizId) => mutate(`/api/videos/${id}/save`, 'POST', quizId ? { quizId } : undefined),
     setHiddenFeeds: hidden => mutate('/api/settings', 'PUT', { hiddenFeeds: hidden }),
+    setShowSource: on => mutate('/api/settings', 'PUT', { showSource: on }),
     removeDislike: id => mutate(`/api/videos/${id}/dislike`),
     toggleCourse: code => mutate('/api/settings', 'PUT', () => ({ myCourses: current.current.myCourses.includes(code)
       ? current.current.myCourses.filter(c => c !== code) : [...current.current.myCourses, code] })),

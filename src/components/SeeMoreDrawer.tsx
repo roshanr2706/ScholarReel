@@ -23,7 +23,8 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
   onReport?: (sentenceIndex: number) => void; initialView?: View; reloadKey?: number
 }) {
   const { state } = useStore()
-  const [view, setView] = useState<View>(initialView)
+  const showSource = state.showSource && video.origin !== 'upload'
+  const [view, setView] = useState<View>(initialView === 'source' && !showSource ? 'series' : initialView)
   const [source, setSource] = useState('Loading source…')
 
   useEffect(() => {
@@ -37,14 +38,14 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
   const inCourse = published.filter((v) => v.courseCode === video.courseCode && v.series !== video.series)
   const rows = useMemo(() => sayRows(video), [video])
   useEffect(() => {
-    if (video.origin === 'upload') return
+    if (!showSource) return
     const controller = new AbortController()
     void fetch(apiUrl(video.sourceUrl || `/api/videos/${video.id}/source`), { signal: controller.signal })
       .then(res => { if (!res.ok) throw new Error('Source is unavailable.'); return res.text() })
       .then(setSource)
       .catch(err => { if (!controller.signal.aborted) setSource(String(err)) })
     return () => controller.abort()
-  }, [video.id, video.sourceUrl, video.origin])
+  }, [video.id, video.sourceUrl, showSource])
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([source], { type: 'text/x-python' }))
@@ -80,7 +81,7 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
       >
         <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line" aria-hidden="true" />
         <div className="flex items-center gap-1 px-3 py-2">
-          {VIEWS.filter(v => v.id !== 'source' || video.origin !== 'upload').map((v) => (
+          {VIEWS.filter(v => v.id !== 'source' || showSource).map((v) => (
             <button
               key={v.id}
               onClick={() => setView(v.id)}
@@ -142,7 +143,7 @@ export function SeeMoreDrawer({ video, onClose, onOpenVideo, onReport, initialVi
 
           {view === 'feedback' && <FeedbackList video={video} reloadKey={reloadKey} />}
 
-          {view === 'source' && (
+          {view === 'source' && showSource && (
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <span className="truncate font-mono text-xs text-soft">source/{video.id}.py</span>

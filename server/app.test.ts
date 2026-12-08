@@ -1,9 +1,9 @@
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Database } from './db.js'
-import { closeFixtures, fixture } from './testkit.js'
+import { addReel, closeFixtures, fixture } from './testkit.js'
 import { applySayTable, describeSay, orderByHook } from '../src/lib/engine.js'
 import type { Video } from '../src/types.js'
 
@@ -68,6 +68,21 @@ test('settings are normalized and cross-origin writes are restricted', async () 
   assert.equal(good.status, 200)
   assert.equal(good.headers.get('access-control-allow-origin'), 'https://frontend.example')
   assert.equal((await call('/api/feed?scope=invalid')).status, 400)
+})
+test("a reel's source is a debug view, off until its setting is on", async () => {
+  const { db, dir, userCaller } = await fixture()
+  const sam = await userCaller('sam')
+  addReel(db, dir, 'gen', sam.user.id, 'published')
+  mkdirSync(join(dir, 'source'), { recursive: true })
+  writeFileSync(join(dir, 'source', 'gen.py'), 'class Reel: pass\n')
+  assert.equal((await (await sam.call('/api/state')).json()).showSource, false)
+  assert.equal((await sam.call('/api/videos/gen/source')).status, 404)
+  assert.equal((await sam.call('/api/settings', 'PUT', { showSource: true })).status, 200)
+  assert.equal((await (await sam.call('/api/state')).json()).showSource, true)
+  const shown = await sam.call('/api/videos/gen/source')
+  assert.equal(shown.status, 200)
+  assert.equal(await shown.text(), 'class Reel: pass\n')
+  assert.equal((await sam.call('/api/settings', 'PUT', { showSource: 'yes' })).status, 400)
 })
 test('finished videos can be queued without an API key, with metadata and persistent disk storage', async () => {
   const { db, dir, upload } = await fixture()

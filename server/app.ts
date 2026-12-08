@@ -33,7 +33,7 @@ export const regenInput = z.object({ kind: z.literal('regenerate'), sourceVideoI
     beats: z.array(z.number().int().min(0)).min(1), reports: z.array(fixReport) })).min(1).max(20) })
 export type RegenInput = z.infer<typeof regenInput>
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional(),
-  hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional() }).strict()
+  hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional(), showSource: z.boolean().optional() }).strict()
 
 const titleOf = (notes: string) =>
   (notes.split('\n').map(s => s.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) || 'Untitled').slice(0, 80)
@@ -68,7 +68,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const capabilities = () => ({ generationEnabled: Boolean(options.apiKey?.trim()),
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
-    myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [],
+    myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [], showSource: !!user.settings.showSource,
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
@@ -179,6 +179,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.get('/api/videos/:id/source', (req, res) => {
     const video = seen(req)
     if (!video) { res.status(404).json({ error: 'Video not found.' }); return }
+    // A debug view: off unless this person turns on "Show reel source" in their settings.
+    if (!fresh(req).settings.showSource) { res.status(404).json({ error: 'Turn on "Show reel source" in settings to see this.' }); return }
     if (video.origin === 'upload') { res.status(404).json({ error: 'This uploaded video has no generated source export.' }); return }
     res.type('text/plain').sendFile(resolve(db.dataDir, 'source', `${req.params.id}.py`))
   })

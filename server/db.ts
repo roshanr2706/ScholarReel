@@ -5,7 +5,7 @@ import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
 import type { User } from './auth.js'
 
 export type FeedTab = 'foryou' | 'upcoming' | 'mine'
-export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[] }
+export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[]; showSource?: boolean }
 export class Database {
   readonly sql: DatabaseSync
   constructor(readonly dataDir: string) {

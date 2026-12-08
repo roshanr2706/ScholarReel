@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Check, Download, Inbox, LogOut, Mic, NotebookPen, Plus, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
+import { Bookmark, BookOpen, Bug, Check, Download, Inbox, LogOut, Mic, NotebookPen, Plus, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
 import { useAuth } from './AuthGate'
 import { normalizeCourseCode } from '../lib/engine'
@@ -12,7 +12,7 @@ import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTon
 export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
 
 export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void; onAdmin: () => void }) {
-  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice } = useStore()
+  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice, setShowSource } = useStore()
   const { user, signOut } = useAuth()
   const [newCourse, setNewCourse] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
@@ -146,6 +146,20 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
                 <SectionTitle icon={Mic} tone="peach">Default narrator</SectionTitle>
                 <p className="-mt-1 mb-3 text-sm text-soft">New reels start with this voice. Tap play to hear each one.</p>
                 <VoicePicker name="default-voice" value={state.voice} onChange={(v) => void setVoice(v)} />
+              </Card>
+
+              <Card>
+                <SectionTitle icon={Bug} tone="lilac">Debug</SectionTitle>
+                <button type="button" role="switch" aria-checked={state.showSource} onClick={() => void setShowSource(!state.showSource)}
+                  className="flex w-full items-center gap-3 rounded-2xl bg-cream px-4 py-3 text-left">
+                  <span className="flex-1">
+                    <span className="block font-bold text-ink">Show reel source</span>
+                    <span className="block text-sm text-soft">Adds a Source tab to “See more” with each generated reel’s Manim export.</span>
+                  </span>
+                  <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${state.showSource ? 'bg-lilac' : 'bg-line'}`}>
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${state.showSource ? 'left-[22px]' : 'left-0.5'}`} />
+                  </span>
+                </button>
               </Card>
 
               <InstallCard />
