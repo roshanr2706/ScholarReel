@@ -127,3 +127,13 @@ test('quizzes are per university: SFU and UBC can each have MATH 100 Quiz 1', as
   // The same name again at the same university joins that quiz instead.
   assert.equal((await quiz(sfu.call)).status, 200)
 })
+
+test('people from before universities are asked once; saying UBC keeps their courses', async () => {
+  const { call } = await fixture()
+  await call('/api/courses', 'POST', { code: 'CPSC 213' })
+  const state = async () => (await call('/api/state')).json()
+  assert.equal((await state()).universityChosen, false)
+  assert.equal((await call('/api/settings', 'PUT', { university: UBC })).status, 200)
+  const now = await state()
+  assert.deepEqual([now.universityChosen, now.university, now.myCourses], [true, UBC, ['CPSC 213']])
+})

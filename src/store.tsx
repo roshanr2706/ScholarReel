@@ -20,6 +20,8 @@ interface State {
   major: string
   /** The person's university; UBC unless they picked another. */
   university: string
+  /** false for someone from before universities who hasn't said which one they're at yet. */
+  universityChosen: boolean
   /** false until someone who joined picks courses and a major. */
   onboarded: boolean
   generationEnabled: boolean
@@ -57,7 +59,7 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, major: '', university: UBC, onboarded: true, generationEnabled: false, requests: [] }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, major: '', university: UBC, universityChosen: true, onboarded: true, generationEnabled: false, requests: [] }
 const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
@@ -135,7 +137,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setMajor: major => mutate('/api/settings', 'PUT', { major }),
     setUniversity: university => mutate('/api/settings', 'PUT', { university }),
     addToCourse: (videoId, courseCode) => mutate(`/api/videos/${encodeURIComponent(videoId)}/courses`, 'POST', { courseCode }),
-    finishOnboarding: (courses, major) => mutate('/api/settings', 'PUT', { myCourses: courses, major, onboarded: true }),
+    // Onboarding asks for the university, so finishing it settles that too, even if UBC was left as it was.
+    finishOnboarding: (courses, major) => mutate('/api/settings', 'PUT', { myCourses: courses, major, university: current.current.university, onboarded: true }),
     removeDislike: id => mutate(`/api/videos/${id}/dislike`),
     toggleCourse: code => mutate('/api/settings', 'PUT', () => ({ myCourses: current.current.myCourses.includes(code)
       ? current.current.myCourses.filter(c => c !== code) : [...current.current.myCourses, code] })),

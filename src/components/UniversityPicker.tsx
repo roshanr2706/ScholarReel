@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Check, School } from 'lucide-react'
-import { UNIVERSITIES, normalizeUniversity } from '../lib/universities'
-import { field } from './ui'
+import { UBC, UNIVERSITIES, isUbc, normalizeUniversity } from '../lib/universities'
+import { useStore } from '../store'
+import { Buddy, btn, field } from './ui'
 
 /**
  * Picks a university: type to search the list, tap one to choose it. A university that isn't listed can be typed
@@ -53,6 +54,36 @@ export function UniversityPicker({ value, onChange }: { value: string; onChange:
           )}
         </ul>
       )}
+    </div>
+  )
+}
+
+/**
+ * Asked once of everyone who joined before universities could be picked: which one they're at. UBC is the default,
+ * so staying is one tap; picking another one clears their courses, which were UBC's.
+ */
+export function UniversityPrompt() {
+  const { state, setUniversity } = useStore()
+  const [choice, setChoice] = useState(UBC)
+  const [busy, setBusy] = useState(false)
+  const save = async () => { setBusy(true); if (!await setUniversity(choice)) setBusy(false) }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1a1730]/60 px-4 backdrop-blur-[2px]">
+      <div role="dialog" aria-modal="true" aria-labelledby="university-prompt-title"
+        className="w-full max-w-md rounded-[28px] bg-paper p-6 text-ink shadow-soft">
+        <div className="flex flex-col items-center text-center">
+          <Buddy size={56} mood="happy" className="mb-2" />
+          <h2 id="university-prompt-title" className="font-display text-2xl font-semibold">Which university are you at?</h2>
+          <p className="mt-1 text-[15px] text-soft">Your feed now shows reels from your university, and reels from others are suggested by topic.</p>
+        </div>
+        <div className="mt-5"><UniversityPicker value={choice} onChange={setChoice} /></div>
+        {!isUbc(choice) && state.myCourses.length > 0 && (
+          <p className="mt-2 text-sm text-soft">Your courses ({state.myCourses.join(', ')}) are UBC’s, so they’ll be cleared. Add your own in Settings.</p>
+        )}
+        <button type="button" disabled={busy} onClick={() => void save()} className={`${btn('primary', 'lg')} mt-5 w-full`}>
+          {busy ? 'Saving…' : isUbc(choice) ? 'I’m at UBC' : `I’m at ${choice}`}
+        </button>
+      </div>
     </div>
   )
 }

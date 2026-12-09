@@ -5,6 +5,7 @@ import { useStore } from './store'
 import { request } from './lib/api'
 import { useOnline } from './lib/pwa'
 import { Onboarding } from './components/Onboarding'
+import { UniversityPrompt } from './components/UniversityPicker'
 import { Feed } from './components/Feed'
 import { Search } from './components/Search'
 import { AddVideo } from './components/AddVideo'
@@ -193,6 +194,7 @@ export default function App() {
       </nav>
       </div>
       {!loading && <InstallBanner />}
+      {!loading && !state.universityChosen && <UniversityPrompt />}
     </div>
   )
 }

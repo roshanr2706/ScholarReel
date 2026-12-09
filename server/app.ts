@@ -85,7 +85,7 @@ export function createApp(db: Database, options: AppOptions = {}) {
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
   const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(universityOf(user.settings)),
     myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [], showSource: !!user.settings.showSource,
-    major: user.settings.major ?? '', university: universityOf(user.settings), onboarded: user.settings.onboarded !== false,
+    major: user.settings.major ?? '', university: universityOf(user.settings), universityChosen: !!user.settings.university, onboarded: user.settings.onboarded !== false,
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
