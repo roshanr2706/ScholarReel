@@ -3,6 +3,7 @@ import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Compass, Graduation
 import type { FeedItem, FeedTab, Quiz, Video } from '../types'
 import { useStore } from '../store'
 import { sentenceIndexAt } from '../lib/engine'
+import { shortSchool } from '../lib/universities'
 import { ReelStage } from './ReelStage'
 import { SeeMoreDrawer, type DrawerView } from './SeeMoreDrawer'
 import { ReportSheet, Sheet } from './ReportSheet'
@@ -352,6 +353,12 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
                 <Send className="h-4 w-4" /> Post
               </button>
             </>
+          ) : video.elsewhere ? (
+            <AddToCourse video={video} />
+          ) : video.school && video.school !== state.university ? (
+            <span className="rounded-full bg-white/12 px-3 py-2 font-extrabold text-white ring-1 ring-white/15 backdrop-blur-md">
+              From {shortSchool(video.school)} · in {video.courseCode}
+            </span>
           ) : (
             <span className="rounded-full bg-white/12 px-3 py-2 font-extrabold text-white ring-1 ring-white/15 backdrop-blur-md">Shared reel</span>
           )}
@@ -438,5 +445,37 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
         </Sheet>
       )}
     </div>
+  )
+}
+
+/**
+ * A reel from another university, suggested by topic: it shows only there until someone here adds it to one of
+ * their courses. Then it shows here too, under that course.
+ */
+function AddToCourse({ video }: { video: Video }) {
+  const { state, addToCourse } = useStore()
+  const [course, setCourse] = useState(state.myCourses[0] ?? '')
+  const [added, setAdded] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pill = 'rounded-full bg-white/12 px-3 py-2 font-extrabold text-white ring-1 ring-white/15 backdrop-blur-md'
+  const from = <span className={pill}>From {shortSchool(video.school ?? '')}</span>
+  if (added) return <>{from}<span className={pill}><Check className="mr-1 inline h-4 w-4" />In {added}</span></>
+  if (!state.myCourses.length) return <>{from}<span className={`${pill} !font-bold text-white/80`}>Add your courses to keep it</span></>
+  const add = async () => {
+    setBusy(true)
+    if (await addToCourse(video.id, course)) setAdded(course)
+    setBusy(false)
+  }
+  return (
+    <>
+      {from}
+      <select value={course} onChange={e => setCourse(e.target.value)} aria-label="Your course to add it to"
+        className="rounded-full bg-white/12 px-3 py-2 font-extrabold text-white ring-1 ring-white/15 backdrop-blur-md [&>option]:text-ink">
+        {state.myCourses.map(code => <option key={code} value={code}>{code}</option>)}
+      </select>
+      <button onClick={() => void add()} disabled={busy || !course} className={btn('primary', 'sm')}>
+        <Check className="h-4 w-4" /> {busy ? 'Adding…' : 'Add to my course'}
+      </button>
+    </>
   )
 }

@@ -10,7 +10,7 @@ export interface User {
   /** Stored as limits so plans and quotas can come later; the admin sets null (unlimited), 0 (off) or a number per day. */
   limits: { generationsPerDay: number | null }
   disabled: boolean
-  settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[]; showSource?: boolean; major?: string; onboarded?: boolean }
+  settings: { myCourses: string[]; voice: Voice; hiddenFeeds?: ('foryou' | 'upcoming' | 'mine')[]; showSource?: boolean; major?: string; university?: string; onboarded?: boolean }
   createdAt: number
   lastActiveAt: number | null
 }

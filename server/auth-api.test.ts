@@ -111,7 +111,7 @@ test('someone who joins from an invite onboards: courses get UBC titles, a major
   assert.equal(done.status, 200)
   const state = await (await me('/api/state')).json()
   assert.deepEqual([state.onboarded, state.major, state.myCourses], [true, 'Computer Science (BSc)', ['CPSC 213']])
-  assert.equal(db.sql.prepare("SELECT title FROM courses WHERE code='CPSC 213'").get()!.title, 'Introduction to Computer Systems')
+  assert.equal(db.sql.prepare("SELECT title FROM school_courses WHERE code='CPSC 213'").get()!.title, 'Introduction to Computer Systems')
   assert.equal((await me('/api/settings', 'PUT', { onboarded: false })).status, 400)  // no going back
 })
 
@@ -121,10 +121,15 @@ test('courses named only by their code get UBC titles, at startup and when added
   const { mkdtempSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
-  const db = new Database(join(mkdtempSync(join(tmpdir(), 'titles-')), 'db.sqlite'))
-  db.sql.prepare("INSERT INTO courses VALUES ('CPSC 320','CPSC 320'), ('CPSC 313','Hardware'), ('ZZZZ 999','ZZZZ 999')").run()
+  const dir = join(mkdtempSync(join(tmpdir(), 'titles-')), 'db.sqlite')
+  // A database from before universities: courses only in the shared list. Opening it copies them to UBC, once.
+  const old = new Database(dir)
+  old.sql.prepare("INSERT INTO courses (code, title) VALUES ('CPSC 320','CPSC 320'), ('CPSC 313','Hardware'), ('ZZZZ 999','ZZZZ 999')").run()
+  old.sql.exec("DELETE FROM school_courses; DELETE FROM app_config WHERE key='schoolCourses'")
+  old.close()
+  const db = new Database(dir)
   backfillCourseTitles(db)
-  const title = (code: string) => db.sql.prepare('SELECT title FROM courses WHERE code=?').get(code)!.title
+  const title = (code: string) => db.sql.prepare("SELECT title FROM school_courses WHERE school='University of British Columbia (UBC)' AND code=?").get(code)!.title
   assert.deepEqual(['CPSC 320', 'CPSC 313', 'ZZZZ 999'].map(title), ['Intermediate Algorithm Design and Analysis', 'Hardware', 'ZZZZ 999'])
   ensureCourse(db, 'CPSC 221', 'CPSC 221')  // a "title" that is just the code
   assert.equal(title('CPSC 221'), 'Basic Algorithms and Data Structures')

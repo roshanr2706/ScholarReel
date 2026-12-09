@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Course, FeedTab, Job, JobInput, JobState, PublicUser, ReelRequest, UploadInput, Video, Voice } from './types'
 import { request } from './lib/api'
+import { UBC } from './lib/universities'
 import { useAuth } from './components/AuthGate'
 
 interface State {
@@ -15,8 +16,10 @@ interface State {
   hiddenFeeds: FeedTab[]
   /** Debug: show the Source tab (the reel's Manim export). Off by default. */
   showSource: boolean
-  /** A UBC major's name, or '' when none is picked. */
+  /** A UBC major's name, or '' when none is picked (always '' away from UBC). */
   major: string
+  /** The person's university; UBC unless they picked another. */
+  university: string
   /** false until someone who joined picks courses and a major. */
   onboarded: boolean
   generationEnabled: boolean
@@ -36,6 +39,9 @@ interface Store {
   setHiddenFeeds: (hidden: FeedTab[]) => Promise<boolean>
   setShowSource: (on: boolean) => Promise<boolean>
   setMajor: (major: string) => Promise<boolean>
+  setUniversity: (university: string) => Promise<boolean>
+  /** Adds a reel from another university to one of this person's courses, so it shows here under that course. */
+  addToCourse: (videoId: string, courseCode: string) => Promise<boolean>
   finishOnboarding: (courses: string[], major: string) => Promise<boolean>
   removeDislike: (id: string) => Promise<boolean>
   toggleCourse: (code: string) => Promise<boolean>
@@ -51,7 +57,7 @@ interface Store {
 }
 
 export const JOB_STAGES: JobState[] = ['queued', 'scripting', 'voicing', 'rendering', 'muxing', 'draft']
-const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, major: '', onboarded: true, generationEnabled: false, requests: [] }
+const initial: State = { videos: [], jobs: [], courses: [], myCourses: [], liked: [], saved: [], disliked: [], voice: 'af_heart', hiddenFeeds: [], showSource: false, major: '', university: UBC, onboarded: true, generationEnabled: false, requests: [] }
 const isSignedOut = (err: unknown) => (err as { status?: number })?.status === 401
 const Ctx = createContext<Store | null>(null)
 
@@ -127,6 +133,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setHiddenFeeds: hidden => mutate('/api/settings', 'PUT', { hiddenFeeds: hidden }),
     setShowSource: on => mutate('/api/settings', 'PUT', { showSource: on }),
     setMajor: major => mutate('/api/settings', 'PUT', { major }),
+    setUniversity: university => mutate('/api/settings', 'PUT', { university }),
+    addToCourse: (videoId, courseCode) => mutate(`/api/videos/${encodeURIComponent(videoId)}/courses`, 'POST', { courseCode }),
     finishOnboarding: (courses, major) => mutate('/api/settings', 'PUT', { myCourses: courses, major, onboarded: true }),
     removeDislike: id => mutate(`/api/videos/${id}/dislike`),
     toggleCourse: code => mutate('/api/settings', 'PUT', () => ({ myCourses: current.current.myCourses.includes(code)

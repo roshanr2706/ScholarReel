@@ -3,11 +3,14 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Course, Job, JobInput, Video, Voice } from '../src/types.js'
 import type { User } from './auth.js'
+import { UBC, universityOf } from '../src/lib/universities.js'
 
 export type FeedTab = 'foryou' | 'upcoming' | 'mine'
 export interface Settings { myCourses: string[]; voice: Voice; hiddenFeeds?: FeedTab[]; showSource?: boolean
-  /** A UBC major's name from shared/ubc-majors.json, or '' for undecided. */
+  /** A UBC major's name from shared/ubc-majors.json, or '' for undecided (always '' away from UBC). */
   major?: string
+  /** The person's university; missing means UBC (src/lib/universities.ts). */
+  university?: string
   /** false only for someone who joined and hasn't finished onboarding; missing means done. */
   onboarded?: boolean }
 export class Database {
@@ -31,18 +34,30 @@ export class Database {
     add('videos', 'replaced_by', 'TEXT')
     add('requests', 'quiz_id', 'TEXT')
     add('requests', 'topic', 'TEXT')
+    add('videos', 'school', 'TEXT')   // the university it was made at; NULL means UBC
+    add('quizzes', 'school', 'TEXT')  // likewise
+    // Courses became per university. Every course from before was a UBC course; copy them over once.
+    if (!this.sql.prepare("SELECT 1 FROM app_config WHERE key='schoolCourses'").get()) {
+      this.sql.prepare('INSERT OR IGNORE INTO school_courses (school, code, title) SELECT ?, code, title FROM courses').run(UBC)
+      this.sql.exec("INSERT INTO app_config VALUES ('schoolCourses', 'copied')")
+    }
     this.sql.exec(`CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
       CREATE TRIGGER IF NOT EXISTS video_owner AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
-      BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;`)
+      BEGIN UPDATE videos SET owner_id=NEW.owner_id WHERE id=NEW.video_id AND owner_id IS NULL; END;
+      CREATE TRIGGER IF NOT EXISTS video_school AFTER UPDATE OF video_id ON jobs WHEN NEW.video_id IS NOT NULL
+      BEGIN UPDATE videos SET school=json_extract(NEW.input, '$.school') WHERE id=NEW.video_id AND school IS NULL; END;`)
   }
   private background = new Set<Promise<unknown>>()
   /** Background work (quiz cards) that tests and shutdown can wait for. */
   track(promise: Promise<unknown>) { this.background.add(promise); void promise.finally(() => this.background.delete(promise)) }
   async settle() { while (this.background.size) await Promise.allSettled([...this.background]) }
   close() { this.sql.close() }
-  courses(): Course[] { return this.sql.prepare('SELECT code, title FROM courses ORDER BY code').all() as unknown as Course[] }
+  /** The courses at one university. */
+  courses(school: string): Course[] {
+    return this.sql.prepare('SELECT code, title FROM school_courses WHERE school=? ORDER BY code').all(school) as unknown as Course[]
+  }
   settings(): Settings { return JSON.parse(this.sql.prepare('SELECT data FROM settings WHERE id=1').get()!.data as string) }
-  private static VIDEO_SELECT = `SELECT v.id, v.metadata, v.status, v.owner_id, v.removed_at, v.replaced_by, u.username AS author,
+  private static VIDEO_SELECT = `SELECT v.id, v.metadata, v.status, v.owner_id, v.removed_at, v.replaced_by, v.school, u.username AS author,
     (SELECT COUNT(*) FROM user_reactions r WHERE r.video_id = v.id AND r.kind = 'like') AS like_count,
     (SELECT COUNT(*) FROM dislikes d WHERE d.video_id = v.id) AS dislike_count,
     (SELECT COUNT(DISTINCT p.user_id) FROM reports p WHERE p.video_id = v.id AND p.kind != 'mispronounced'
@@ -54,8 +69,13 @@ export class Database {
     const row = this.sql.prepare("SELECT value FROM app_config WHERE key='feedbackThreshold'").get()
     return row ? Number(row.value) : 3
   }
-  private toVideo(row: Record<string, unknown>, viewer?: User): Video {
-    return { ...JSON.parse(row.metadata as string), status: row.status, authorId: (row.owner_id as string) ?? '',
+  /**
+   * linkCode: the course this reel was added to at the viewer's university, when it was made at another one; the
+   * viewer sees it under that code. elsewhere marks a reel from another university that isn't in any course here.
+   */
+  private toVideo(row: Record<string, unknown>, viewer?: User, linkCode?: string, elsewhere = false): Video {
+    return { ...JSON.parse(row.metadata as string), ...(linkCode ? { courseCode: linkCode } : {}), school: (row.school as string) || UBC,
+      ...(elsewhere ? { elsewhere: true } : {}), status: row.status, authorId: (row.owner_id as string) ?? '',
       authorName: (row.author as string) ?? '', mine: !!viewer && row.owner_id === viewer.id,
       ...(row.removed_at != null ? { removedAt: Number(row.removed_at) } : {}),
       ...(row.replaced_by ? { replacedBy: this.newestVersion(row.replaced_by as string) } : {}),
@@ -73,10 +93,35 @@ export class Database {
     }
     return id
   }
-  /** Published reels that aren't removed or replaced by a newer version, plus the viewer's own drafts. */
+  /** The course each reel from another university was added to at this one. */
+  private linksAt(school: string) {
+    return new Map(this.sql.prepare('SELECT video_id, course_code FROM reel_links WHERE school=?').all(school)
+      .map(row => [row.video_id as string, row.course_code as string]))
+  }
+  /**
+   * Published reels at the viewer's university (made there, or added to one of its courses) that aren't removed or
+   * replaced by a newer version, plus the viewer's own reels and drafts.
+   */
   visibleVideos(viewer: User): Video[] {
+    const school = universityOf(viewer.settings), links = this.linksAt(school)
     return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND v.replaced_by IS NULL AND (v.status='published' OR v.owner_id=?)
-      ORDER BY v.created_at DESC, v.id`).all(viewer.id).map(row => this.toVideo(row, viewer))
+      ORDER BY v.created_at DESC, v.id`).all(viewer.id)
+      .filter(row => row.owner_id === viewer.id || ((row.school as string) || UBC) === school || links.has(row.id as string))
+      .map(row => this.toVideo(row, viewer, links.get(row.id as string)))
+  }
+  /** Live published reels from other universities that aren't in a course at the viewer's: the ones to suggest. */
+  elsewhereVideos(viewer: User): Video[] {
+    const school = universityOf(viewer.settings), links = this.linksAt(school)
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NULL AND v.replaced_by IS NULL AND v.status='published'
+      AND COALESCE(v.school, ?) <> ? ORDER BY v.created_at DESC, v.id`).all(UBC, school)
+      .filter(row => !links.has(row.id as string) && row.owner_id !== viewer.id)
+      .map(row => this.toVideo(row, viewer, undefined, true))
+  }
+  /** Reels in a course at one university: made there under that code, or added to it from elsewhere. */
+  reelsInCourse(school: string, code: string, where = 'v.removed_at IS NULL AND v.replaced_by IS NULL'): Record<string, unknown>[] {
+    return this.sql.prepare(`SELECT v.id, v.metadata FROM videos v WHERE ${where} AND ((COALESCE(v.school, ?)=? AND v.course_code=?)
+      OR EXISTS (SELECT 1 FROM reel_links l WHERE l.video_id=v.id AND l.school=? AND l.course_code=?)) ORDER BY v.created_at DESC LIMIT 200`)
+      .all(UBC, school, code, school, code)
   }
   /** One reel if the viewer may see it. The admin also sees removed reels when includeRemoved is set. */
   visibleVideo(viewer: User, id: string, opts: { includeRemoved?: boolean } = {}): Video | undefined {
@@ -85,7 +130,11 @@ export class Database {
     const removed = row.removed_at != null
     if (removed && !(opts.includeRemoved && viewer.isAdmin)) return
     if (!removed && row.status !== 'published' && row.owner_id !== viewer.id && !viewer.isAdmin) return
-    return this.toVideo(row, viewer)
+    // A reel from another university still opens from a link or a suggestion; it says so, so it can be added here.
+    const school = universityOf(viewer.settings)
+    const link = this.sql.prepare('SELECT course_code FROM reel_links WHERE video_id=? AND school=?').get(id, school)?.course_code as string | undefined
+    const away = ((row.school as string) || UBC) !== school
+    return this.toVideo(row, viewer, away ? link : undefined, away && !link && row.owner_id !== viewer.id)
   }
   removedVideos(viewer: User): Video[] {
     return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NOT NULL ORDER BY v.removed_at DESC`).all()

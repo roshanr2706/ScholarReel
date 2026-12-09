@@ -209,4 +209,23 @@ CREATE TABLE IF NOT EXISTS card_reviews (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, card_id)
 );
+-- A course at one university: the same code can be a different course elsewhere (UBC's MATH 100 isn't SFU's).
+-- courses (above) stays the list of every code in use, which videos refer to.
+CREATE TABLE IF NOT EXISTS school_courses (
+  school TEXT NOT NULL,
+  code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  PRIMARY KEY (school, code)
+);
+-- A reel shows at its own university (videos.school, NULL = UBC). Someone at another university can add it to one of
+-- their courses after it was suggested to them; then it shows there too, under that course.
+CREATE TABLE IF NOT EXISTS reel_links (
+  video_id TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  school TEXT NOT NULL,
+  course_code TEXT NOT NULL,
+  added_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (video_id, school)
+);
+CREATE INDEX IF NOT EXISTS reel_links_school ON reel_links(school, course_code);
 PRAGMA user_version = 1;

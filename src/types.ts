@@ -14,7 +14,12 @@ export interface Beat {
 
 export interface Video {
   id: string
+  /** The course at the viewer's university: where it was made, or the course someone there added it to. */
   courseCode: string
+  /** The university it was made at. */
+  school?: string
+  /** From another university and not in any course at the viewer's yet: it can be added to one. */
+  elsewhere?: boolean
   series: string
   episode: number
   total: number
@@ -190,4 +195,6 @@ export interface CreatePrefill { course: string; quiz?: { id: string; label: str
 /** UBC Vancouver's subjects and undergraduate courses, and its majors, from GET /api/catalog. */
 export interface CatalogSubject { code: string; title: string; courses: [string, string][] }
 export interface CatalogMajor { name: string; subjects: string[] }
-export interface Catalog { subjects: CatalogSubject[]; majors: CatalogMajor[] }
+export interface Catalog { subjects: CatalogSubject[]; majors: CatalogMajor[]
+  /** Away from UBC there is no course list: subjects come from courses people there added, and any code may be typed. */
+  open?: boolean }

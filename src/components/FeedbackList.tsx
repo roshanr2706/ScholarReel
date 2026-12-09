@@ -5,6 +5,7 @@ import { request } from '../lib/api'
 import { useStore } from '../store'
 import { REPORT_LABELS, clock } from './ReportSheet'
 import { FixPreviewSheet } from './FixPreviewSheet'
+import { MAX_UPLOAD_MB, uploadTooLarge } from '../lib/uploads'
 import { btn } from './ui'
 
 const KIND_STYLE: Record<ReportView['kind'], string> = {
@@ -37,7 +38,7 @@ export function FeedbackList({ video, reloadKey = 0 }: { video: Video; reloadKey
     if (!file) return
     setError('')
     if (!/\.mp4$/i.test(file.name)) return setError('Choose an MP4 video.')
-    if (file.size > 100 * 1024 * 1024) return setError('The biggest video you can upload is 100 MB.')
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return setError(uploadTooLarge())
     setReplacing('sending')
     const ok = await uploadVideo(file, { courseCode: video.courseCode, title: video.title, series: video.series,
       episode: video.episode, total: video.total, hookStyle: video.hookStyle, replaces: video.id })

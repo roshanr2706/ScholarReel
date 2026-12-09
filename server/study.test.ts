@@ -2,6 +2,7 @@ import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addReel, closeFixtures, fixture } from './testkit.js'
 import { isoDay, termOf } from './study-lib.js'
+import { ensureCourse } from './catalog.js'
 import type { StudyAI } from './study-ai.js'
 
 afterEach(closeFixtures)
@@ -251,7 +252,7 @@ test('feeds: upcoming by course, mine with light cards, for you by interests and
   const f = await world(CARDS)
   const quiz = await f.makeQuiz()
   addReel(f.db, f.dir, 'bio', f.sam.user.id, 'published')
-  f.db.sql.prepare("INSERT OR IGNORE INTO courses VALUES ('BIOL 121','Bio'), ('CPSC 110','Intro'), ('MATH 221','Linear')").run()
+  for (const [code, title] of [['BIOL 121', 'Bio'], ['CPSC 110', 'Intro'], ['MATH 221', 'Linear']]) ensureCourse(f.db, code, title)
   f.db.sql.prepare("UPDATE videos SET course_code='BIOL 121', metadata=json_set(metadata,'$.courseCode','BIOL 121') WHERE id='bio'").run()
   await f.maya.call(`/api/study/quizzes/${quiz.id}/tags/pub2`, 'PUT')
   await f.maya.call(`/api/study/quizzes/${quiz.id}/join`, 'POST', {})

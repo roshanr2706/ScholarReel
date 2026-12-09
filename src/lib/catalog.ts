@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Catalog } from '../types'
 import { request } from './api'
+import { useStore } from '../store'
+import { isUbc, schoolCatalog } from './universities'
 
 let loading: Promise<Catalog> | null = null
 
@@ -31,4 +33,12 @@ export function matchSubjects(catalog: Catalog, query: string, limit = 8) {
 export function matchMajors(catalog: Catalog, query: string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return catalog.majors.filter(m => words.every(w => m.name.toLowerCase().includes(w)))
+}
+
+/** The course list for this person's university: UBC's catalog, or what people at their university added. */
+export function useSchoolCatalog(): Catalog | null {
+  const { state } = useStore()
+  const ubc = useCatalog()
+  const other = useMemo(() => isUbc(state.university) ? null : schoolCatalog(state.courses), [state.courses, state.university])
+  return isUbc(state.university) ? ubc : other
 }

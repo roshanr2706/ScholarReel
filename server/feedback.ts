@@ -196,7 +196,9 @@ export function mountFeedbackRoutes(app: Express, db: Database, options: Feedbac
     const reports = new Map(fixInputOf(db, video).reports.map(r => [r.id, r]))
     const sourceJob = db.sql.prepare('SELECT input FROM jobs WHERE video_id=? ORDER BY created_at LIMIT 1').get(video.id)
     const user = userById(db, req.user!.id)!
-    const input = regenInput.parse({ kind: 'regenerate', sourceVideoId: video.id, courseCode: video.courseCode, courseTitle: '',
+    // The course it was made in: a viewer at another university may see it under one of their courses instead.
+    const homeCourse = db.sql.prepare('SELECT course_code FROM videos WHERE id=?').get(video.id)!.course_code as string
+    const input = regenInput.parse({ kind: 'regenerate', sourceVideoId: video.id, courseCode: homeCourse, courseTitle: '',
       voice: sourceJob ? JSON.parse(sourceJob.input as string).voice : user.settings.voice, hookStyle: video.hookStyle, title: video.title,
       fixes: picked.map(item => ({ action: item!.action, change: item!.change, beats: item!.beats,
         reports: item!.reportIds.flatMap(id => { const r = reports.get(id); return r ? [{ kind: r.kind, sentence: r.sentence, note: r.note, reply: r.reply }] : [] }) })) })

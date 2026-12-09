@@ -133,7 +133,7 @@ function LinkPage({ token, onDone }: { token: string; onDone: (user: PublicUser)
   return (
     <>
       <Header step={invite ? 1 : undefined} mood="wow" title={invite ? "You're invited!" : 'Set a new password'}
-        subtitle={invite ? 'Pick a username and password. Next: your courses and major.' : `For ${link.username}`} />
+        subtitle={invite ? 'Pick a username and password. Next: your university and courses.' : `For ${link.username}`} />
       <Card className="p-5">
         <form onSubmit={submit}>
           {invite && (

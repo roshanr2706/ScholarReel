@@ -3,6 +3,7 @@ import { Film, Upload } from 'lucide-react'
 import type { HookStyle } from '../types'
 import { useStore } from '../store'
 import { normalizeCourseCode } from '../lib/engine'
+import { MAX_UPLOAD_MB, uploadTooLarge } from '../lib/uploads'
 import { HOOK_INFO } from '../lib/labels'
 import { Card, SectionTitle, btn, field, label } from './ui'
 import { CourseField } from './CoursePicker'
@@ -29,7 +30,7 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
     setFile(null)
     if (!selected) return
     if (!/\.mp4$/i.test(selected.name)) return setError('Choose an MP4 video.')
-    if (selected.size > 100 * 1024 * 1024) return setError('The biggest video you can upload is 100 MB.')
+    if (selected.size > MAX_UPLOAD_MB * 1024 * 1024) return setError(uploadTooLarge())
     if (selected.size === 0) return setError('This file is empty. Choose a video that plays.')
     setFile(selected)
     setTitle(selected.name.replace(/\.mp4$/i, '').replace(/[_-]+/g, ' ').slice(0, 100))
@@ -66,7 +67,7 @@ export function UploadVideo({ prefillCourse }: { prefillCourse: string }) {
         className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-sky/50 bg-sky-soft/60 px-4 py-6 text-center transition hover:bg-sky-soft">
         <Upload className="h-7 w-7 text-[#2b7fc2]" />
         <span className="font-display text-base font-semibold text-ink">{file ? file.name : 'Choose an MP4'}</span>
-        <span className="text-xs font-semibold text-soft">{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : 'Up to 100 MB and 30 minutes · tall videos look best'}</span>
+        <span className="text-xs font-semibold text-soft">{file ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : 'A finished short video, up to 100 MB and 30 minutes (not a lecture recording) · tall videos look best'}</span>
       </button>
       <input ref={picker} id="finished-video" type="file" accept=".mp4,video/mp4" disabled={uploading} className="hidden"
         onChange={e => choose(e.target.files?.[0])} aria-label="Finished video" />

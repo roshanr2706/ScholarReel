@@ -9,12 +9,14 @@ import { mountUploadRoutes } from './uploads.js'
 import { mountAdminRoutes, requestsOf } from './admin.js'
 import { can, ensureAdmin, entitlement, usedToday, userById, type User } from './auth.js'
 import { mountFeedbackRoutes } from './feedback.js'
-import { backfillCourseTitles, courseTitle, ensureCourse, isMajor, mountCatalogRoutes } from './catalog.js'
+import { backfillCourseTitles, courseTitle, ensureCourse, isMajor, mountCatalogRoutes, renameCourse } from './catalog.js'
 import { deepseekPlanner, type PlanFixes } from './fix-preview.js'
 import { mountPublicAuthRoutes, mountSessionAuthRoutes, publicUser, sessionGate } from './auth-routes.js'
 import { moveStudyLinks, mountStudyRoutes, quizRow } from './study.js'
 import { deepseek, deepseekStudyAI, type StudyAI } from './study-ai.js'
 import { MAX_PARTS, SPLIT_PROMPT, planParts, type SplitPlanner } from './split.js'
+import { UBC, isUbc, normalizeUniversity, universityOf } from '../src/lib/universities.js'
+import { mountSuggestionRoutes } from './suggestions.js'
 
 const voice = z.enum(['af_heart', 'am_adam'])
 const courseCode = z.string().transform((s, ctx) => {
@@ -39,6 +41,11 @@ export type RegenInput = z.infer<typeof regenInput>
 const settingsInput = z.object({ myCourses: z.array(courseCode).max(100).optional(), voice: voice.optional(),
   hiddenFeeds: z.array(z.enum(['foryou', 'upcoming', 'mine'])).max(3).optional(), showSource: z.boolean().optional(),
   major: z.string().trim().max(120).refine(name => name === '' || isMajor(name), 'Pick a major from the list.').optional(),
+  university: z.string().transform((s, ctx) => {
+    const name = normalizeUniversity(s)
+    if (!name) { ctx.addIssue({ code: 'custom', message: 'Name your university.' }); return z.NEVER }
+    return name
+  }).optional(),
   onboarded: z.literal(true).optional() }).strict()
 
 const titleOf = (notes: string) =>
@@ -76,9 +83,9 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.use(express.json({ limit: '256kb' }))
   const capabilities = () => ({ generationEnabled: Boolean(options.apiKey?.trim()),
     generationReason: options.apiKey?.trim() ? undefined : 'Generation is disabled. Set DEEPSEEK_API_KEY on the backend.' })
-  const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(),
+  const snapshot = (user: User) => ({ videos: db.visibleVideos(user), jobs: db.userJobs(user.id), courses: db.courses(universityOf(user.settings)),
     myCourses: user.settings.myCourses, voice: user.settings.voice, hiddenFeeds: user.settings.hiddenFeeds ?? [], showSource: !!user.settings.showSource,
-    major: user.settings.major ?? '', onboarded: user.settings.onboarded !== false,
+    major: user.settings.major ?? '', university: universityOf(user.settings), onboarded: user.settings.onboarded !== false,
     liked: db.reactionsOf(user.id, 'like'), saved: db.reactionsOf(user.id, 'save'), disliked: db.dislikesOf(user.id),
     requests: requestsOf(db, user.id), user: publicUser(db, user, capabilities().generationEnabled), ...capabilities() })
   const fresh = (req: express.Request) => userById(db, req.user!.id)!
@@ -98,14 +105,20 @@ export function createApp(db: Database, options: AppOptions = {}) {
   const study = mountStudyRoutes(app, db, { generationEnabled: () => capabilities().generationEnabled,
     studyAI: options.studyAI ?? (key ? deepseekStudyAI({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }) : {}) })
   mountCatalogRoutes(app)
+  mountSuggestionRoutes(app, db)
   app.get('/api/state', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(snapshot(fresh(req))) })
-  app.get('/api/settings', (req, res) => res.json({ ...fresh(req).settings, courses: db.courses() }))
+  app.get('/api/settings', (req, res) => { const settings = fresh(req).settings; res.json({ ...settings, courses: db.courses(universityOf(settings)) }) })
   app.put('/api/settings', (req, res) => {
     const input = settingsInput.parse(req.body)
     const next = db.transaction(() => {
-      const next = { ...fresh(req).settings, ...input }
+      const before = fresh(req).settings
+      const next = { ...before, ...input }
+      // Courses belong to a university: moving to another one starts the list over, unless new courses came along.
+      if (input.university && universityOf(before) !== input.university && !input.myCourses) next.myCourses = []
       next.myCourses = [...new Set(next.myCourses)]
-      for (const code of next.myCourses) ensureCourse(db, code)
+      // Majors are UBC's: someone at another university has none.
+      if (!isUbc(next.university)) next.major = ''
+      for (const code of next.myCourses) ensureCourse(db, code, undefined, universityOf(next))
       db.saveUserSettings(req.user!.id, next)
       return next
     })
@@ -114,12 +127,11 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.post('/api/courses', (req, res) => {
     const input = z.object({ code: courseCode, title: z.string().trim().max(160).optional() }).parse(req.body)
     db.transaction(() => {
-      // Courses are shared by everyone: a member only names a course that is new or still has no title (title = code).
-      // Only an admin may rename one that already has a title.
-      if (req.user!.isAdmin && input.title && input.title.toUpperCase() !== input.code)
-        db.sql.prepare('INSERT INTO courses VALUES (?,?) ON CONFLICT(code) DO UPDATE SET title=excluded.title').run(input.code, input.title)
-      else ensureCourse(db, input.code, input.title || courseTitle(input.code))
-      const settings = fresh(req).settings
+      // Courses are shared by everyone at a university: a member only names a course that is new or still has no
+      // title (title = code). Only an admin may rename one that already has a title.
+      const settings = fresh(req).settings, university = universityOf(settings)
+      if (req.user!.isAdmin && input.title && input.title.toUpperCase() !== input.code) renameCourse(db, input.code, input.title, university)
+      else ensureCourse(db, input.code, input.title || (isUbc(university) ? courseTitle(input.code) : undefined), university)
       settings.myCourses = [...new Set([...settings.myCourses, input.code])]
       db.saveUserSettings(req.user!.id, settings)
     })
@@ -133,7 +145,8 @@ export function createApp(db: Database, options: AppOptions = {}) {
   app.get('/api/search', (req, res) => {
     const q = z.string().max(200).default('').parse(req.query.q)
     const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
-    res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null, new Map(db.courses().map(c => [c.code, c.title]))), courses: db.courses().filter(c => squash(c.code + c.title).includes(squash(q))) })
+    const courses = db.courses(universityOf(fresh(req).settings))
+    res.json({ videos: searchVideos(db.visibleVideos(req.user!), q, null, new Map(courses.map(c => [c.code, c.title]))), courses: courses.filter(c => squash(c.code + c.title).includes(squash(q))) })
   })
   app.get('/api/jobs', (req, res) => res.json(db.userJobs(req.user!.id)))
   const splitNotes = options.splitNotes ?? (key ? (input => deepseek({ apiKey: key, baseUrl: options.deepseekBaseUrl, model: options.deepseekModel }, SPLIT_PROMPT, input)) as SplitPlanner : undefined)
@@ -167,7 +180,12 @@ export function createApp(db: Database, options: AppOptions = {}) {
         const previous = db.sql.prepare('SELECT input FROM jobs ORDER BY created_at DESC,rowid DESC LIMIT 1').get()
         input.hookStyle = selectNextHookStyle(previous ? [JSON.parse(previous.input as string).hookStyle] : [])
       }
-      ensureCourse(db, input.courseCode, input.courseTitle)
+      // The reel belongs to its maker's university; a new version stays where the reel it fixes is.
+      const owner = userById(db, ownerId)
+      const source = 'sourceVideoId' in input ? db.sql.prepare('SELECT school FROM videos WHERE id=?').get(input.sourceVideoId) : undefined
+      const school = source ? (source.school as string | null) || UBC : owner ? universityOf(owner.settings) : UBC
+      if (!isUbc(school)) (input as { school?: string }).school = school
+      ensureCourse(db, input.courseCode, input.courseTitle, school)
       const title = 'fixes' in input ? `Fix: ${input.title}` : input.title ?? titleOf(input.rawNotes)
       db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)").run(id, JSON.stringify(input), title, now, now, ownerId)
     })

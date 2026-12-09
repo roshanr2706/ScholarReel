@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Database } from './db.js'
 import { createApp, type AppOptions } from './app.js'
+import { ensureCourse } from './catalog.js'
 import { createUser } from './auth.js'
 
 const SAY = (beatIndex: number, sentence: string) =>
@@ -13,15 +14,16 @@ export const DEFAULT_SAY_ROWS = [SAY(0, 'Bytes have an order.'), SAY(0, 'Little 
 
 /** Inserts a reel row (and a tiny media file) owned by `owner`. */
 export function addReel(db: Database, dir: string, id: string, owner: string, status: 'draft' | 'published',
-  opts: { origin?: 'upload'; meta?: Record<string, unknown> } = {}) {
-  db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run('CPSC 213', 'Systems')
-  const meta = { id, courseCode: 'CPSC 213', series: 'Memory', episode: 1, total: 1, title: id, hookStyle: 'problem',
+  opts: { origin?: 'upload'; meta?: Record<string, unknown>; school?: string; course?: string } = {}) {
+  const course = opts.course ?? 'CPSC 213'
+  ensureCourse(db, course, course === 'CPSC 213' ? 'Systems' : undefined, opts.school)
+  const meta = { id, courseCode: course, series: 'Memory', episode: 1, total: 1, title: id, hookStyle: 'problem',
     topics: [], beats: [{ segment: 'concept', narration: 'Bytes have an order. Little endian stores the low byte first.', primitive: 'byte_row', durationSec: 6, pacing: 1 },
       { segment: 'takeaway', narration: 'Big endian is the reverse.', primitive: 'byte_row', durationSec: 3, pacing: 1 }],
     likes: 0, createdAt: Date.now(), mediaUrl: `/media/${id}.mp4`,
     ...(opts.origin ? { origin: opts.origin } : { sayRows: DEFAULT_SAY_ROWS }), ...opts.meta }
-  db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id) VALUES (?,?,?,?,?,?)')
-    .run(id, 'CPSC 213', status, JSON.stringify(meta), meta.createdAt, owner)
+  db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id,school) VALUES (?,?,?,?,?,?,?)')
+    .run(id, course, status, JSON.stringify(meta), meta.createdAt, owner, opts.school ?? null)
   writeFileSync(join(dir, 'media', `${id}.mp4`), Buffer.alloc(10, 1))
 }
 

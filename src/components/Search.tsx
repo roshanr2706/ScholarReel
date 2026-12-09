@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react'
-import { Search as SearchIcon, Sparkles, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Globe, Search as SearchIcon, Sparkles, X } from 'lucide-react'
+import type { Video } from '../types'
 import { useStore } from '../store'
+import { request } from '../lib/api'
 import { normalizeCourseCode, searchVideos } from '../lib/engine'
+import { shortSchool } from '../lib/universities'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { EmptyState, PageTitle, TONES, btn, courseTone } from './ui'
 
@@ -14,6 +17,18 @@ export function Search({ onOpen, onGenerate }: { onOpen: (id: string) => void; o
   const count = (code: string) => published.filter((v) => v.courseCode === code).length
   const titles = useMemo(() => new Map(state.courses.map(c => [c.code, c.title])), [state.courses])
   const results = searchVideos(state.videos, query, course, titles)
+
+  // Reels from other universities: matching the search, or, with none, sharing topics with this person's courses.
+  const [elsewhere, setElsewhere] = useState<Video[]>([])
+  const coursesKey = state.myCourses.join(',')
+  useEffect(() => {
+    let live = true
+    const timer = window.setTimeout(() => {
+      request<{ videos: Video[] }>(`/api/suggestions?q=${encodeURIComponent(query.trim())}`)
+        .then(body => { if (live) setElsewhere(body.videos) }).catch(() => { if (live) setElsewhere([]) })
+    }, query ? 300 : 0)
+    return () => { live = false; clearTimeout(timer) }
+  }, [query, coursesKey])
 
   // What to offer when nothing matches: the selected course, or a typed course code.
   const missingCourse = course ?? normalizeCourseCode(query)
@@ -72,6 +87,17 @@ export function Search({ onOpen, onGenerate }: { onOpen: (id: string) => void; o
             </EmptyState>
           )}
         </div>
+
+        {!course && elsewhere.length > 0 && (
+          <section className="mt-8" aria-label="From other universities">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-ink"><Globe className="h-5 w-5 text-lilac" /> From other universities</h2>
+            <p className="mb-3 mt-0.5 text-sm text-soft">{query.trim() ? 'Reels made elsewhere on the same topic.' : 'On the same topics as your courses.'} Open one and add it to your course to share it with your classmates here.</p>
+            <ReelGrid>
+              {elsewhere.map(v => <ReelCard key={v.id} video={v} onOpen={() => onOpen(v.id)}
+                footer={<p className="px-1 text-xs font-bold text-soft">From {shortSchool(v.school ?? '')}</p>} />)}
+            </ReelGrid>
+          </section>
+        )}
       </div>
     </div>
   )

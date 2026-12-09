@@ -5,7 +5,9 @@ import type { Job } from '../src/types.js'
 import { endAllSessions, httpError, userById } from './auth.js'
 import { requireAdmin } from './auth-routes.js'
 import { setConfig, toReport } from './feedback.js'
-import { normalizeQuizName, quizKey, topicKey } from './study-lib.js'
+import { normalizeQuizName, topicKey } from './study-lib.js'
+import { quizNameKey } from './study.js'
+import { UBC } from '../src/lib/universities.js'
 import { recomputeDate, quizRow } from './study.js'
 
 export interface ReelRequest { id: string; title: string; state: 'pending' | 'approved' | 'declined'; reason?: string; createdAt: number }
@@ -174,9 +176,9 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
       if (input.name) {
         const name = normalizeQuizName(input.name)
         const clash = db.sql.prepare('SELECT id FROM quizzes WHERE course_code=? AND term=? AND name_key=? AND id<>?')
-          .get(quiz.course_code as string, quiz.term as string, quizKey(name), quiz.id as string)
+          .get(quiz.course_code as string, quiz.term as string, quizNameKey(name, (quiz.school as string | null) || UBC), quiz.id as string)
         if (clash) throw httpError(409, 'Another quiz already has that name. Merge them instead.')
-        db.sql.prepare('UPDATE quizzes SET name=?, name_key=? WHERE id=?').run(name, quizKey(name), quiz.id as string)
+        db.sql.prepare('UPDATE quizzes SET name=?, name_key=? WHERE id=?').run(name, quizNameKey(name, (quiz.school as string | null) || UBC), quiz.id as string)
       }
       // The admin's date wins: every member's vote is set to it.
       if (input.date) {

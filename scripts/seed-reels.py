@@ -83,7 +83,7 @@ class Api:
 
 MAX_UPLOAD = 100 * 1024 * 1024
 MAX_TOPICS, MAX_TOPIC_LENGTH = 8, 60  # the server's limits (server/uploads.ts)
-COURSE = re.compile(r"^[A-Za-z]{2,5}\s*\d{3}[A-Za-z]?$")  # the server's normalizeCourseCode
+COURSE = re.compile(r"^[A-Za-z]{2,5}[\s-]*\d{3,4}(?:[A-Za-z][A-Za-z0-9]{0,2})?$")  # the server's normalizeCourseCode
 
 
 def _header(text):

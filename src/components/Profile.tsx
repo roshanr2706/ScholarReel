@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Bookmark, BookOpen, Bug, Check, Download, GraduationCap, Inbox, LogOut, Mic, NotebookPen, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
+import { Bookmark, BookOpen, Bug, Check, Download, GraduationCap, Inbox, LogOut, Mic, NotebookPen, School, Shield, Share, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../store'
 import { useAuth } from './AuthGate'
 import { shelf } from '../lib/engine'
-import { useCatalog } from '../lib/catalog'
+import { useCatalog, useSchoolCatalog } from '../lib/catalog'
+import { isUbc } from '../lib/universities'
 import { CoursePicker } from './CoursePicker'
 import { MajorPicker } from './Onboarding'
+import { UniversityPicker } from './UniversityPicker'
 import { useInstall } from '../lib/pwa'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { JobList } from './JobList'
@@ -15,8 +17,16 @@ import { Buddy, Card, EmptyState, SectionTitle, Segmented, TONES, btn, courseTon
 export type ProfileTab = 'drafts' | 'published' | 'saved' | 'courses'
 
 export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: ProfileTab; setTab: (t: ProfileTab) => void; onOpen: (id: string) => void; onCreate: () => void; onAdmin: () => void }) {
-  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice, setShowSource, setMajor } = useStore()
-  const catalog = useCatalog()
+  const { state, publish, deleteVideo, toggleCourse, addCourse, setVoice, setShowSource, setMajor, setUniversity } = useStore()
+  const ubcCatalog = useCatalog()
+  const catalog = useSchoolCatalog()
+  const ubc = isUbc(state.university)
+  // Courses belong to a university, so moving to another one starts the course list over.
+  const changeUniversity = (u: string) => {
+    if (u === state.university) return
+    if (state.myCourses.length && !window.confirm(`Move to ${u}? Your courses here (${state.myCourses.join(', ')}) will be cleared.`)) return
+    void setUniversity(u)
+  }
   const { user, signOut } = useAuth()
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
 
@@ -110,6 +120,12 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
           {tab === 'courses' && (
             <div className="space-y-4">
               <Card>
+                <SectionTitle icon={School} tone="lilac">University</SectionTitle>
+                <p className="-mt-1 mb-3 text-sm text-soft">{ubc ? 'UBC’s courses and majors are listed for you.' : 'Add your courses by their code; classmates who join see the ones you add.'}</p>
+                <UniversityPicker value={state.university} onChange={changeUniversity} />
+              </Card>
+
+              <Card>
                 <SectionTitle icon={NotebookPen} tone="mint">Courses I’m taking</SectionTitle>
                 <p className="-mt-1 mb-3 text-sm text-soft">These fill your “My courses” feed.</p>
                 {state.courses.length === 0 && <p className="mb-3 text-sm font-semibold text-faint">No courses yet. Add one below.</p>}
@@ -128,14 +144,14 @@ export function Profile({ tab, setTab, onOpen, onCreate, onAdmin }: { tab: Profi
                     )
                   })}
                 </ul>
-                {catalog && <div className="mt-3"><CoursePicker catalog={catalog} taken={state.myCourses} onAdd={code => void addCourse(code)} /></div>}
+                {catalog && <div className="mt-3"><CoursePicker key={state.university} catalog={catalog} taken={state.myCourses} onAdd={(code, title) => void addCourse(code, title)} /></div>}
               </Card>
 
-              <Card>
+              {ubc && <Card>
                 <SectionTitle icon={GraduationCap} tone="sky">Major</SectionTitle>
                 <p className="-mt-1 mb-3 text-sm text-soft">{state.major ? `${state.major}: its subjects come next in For you, after your courses.` : 'Pick one to bring its subjects up in For you.'}</p>
-                {catalog && <MajorPicker catalog={catalog} value={state.major} onChange={m => void setMajor(m)} />}
-              </Card>
+                {ubcCatalog && <MajorPicker catalog={ubcCatalog} value={state.major} onChange={m => void setMajor(m)} />}
+              </Card>}
 
               <Card>
                 <SectionTitle icon={Mic} tone="peach">Default narrator</SectionTitle>

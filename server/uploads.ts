@@ -8,8 +8,10 @@ import type { Database } from './db.js'
 import { userById, type User } from './auth.js'
 import { HOOKS, normalizeCourseCode } from '../src/lib/engine.js'
 import { ensureCourse } from './catalog.js'
+import { UBC, isUbc, universityOf } from '../src/lib/universities.js'
+import { MAX_UPLOAD_MB, uploadTooLarge } from '../src/lib/uploads.js'
 
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 /** A reel holds at most this many topics, each this long: the same bounds as generated topics (scene-spec schema). */
 export const MAX_TOPICS = 8, MAX_TOPIC_LENGTH = 60
 
@@ -75,7 +77,7 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
       if (error) {
         if (error instanceof multer.MulterError) {
           res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: error.code === 'LIMIT_FILE_SIZE'
-            ? `The video is too large. Maximum size is ${Math.round(maxBytes / 1024 / 1024)} MB.`
+            ? uploadTooLarge(Math.round(maxBytes / 1024 / 1024 * 100) / 100)
             : 'Upload one MP4 and its title and course.' })
           return
         }
@@ -100,11 +102,14 @@ export function mountUploadRoutes(app: Express, db: Database, maxBytes = MAX_UPL
               .get(input.replaces)) throw Object.assign(new Error('A new version of this reel is already on its way.'), { status: 409 })
             version = (Number(JSON.parse(old.metadata as string).version) || 1) + 1
           }
-          ensureCourse(db, input.courseCode, input.courseTitle)
           const owner = userById(db, req.user!.id)!
+          // The reel belongs to the uploader's university; a fixed version stays where the reel it replaces is.
+          const school = input.replaces ? (db.sql.prepare('SELECT school FROM videos WHERE id=?').get(input.replaces)?.school as string | null) || UBC
+            : universityOf(owner.settings)
+          ensureCourse(db, input.courseCode, input.courseTitle, school)
           const { topics, ...rest } = input
           // Only named topics go to the worker; without them the job input is exactly as before.
-          const jobInput = { ...rest, ...(topics?.length ? { topics } : {}), ...(version ? { version } : {}), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
+          const jobInput = { ...rest, ...(topics?.length ? { topics } : {}), ...(version ? { version } : {}), ...(isUbc(school) ? {} : { school }), kind: 'upload', voice: owner.settings.voice, uploadFile: req.file!.filename }
           db.sql.prepare("INSERT INTO jobs (id,input,title,state,created_at,updated_at,owner_id) VALUES (?,?,?,'queued',?,?,?)")
             .run(id, JSON.stringify(jobInput), input.title, now, now, owner.id)
         })

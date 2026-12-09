@@ -55,7 +55,7 @@ export const fakeStudyAI: StudyAI = {
 const list = (value: unknown) => Array.isArray(value) ? value : []
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : ''
 const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'for', 'with', 'how', 'what', 'why', 'is', 'are', 'vs'])
-const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 && !STOP.has(w))
+export const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 && !STOP.has(w))
 
 /** Without the model: a reel matches a topic when it shares at least half the topic's words (at least one). */
 export function keywordMatch(topics: string[], reels: Candidate[]): Map<string, string[]> {

@@ -76,7 +76,7 @@ test('the people list never includes passwords; disabling ends sessions; the adm
 test('removed reels can be listed and restored by the admin', async () => {
   const { call, db, dir, userCaller } = await fixture()
   const maya = await userCaller('maya')
-  db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run('CPSC 213', 'Systems')
+  db.sql.prepare('INSERT OR IGNORE INTO courses (code, title) VALUES (?,?)').run('CPSC 213', 'Systems')
   db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id) VALUES (?,?,?,?,?,?)')
     .run('r1', 'CPSC 213', 'published', JSON.stringify({ id: 'r1', courseCode: 'CPSC 213', title: 'Gone', beats: [] }), 1, maya.user.id)
   writeFileSync(join(dir, 'media', 'r1.mp4'), Buffer.alloc(5))

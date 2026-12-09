@@ -1,20 +1,27 @@
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Check, Search, X } from 'lucide-react'
-import type { Catalog } from '../types'
-import { matchMajors, useCatalog } from '../lib/catalog'
+import type { Catalog, Course } from '../types'
+import { matchMajors, useCatalog, useSchoolCatalog } from '../lib/catalog'
+import { isUbc } from '../lib/universities'
 import { useStore } from '../store'
 import { CoursePicker } from './CoursePicker'
+import { UniversityPicker } from './UniversityPicker'
 import { Buddy, Card, TONES, btn, courseTone, field } from './ui'
 
 /** Step label shared with the invite page, which is step 1 (username and password). */
-export const StepLabel = ({ step }: { step: number }) => (
-  <p className="mb-1 text-center text-xs font-extrabold uppercase tracking-[0.14em] text-lilac-deep">Step {step} of 3</p>
+export const StepLabel = ({ step, of = 3 }: { step: number; of?: number }) => (
+  <p className="mb-1 text-center text-xs font-extrabold uppercase tracking-[0.14em] text-lilac-deep">Step {step} of {of}</p>
 )
 
-/** Shown once, right after joining: pick courses, then a major, so For You fits from the first reel. */
+/**
+ * Shown once, right after joining: pick a university and courses, then a major, so For You fits from the first reel.
+ * Majors are UBC's, so someone at another university finishes after their courses.
+ */
 export function Onboarding() {
-  const { addCourse, toggleCourse, finishOnboarding, state } = useStore()
-  const catalog = useCatalog()
+  const { addCourse, toggleCourse, finishOnboarding, setUniversity, state } = useStore()
+  const ubc = isUbc(state.university)
+  const ubcCatalog = useCatalog()
+  const catalog = useSchoolCatalog()
   const [step, setStep] = useState<'courses' | 'major'>('courses')
   // Each course is saved as it's added, so a reload mid-way keeps them.
   const courses = state.myCourses
@@ -30,7 +37,7 @@ export function Onboarding() {
       <div className="w-full max-w-md">
         <div className="mb-5 flex flex-col items-center text-center">
           <Buddy size={64} mood={step === 'courses' ? 'happy' : 'wow'} className="bob mb-3" />
-          <StepLabel step={step === 'courses' ? 2 : 3} />
+          <StepLabel step={step === 'courses' ? 2 : 3} of={ubc ? 3 : 2} />
           <h1 className="font-display text-[28px] font-semibold leading-tight text-ink">
             {step === 'courses' ? 'What are you taking?' : 'What’s your major?'}
           </h1>
@@ -38,18 +45,23 @@ export function Onboarding() {
             {step === 'courses' ? 'Your courses go first in your feed. Add as many as you like.' : 'Reels from your major’s subjects come next.'}
           </p>
         </div>
-        {!catalog ? <p className="text-center text-soft">Loading UBC courses…</p> : step === 'courses' ? (
+        {!catalog ? <p className="text-center text-soft">Loading courses…</p> : step === 'courses' || !ubc ? (
           <Card className="p-5">
-            <CoursePicker catalog={catalog} taken={courses} onAdd={code => void addCourse(code)} />
-            <p className="mt-2 text-xs text-soft">Type a subject like CPSC or a word like “computer”, then the course number.</p>
-            <CourseChips catalog={catalog} courses={courses} onRemove={code => void toggleCourse(code)} />
-            <button type="button" onClick={() => setStep('major')} className={`${btn('primary', 'lg')} mt-5 w-full`}>
-              {courses.length ? 'Next' : 'Skip for now'}
+            <p className="mb-1.5 text-sm font-bold text-ink">Your university</p>
+            <UniversityPicker value={state.university} onChange={u => void setUniversity(u)} />
+            <p className="mb-1.5 mt-4 text-sm font-bold text-ink">Your courses</p>
+            <CoursePicker key={state.university} catalog={catalog} taken={courses} onAdd={(code, title) => void addCourse(code, title)} />
+            <p className="mt-2 text-xs text-soft">{ubc
+              ? 'Type a subject like CPSC or a word like “computer”, then the course number.'
+              : 'Type the subject, like CMPT, then the number. Courses your classmates added show up as you type.'}</p>
+            <CourseChips courses={courses} known={state.courses} onRemove={code => void toggleCourse(code)} />
+            <button type="button" disabled={busy} onClick={() => ubc ? setStep('major') : void finish('')} className={`${btn('primary', 'lg')} mt-5 w-full`}>
+              {!ubc ? (busy ? 'Saving…' : 'Start watching') : courses.length ? 'Next' : 'Skip for now'}
             </button>
           </Card>
-        ) : (
+        ) : !ubcCatalog ? <p className="text-center text-soft">Loading majors…</p> : (
           <Card className="p-5">
-            <MajorPicker catalog={catalog} value={major} onChange={setMajor} />
+            <MajorPicker catalog={ubcCatalog} value={major} onChange={setMajor} />
             <button type="button" disabled={busy} onClick={() => void finish(major)} className={`${btn('primary', 'lg')} mt-5 w-full`}>
               {busy ? 'Saving…' : major ? 'Start watching' : 'Not sure yet, start watching'}
             </button>
@@ -63,8 +75,8 @@ export function Onboarding() {
   )
 }
 
-function CourseChips({ catalog, courses, onRemove }: { catalog: Catalog; courses: string[]; onRemove: (code: string) => void }) {
-  const titles = useMemo(() => new Map(catalog.subjects.flatMap(s => s.courses.map(([n, t]) => [`${s.code} ${n}`, t] as [string, string]))), [catalog])
+function CourseChips({ courses, known, onRemove }: { courses: string[]; known: Course[]; onRemove: (code: string) => void }) {
+  const titles = useMemo(() => new Map(known.filter(c => c.title !== c.code).map(c => [c.code, c.title])), [known])
   if (!courses.length) return null
   return (
     <ul className="mt-4 space-y-2">

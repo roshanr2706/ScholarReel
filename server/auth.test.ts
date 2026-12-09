@@ -14,7 +14,7 @@ afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }) })
 const count = (sql: string, ...args: (string | number)[]) => Number(db.sql.prepare(sql).get(...args)!.n)
 const reel = (id: string) => JSON.stringify({ id, courseCode: 'CPSC 213', title: id, beats: [] })
 function addVideo(id: string, owner: string | null = null) {
-  db.sql.prepare('INSERT OR IGNORE INTO courses VALUES (?,?)').run('CPSC 213', 'Systems')
+  db.sql.prepare('INSERT OR IGNORE INTO courses (code, title) VALUES (?,?)').run('CPSC 213', 'Systems')
   db.sql.prepare('INSERT INTO videos (id,course_code,status,metadata,created_at,owner_id) VALUES (?,?,?,?,?,?)').run(id, 'CPSC 213', 'published', reel(id), 1, owner)
 }
 function addJob(id: string, owner: string | null, createdAt: number) {

@@ -115,9 +115,13 @@ export function buildFeed(videos: Video[], scope: FeedScope, myCourses: string[]
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 
-/** "cpsc213" / "CPSC 213" → "CPSC 213"; returns null if it is not a course code. */
+/**
+ * "cpsc213" / "CPSC 213" → "CPSC 213"; returns null if it is not a course code. Numbers have 3 or 4 digits, then
+ * optionally a letter and up to 2 more letters or digits, so other universities' codes fit too ("COMP 1405", "CSC 108H1").
+ */
+export const COURSE_NUMBER = /^\d{3,4}(?:[A-Za-z][A-Za-z0-9]{0,2})?$/
 export function normalizeCourseCode(input: string): string | null {
-  const m = input.trim().match(/^([A-Za-z]{2,5})\s*(\d{3}[A-Za-z]?)$/)
+  const m = input.trim().match(/^([A-Za-z]{2,5})[\s-]*(\d{3,4}(?:[A-Za-z][A-Za-z0-9]{0,2})?)$/)
   return m ? `${m[1].toUpperCase()} ${m[2].toUpperCase()}` : null
 }
 

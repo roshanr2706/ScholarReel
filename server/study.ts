@@ -5,6 +5,7 @@ import type { Database } from './db.js'
 import { httpError, startOfToday, userById, type User } from './auth.js'
 import { buildFeed, normalizeCourseCode, orderByHook } from '../src/lib/engine.js'
 import { ensureCourse, majorSubjects, subjectOf } from './catalog.js'
+import { UBC, isUbc, universityOf } from '../src/lib/universities.js'
 import type { Video } from '../src/types.js'
 import { keywordMatch, toCards, toMatches, type Candidate, type StudyAI } from './study-ai.js'
 import {
@@ -72,7 +73,17 @@ export function moveStudyLinks(db: Database, from: string, to: string) {
   db.sql.prepare('DELETE FROM classifications WHERE video_id=?').run(from)
   db.sql.prepare('INSERT OR IGNORE INTO topic_reels SELECT quiz_id, topic_key, ? FROM topic_reels WHERE video_id=?').run(to, from)
   db.sql.prepare('DELETE FROM topic_reels WHERE video_id=?').run(from)
+  // Courses at other universities it was added to come along too.
+  db.sql.prepare('INSERT OR IGNORE INTO reel_links SELECT ?, school, course_code, added_by, created_at FROM reel_links WHERE video_id=?').run(to, from)
+  db.sql.prepare('DELETE FROM reel_links WHERE video_id=?').run(from)
 }
+
+/** A quiz's university; NULL (from before universities) is UBC. */
+const quizSchool = (row: Row) => (row.school as string | null) || UBC
+/** Quiz names are unique per course, term and university: UBC's MATH 100 Quiz 1 isn't SFU's. */
+export const quizNameKey = (name: string, school: string) => isUbc(school) ? quizKey(name) : `${school}|${quizKey(name)}`
+/** Matches quizzes at one university (bind UBC, then the school). */
+const AT_SCHOOL = 'COALESCE(school, ?)=?'
 
 export interface StudyDeps { studyAI: StudyAI; generationEnabled: () => boolean }
 
@@ -90,7 +101,8 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
   // ---- Quizzes ----
   app.get('/api/study/quizzes', (req, res) => {
     const q = z.object({ course: courseField, term: z.string().regex(TERM).optional() }).parse(req.query)
-    const rows = db.sql.prepare('SELECT * FROM quizzes WHERE course_code=? AND term=? ORDER BY date, name').all(q.course, q.term ?? termOf())
+    const rows = db.sql.prepare(`SELECT * FROM quizzes WHERE course_code=? AND term=? AND ${AT_SCHOOL} ORDER BY date, name`)
+      .all(q.course, q.term ?? termOf(), UBC, universityOf(me(req).settings))
     res.json(rows.map(row => quizView(db, row, req.user!.id)))
   })
 
@@ -100,10 +112,11 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
     const name = normalizeQuizName(input.name), term = input.term ?? termOf()
     if (!name) throw httpError(400, 'Name the quiz, like Quiz 4.')
     const userId = req.user!.id
+    const school = universityOf(me(req).settings)
     const result = db.transaction(() => {
-      const same = db.sql.prepare('SELECT * FROM quizzes WHERE course_code=? AND term=? AND name_key=?').get(input.courseCode, term, quizKey(name))
+      const same = db.sql.prepare('SELECT * FROM quizzes WHERE course_code=? AND term=? AND name_key=?').get(input.courseCode, term, quizNameKey(name, school))
       if (same) { join(same.id as string, userId, input.date); return { status: 200, id: same.id as string } }
-      const existing = db.sql.prepare('SELECT * FROM quizzes WHERE course_code=? AND term=?').all(input.courseCode, term)
+      const existing = db.sql.prepare(`SELECT * FROM quizzes WHERE course_code=? AND term=? AND ${AT_SCHOOL}`).all(input.courseCode, term, UBC, school)
         .map(row => ({ row, name: row.name as string }))
       const near = input.force ? undefined : nearDuplicate(name, existing)
       if (near) throw Object.assign(httpError(409, `Did you mean ${near.name} (${shortDate(near.row.date as string)})?`),
@@ -111,8 +124,9 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
       const made = Number(db.sql.prepare('SELECT COUNT(*) n FROM quizzes WHERE created_by=? AND created_at>=?').get(userId, startOfToday())!.n)
       if (made >= QUIZZES_PER_DAY) throw httpError(429, 'You can add up to 10 quizzes a day.')
       const id = randomUUID()
-      ensureCourse(db, input.courseCode)
-      db.sql.prepare('INSERT INTO quizzes VALUES (?,?,?,?,?,?,?,?)').run(id, input.courseCode, term, name, quizKey(name), input.date, userId, Date.now())
+      ensureCourse(db, input.courseCode, undefined, school)
+      db.sql.prepare('INSERT INTO quizzes (id, course_code, term, name, name_key, date, created_by, created_at, school) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(id, input.courseCode, term, name, quizNameKey(name, school), input.date, userId, Date.now(), isUbc(school) ? null : school)
       join(id, userId, input.date)
       return { status: 201, id }
     })
@@ -162,7 +176,8 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
   /** Earlier terms of the same course, ranked by name match and topic overlap. */
   const pastTerms = (row: Row, userId: string) => {
     const mine = new Set(topicsOf(row.id as string).map(t => t.key))
-    return db.sql.prepare('SELECT * FROM quizzes WHERE course_code=? AND term<>? AND date<?').all(row.course_code as string, row.term as string, isoDay())
+    return db.sql.prepare(`SELECT * FROM quizzes WHERE course_code=? AND term<>? AND date<? AND ${AT_SCHOOL}`)
+      .all(row.course_code as string, row.term as string, isoDay(), UBC, quizSchool(row))
       .filter(old => termOrder(old.term as string) < termOrder(row.term as string))
       .map(old => {
         const theirs = new Set(db.sql.prepare('SELECT topic_key FROM quiz_topics WHERE quiz_id=?').all(old.id as string).map(t => t.topic_key as string))
@@ -215,8 +230,7 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
     // Match the new topics and any older ones that still have no reels.
     const unmatched = topicsOf(quizId).filter(t => !t.reelIds.length).map(t => t.topic)
     if (unmatched.length) {
-      const reels: Candidate[] = db.sql.prepare(`SELECT v.id, v.metadata FROM videos v WHERE v.course_code=? AND ${LIVE} ORDER BY v.created_at DESC LIMIT 200`)
-        .all(row.course_code as string).map(r => { const m = JSON.parse(r.metadata as string); return { id: r.id as string, title: m.title ?? '', series: m.series ?? '', topics: m.topics ?? [] } })
+      const reels: Candidate[] = db.reelsInCourse(quizSchool(row), row.course_code as string, LIVE).map(r => { const m = JSON.parse(r.metadata as string); return { id: r.id as string, title: m.title ?? '', series: m.series ?? '', topics: m.topics ?? [] } })
       let matches: Map<string, string[]>
       try {
         matches = deps.studyAI.matchTopics && reels.length ? toMatches(await deps.studyAI.matchTopics({ topics: unmatched, reels }), unmatched, reels)
@@ -340,13 +354,16 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
     }
     // For You ranks every reel, so it is never empty: this person's courses (taken, quizzed on, reacted to) first,
     // then adjacent courses (classmates' and the same department's), then their major's subjects, then the rest.
+    // Everything here is at this person's university: its reels (published, by the codes used there) and classmates.
+    const school = universityOf(user.settings)
     const interests = new Set(user.settings.myCourses)
     for (const row of upcomingQuizzes(user.id)) interests.add(row.course_code as string)
-    for (const row of db.sql.prepare(`SELECT DISTINCT v.course_code FROM user_reactions r JOIN videos v ON v.id = r.video_id WHERE r.user_id=?`).all(user.id))
-      interests.add(row.course_code as string)
+    const reacted = new Set(db.sql.prepare('SELECT video_id FROM user_reactions WHERE user_id=?').all(user.id).map(row => row.video_id as string))
+    for (const video of published) if (reacted.has(video.id)) interests.add(video.courseCode)
     const others = db.sql.prepare('SELECT settings FROM users WHERE id<>? AND disabled=0').all(user.id)
-      .map(row => (JSON.parse(row.settings as string).myCourses ?? []) as string[])
-    const adjacent = new Set(adjacentCourses([...interests], others, db.courses().map(c => c.code)))
+      .map(row => JSON.parse(row.settings as string)).filter(settings => universityOf(settings) === school)
+      .map(settings => (settings.myCourses ?? []) as string[])
+    const adjacent = new Set(adjacentCourses([...interests], others, db.courses(school).map(c => c.code)))
     const major = new Set(majorSubjects(user.settings.major))
     const tier = (v: Video) => interests.has(v.courseCode) ? 0 : adjacent.has(v.courseCode) ? 1 : major.has(subjectOf(v.courseCode)) ? 2 : 3
     const tiers: Video[][] = [[], [], [], []]

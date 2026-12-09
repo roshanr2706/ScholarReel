@@ -1,23 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus } from 'lucide-react'
 import type { Catalog, CatalogSubject } from '../types'
-import { matchSubjects, useCatalog } from '../lib/catalog'
+import { matchSubjects, useSchoolCatalog } from '../lib/catalog'
+import { COURSE_NUMBER as NUMBER } from '../lib/engine'
 import { btn, field } from './ui'
 
-const NUMBER = /^\d{3}[A-Za-z]?$/
+const SUBJECT = /^[A-Z]{2,5}$/
 
 type Props = { catalog: Catalog; id?: string } & (
-  /** Adds courses to a list: the boxes clear after each one. */
-  | { taken: string[]; onAdd: (code: string) => void; value?: undefined; onChange?: undefined; suggestions?: undefined }
+  /** Adds courses to a list: the boxes clear after each one. A new course at an open catalog may come with a title. */
+  | { taken: string[]; onAdd: (code: string, title?: string) => void; value?: undefined; onChange?: undefined; suggestions?: undefined }
   /** Picks one course: value is its code ("CPSC 213") or '' while incomplete. Suggestions show as one-tap chips. */
   | { value: string; onChange: (code: string) => void; suggestions?: string[]; taken?: undefined; onAdd?: undefined })
 
+/** The catalog's subject with this code; in an open catalog, a new subject when the code isn't there yet. */
+const subjectFor = (catalog: Catalog, code: string): CatalogSubject | null =>
+  catalog.subjects.find(s => s.code === code) ?? (catalog.open && SUBJECT.test(code) ? { code, title: '', courses: [] } : null)
+
 const split = (catalog: Catalog, code: string) => {
   const [subjectCode, number = ''] = code.split(' ')
-  return { subject: catalog.subjects.find(s => s.code === subjectCode) ?? null, number }
+  return { subject: subjectCode ? subjectFor(catalog, subjectCode) : null, number }
 }
 
-/** A UBC course in two parts: the subject ("CPSC", or "computer" to search titles), then its number ("213"). */
+/**
+ * A course in two parts: the subject ("CPSC", or "computer" to search titles), then its number ("213"). At UBC both
+ * come from its catalog; at another university (an open catalog) any subject and number can be typed.
+ */
 export function CoursePicker(props: Props) {
   const { catalog } = props
   const single = props.onChange !== undefined
@@ -44,7 +52,14 @@ export function CoursePicker(props: Props) {
   const [active, setActive] = useState(0)
   const numberBox = useRef<HTMLInputElement>(null)
 
-  const subjects = useMemo(() => subject ? [] : matchSubjects(catalog, subjectText), [catalog, subject, subjectText])
+  const typedCode = subjectText.trim().toUpperCase()
+  const subjects = useMemo(() => {
+    if (subject) return []
+    const found = matchSubjects(catalog, subjectText)
+    // An open catalog offers the typed subject itself when nobody at the university has added it yet.
+    const fresh = catalog.open && SUBJECT.test(typedCode) && !catalog.subjects.some(s => s.code === typedCode)
+    return fresh ? [...found, { code: typedCode, title: '', courses: [] }] : found
+  }, [catalog, subject, subjectText, typedCode])
   const courses = useMemo(() => subject
     ? subject.courses.filter(([n]) => n.startsWith(number.toUpperCase()) && n !== (single ? number.toUpperCase() : '') && !taken.includes(`${subject.code} ${n}`)).slice(0, 8)
     : [], [subject, number, taken, single])
@@ -56,18 +71,20 @@ export function CoursePicker(props: Props) {
   // Once a subject is picked the number box is enabled: move there (after the render that enables it).
   const picked = useRef(false)
   useEffect(() => { if (subject && picked.current) numberBox.current?.focus(); picked.current = false }, [subject])
+  const [newTitle, setNewTitle] = useState('')
   const add = (n: string) => {
     if (!subject || !NUMBER.test(n)) return
     const code = `${subject.code} ${n.toUpperCase()}`
     if (single) { setNumber(n.toUpperCase()); setOpen(null); return }
-    if (!taken.includes(code)) props.onAdd?.(code)
-    setNumber(''); setActive(0)
+    const known = subject.courses.some(([m]) => m === n.toUpperCase())
+    if (!taken.includes(code)) props.onAdd?.(code, !known && newTitle.trim() ? newTitle.trim() : undefined)
+    setNumber(''); setNewTitle(''); setActive(0)
     numberBox.current?.focus()
   }
   const typedSubject = (text: string) => {
     // A whole code typed in one go ("cpsc213", "CPSC 213") splits into its two parts.
-    const whole = /^\s*([A-Za-z]{2,5})\s*(\d[0-9A-Za-z]{0,3})\s*$/.exec(text)
-    const found = whole && catalog.subjects.find(s => s.code === whole[1].toUpperCase())
+    const whole = /^\s*([A-Za-z]{2,5})[\s-]*(\d[0-9A-Za-z]{0,6})\s*$/.exec(text)
+    const found = whole && subjectFor(catalog, whole[1].toUpperCase())
     if (found) { pickSubject(found, whole![2]); return }
     setSubjectText(text); setSubject(null); setOpen('subject'); setActive(0)
   }
@@ -88,7 +105,7 @@ export function CoursePicker(props: Props) {
           <input id={props.id} value={subjectText} onChange={e => typedSubject(e.target.value)} onFocus={() => !subject && setOpen('subject')}
             onBlur={() => setTimeout(() => setOpen(o => (o === 'subject' ? null : o)), 120)}
             onKeyDown={e => keys(e, subjects, i => pickSubject(subjects[i]), () => {
-              const exact = catalog.subjects.find(s => s.code === subjectText.trim().toUpperCase())
+              const exact = subjectFor(catalog, typedCode)
               if (exact) pickSubject(exact)
             })}
             placeholder="Subject" aria-label="Subject, like CPSC" autoCapitalize="characters" autoComplete="off"
@@ -96,7 +113,7 @@ export function CoursePicker(props: Props) {
             className={`${field} font-bold uppercase tracking-wide placeholder:normal-case placeholder:tracking-normal`} />
         </div>
         <div className="relative flex-1">
-          <input ref={numberBox} value={number} disabled={!subject} inputMode="numeric" maxLength={4}
+          <input ref={numberBox} value={number} disabled={!subject} inputMode={catalog.open ? 'text' : 'numeric'} maxLength={7}
             onChange={e => { setNumber(e.target.value.replace(/[^0-9A-Za-z]/g, '')); setOpen('number'); setActive(0) }}
             onFocus={() => setOpen('number')} onBlur={() => setTimeout(() => setOpen(o => (o === 'number' ? null : o)), 120)}
             onKeyDown={e => keys(e, courses, i => add(courses[i][0]), () => add(number))}
@@ -109,7 +126,12 @@ export function CoursePicker(props: Props) {
             className={`${btn('primary')} !px-4`} aria-label="Add course"><Plus className="h-5 w-5" /></button>
         )}
       </div>
-      {single && (chosenTitle || exactNumber) && <p className="mt-1.5 truncate px-1 text-sm text-soft">{chosenTitle ?? 'Not in UBC’s course list'}</p>}
+      {single && (chosenTitle || exactNumber) && <p className="mt-1.5 truncate px-1 text-sm text-soft">{chosenTitle || (catalog.open ? 'A new course at your university' : 'Not in UBC’s course list')}</p>}
+      {!single && catalog.open && exactNumber && (
+        <input value={newTitle} onChange={e => setNewTitle(e.target.value)} maxLength={160} aria-label="Course name (optional)"
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(number) } }}
+          placeholder={`Name of ${subject.code} ${number.toUpperCase()} (optional), like Data Structures`} className={`${field} mt-2`} />
+      )}
       {suggestions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {suggestions.map(code => (
@@ -126,7 +148,7 @@ export function CoursePicker(props: Props) {
               <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSubject(s)}
                 className={`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left ${i === active ? 'bg-lilac-soft' : 'hover:bg-cream'}`}>
                 <span className="w-12 shrink-0 whitespace-nowrap font-extrabold text-ink">{s.code}</span>
-                <span className="truncate text-sm text-soft">{s.title}</span>
+                <span className="truncate text-sm text-soft">{s.title || (s.courses.length ? s.courses.map(([n]) => `${s.code} ${n}`).slice(0, 3).join(', ') : `Use ${s.code}`)}</span>
               </button>
             </li>
           ))}
@@ -146,7 +168,7 @@ export function CoursePicker(props: Props) {
           {exactNumber && courses.length === 0 && (
             <li><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => add(number)}
               className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-lilac-deep hover:bg-cream">
-              Add {subject.code} {number.toUpperCase()} (not in UBC’s list)
+              Add {subject.code} {number.toUpperCase()} {catalog.open ? '(new course)' : '(not in UBC’s list)'}
             </button></li>
           )}
         </ul>
@@ -155,9 +177,9 @@ export function CoursePicker(props: Props) {
   )
 }
 
-/** One course for a form, with the UBC catalog loaded for it and this person's courses as quick picks. */
+/** One course for a form, from this person's university's courses, with their own courses as quick picks. */
 export function CourseField({ id, value, onChange, suggestions }: { id?: string; value: string; onChange: (code: string) => void; suggestions?: string[] }) {
-  const catalog = useCatalog()
-  if (!catalog) return <input id={id} disabled placeholder="Loading UBC courses…" className={`${field} disabled:opacity-60`} />
+  const catalog = useSchoolCatalog()
+  if (!catalog) return <input id={id} disabled placeholder="Loading courses…" className={`${field} disabled:opacity-60`} />
   return <CoursePicker catalog={catalog} id={id} value={value} onChange={onChange} suggestions={suggestions} />
 }
