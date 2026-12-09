@@ -36,6 +36,8 @@ COPY package.json ./
 COPY server ./server
 COPY src/types.ts ./src/types.ts
 COPY src/lib/engine.ts ./src/lib/engine.ts
+COPY src/lib/universities.ts ./src/lib/universities.ts
+COPY src/lib/uploads.ts ./src/lib/uploads.ts
 COPY shared ./shared
 COPY worker ./worker
 COPY examples ./examples
