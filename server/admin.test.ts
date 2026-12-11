@@ -92,7 +92,7 @@ test('every admin route refuses non-admins', async () => {
   const { call } = await userCaller('maya')
   for (const [method, path] of [['GET', '/api/admin/users'], ['PATCH', '/api/admin/users/x'], ['GET', '/api/admin/requests'],
     ['POST', '/api/admin/requests/x/approve'], ['POST', '/api/admin/requests/x/decline'], ['GET', '/api/admin/removed'],
-    ['POST', '/api/admin/videos/x/restore'], ['POST', '/api/admin/invites'], ['POST', '/api/admin/users/x/reset-link']])
+    ['POST', '/api/admin/videos/x/restore'], ['POST', '/api/admin/invites'], ['POST', '/api/admin/users/x/reset-link'], ['GET', '/api/admin/users/x/videos']])
     assert.equal((await call(path, method, method === 'GET' ? undefined : {})).status, 403, `${method} ${path}`)
 })
 
@@ -187,4 +187,25 @@ test('dismiss is only for mispronounced reports', async () => {
   const r = await call(`/api/admin/reports/${wrong.id}/close`, 'POST', {})
   assert.equal(r.status, 404)
   assert.equal(db.sql.prepare('SELECT state FROM reports WHERE id=?').get(wrong.id)!.state, 'open')
+})
+
+test("the admin sees every reel a person made: drafts, removed and older versions too, newest first", async () => {
+  const { call, db, dir, userCaller } = await fixture('test-key')
+  const sam = await userCaller('sam'), maya = await userCaller('maya')
+  addReel(db, dir, 'old', sam.user.id, 'published', { meta: { createdAt: 1 } })
+  addReel(db, dir, 'new', sam.user.id, 'published', { meta: { createdAt: 4 } })
+  addReel(db, dir, 'draft', sam.user.id, 'draft', { meta: { createdAt: 3 } })
+  addReel(db, dir, 'gone', sam.user.id, 'published', { meta: { createdAt: 2 } })
+  addReel(db, dir, 'mayas', maya.user.id, 'published')
+  db.sql.prepare("UPDATE videos SET replaced_by='new' WHERE id='old'").run()
+  db.sql.prepare("UPDATE videos SET removed_at=5 WHERE id='gone'").run()
+  const res = await call(`/api/admin/users/${sam.user.id}/videos`)
+  assert.equal(res.status, 200)
+  const reels = await res.json() as { id: string; status: string; removedAt?: number; replacedBy?: string }[]
+  assert.deepEqual(reels.map(v => v.id), ['new', 'draft', 'gone', 'old'])
+  assert.equal(reels[1].status, 'draft')
+  assert.equal(reels[2].removedAt, 5)
+  assert.equal(reels[3].replacedBy, 'new')
+  assert.equal((await call('/api/admin/users/nobody/videos')).status, 404)
+  assert.equal((await maya.call(`/api/admin/users/${sam.user.id}/videos`)).status, 403)
 })

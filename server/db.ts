@@ -136,6 +136,11 @@ export class Database {
     const away = ((row.school as string) || UBC) !== school
     return this.toVideo(row, viewer, away ? link : undefined, away && !link && row.owner_id !== viewer.id)
   }
+  /** Every reel one person made, for the admin: drafts, removed reels and older versions included, newest first. */
+  videosBy(viewer: User, ownerId: string): Video[] {
+    return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.owner_id=? ORDER BY v.created_at DESC, v.id`).all(ownerId)
+      .map(row => this.toVideo(row, viewer))
+  }
   removedVideos(viewer: User): Video[] {
     return this.sql.prepare(`${Database.VIDEO_SELECT} WHERE v.removed_at IS NOT NULL ORDER BY v.removed_at DESC`).all()
       .map(row => this.toVideo(row, viewer))

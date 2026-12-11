@@ -63,6 +63,11 @@ export function mountAdminRoutes(app: Express, db: Database, enqueue: (input: un
     res.json({ ok: true })
   })
 
+  app.get('/api/admin/users/:id/videos', admin, (req, res) => {
+    if (!userById(db, req.params.id as string)) throw httpError(404, 'User not found.')
+    res.json(db.videosBy(req.user!, req.params.id as string))
+  })
+
   app.get('/api/admin/requests', admin, (req, res) => {
     const state = z.enum(['pending', 'approved', 'declined']).default('pending').parse(req.query.state)
     const rows = db.sql.prepare(`SELECT r.*, u.username, q.course_code || ' · ' || q.name AS quiz_label FROM requests r

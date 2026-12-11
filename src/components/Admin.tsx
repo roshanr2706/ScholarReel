@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, Eraser, GitMerge, KeyRound, RotateCcw, Save, Trash2, UserPlus, Users, Volume2, X } from 'lucide-react'
-import type { ReportView } from '../types'
+import { ArrowLeft, Check, ChevronDown, Copy, Eraser, GitMerge, KeyRound, RotateCcw, Save, Trash2, UserPlus, Users, Volume2, X } from 'lucide-react'
+import type { ReportView, Video } from '../types'
 import { request } from '../lib/api'
 import { Card, EmptyState, PageTitle, Segmented, btn, field } from './ui'
+import { ReelCard, ReelGrid } from './ReelCard'
 
 interface Person { id: string; username: string; isAdmin: boolean; canGenerate: boolean; dailyLimit: number | null; disabled: boolean; createdAt: number; lastActiveAt: number | null; reelCount: number }
 interface PendingRequest { id: string; kind?: 'new' | 'regenerate'; title: string; username: string; courseCode: string; notesPreview: string; createdAt: number
@@ -15,7 +16,7 @@ type Section = 'people' | 'requests' | 'quizzes' | 'sounds' | 'removed' | 'setti
 const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'never')
 
 /** Admin-only tools: people, reel requests and removed reels. */
-export function Admin({ onBack }: { onBack: () => void }) {
+export function Admin({ onBack, onOpenVideo }: { onBack: () => void; onOpenVideo: (id: string) => void }) {
   const [section, setSection] = useState<Section>('people')
   const [error, setError] = useState('')
   const run = useCallback(async (action: () => Promise<unknown>) => {
@@ -35,7 +36,7 @@ export function Admin({ onBack }: { onBack: () => void }) {
         </div>
         {error && <p role="alert" className="mt-3 rounded-2xl bg-rose-soft px-4 py-3 text-sm font-semibold text-rose">{error}</p>}
         <div className="mt-4">
-          {section === 'people' && <People run={run} />}
+          {section === 'people' && <People run={run} onOpenVideo={onOpenVideo} />}
           {section === 'requests' && <Requests run={run} />}
           {section === 'quizzes' && <Quizzes run={run} />}
           {section === 'sounds' && <Sounds run={run} />}
@@ -83,11 +84,12 @@ function Switch({ on, label, onChange, disabled }: { on: boolean; label: string;
   )
 }
 
-function People({ run }: { run: Run }) {
+function People({ run, onOpenVideo }: { run: Run; onOpenVideo: (id: string) => void }) {
   const { items, reload } = useList<Person>('/api/admin/users')
   const [invite, setInvite] = useState('')
   const [reset, setReset] = useState<{ id: string; url: string } | null>(null)
   const [cleared, setCleared] = useState<{ id: string; removed: number } | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
   const patch = (id: string, body: object) => run(() => request(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) })).then(() => reload())
   return (
     <div className="space-y-3">
@@ -101,11 +103,13 @@ function People({ run }: { run: Run }) {
       {items?.map(person => (
         <Card key={person.id}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-display text-lg font-semibold text-ink">
+            <button type="button" aria-expanded={open === person.id} onClick={() => setOpen(open === person.id ? null : person.id)}
+              className="text-left font-display text-lg font-semibold text-ink hover:text-lilac-deep">
+              <ChevronDown className={`mr-1 inline h-4 w-4 align-middle transition ${open === person.id ? '' : '-rotate-90'}`} />
               {person.username}
               {person.isAdmin && <span className="ml-2 rounded-full bg-butter-soft px-2 py-0.5 align-middle text-xs font-bold text-[#8a5d05]">Admin</span>}
               {person.disabled && <span className="ml-2 rounded-full bg-rose-soft px-2 py-0.5 align-middle text-xs font-bold text-rose">Disabled</span>}
-            </p>
+            </button>
             <p className="text-xs text-soft">Joined {day(person.createdAt)} · active {day(person.lastActiveAt)} · {person.reelCount} reel{person.reelCount === 1 ? '' : 's'}</p>
           </div>
           {!person.isAdmin && (
@@ -136,8 +140,28 @@ function People({ run }: { run: Run }) {
           )}
           {cleared?.id === person.id && <p role="status" className="mt-2 text-sm font-semibold text-[#25936a]">Cleared {cleared.removed} tag{cleared.removed === 1 ? '' : 's'}.</p>}
           {reset?.id === person.id && <CopyLink url={reset.url} note={`Send this to ${person.username}. It lets them set a new password once, within 24 hours.`} />}
+          {open === person.id && <PersonReels userId={person.id} username={person.username} onOpenVideo={onOpenVideo} />}
         </Card>
       ))}
+    </div>
+  )
+}
+
+/** Every reel one person made, drafts, removed reels and older versions included. Tapping one plays it. */
+function PersonReels({ userId, username, onOpenVideo }: { userId: string; username: string; onOpenVideo: (id: string) => void }) {
+  const { items } = useList<Video>(`/api/admin/users/${userId}/videos`)
+  if (!items) return <p className="mt-3 text-sm text-soft">Loading reels…</p>
+  if (!items.length) return <p className="mt-3 text-sm text-soft">{username} hasn’t made any reels yet.</p>
+  const tag = (v: Video) => v.removedAt ? ['Removed', 'bg-rose-soft text-rose'] : v.replacedBy ? ['Older version', 'bg-line text-soft'] : null
+  return (
+    <div className="mt-4">
+      <ReelGrid>
+        {items.map(v => {
+          const t = tag(v)
+          return <ReelCard key={v.id} video={v} onOpen={() => onOpenVideo(v.id)}
+            footer={t && <span className={`self-start rounded-full px-2 py-0.5 text-xs font-bold ${t[1]}`}>{t[0]}</span>} />
+        })}
+      </ReelGrid>
     </div>
   )
 }

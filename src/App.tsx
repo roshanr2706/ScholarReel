@@ -168,7 +168,7 @@ export default function App() {
         {!loading && tab === 'profile' && (
           <Profile tab={profileTab} setTab={setProfileTab} onOpen={openVideo} onCreate={() => setTab('add')} onAdmin={() => setTab('admin')} />
         )}
-        {!loading && tab === 'admin' && state.user?.isAdmin && <Admin onBack={() => setTab('profile')} />}
+        {!loading && tab === 'admin' && state.user?.isAdmin && <Admin onBack={() => setTab('profile')} onOpenVideo={openVideo} />}
       </main>
 
       <nav aria-label="Main"
