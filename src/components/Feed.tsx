@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, Bookmark, Check, ChevronDown, ChevronUp, Compass, GraduationCap, Heart, Layers, Link2, Send, Settings2, Sparkles, ThumbsDown, X } from 'lucide-react'
-import type { FeedItem, FeedTab, Quiz, Video } from '../types'
+import { ArrowLeft, BookOpen, Bookmark, Check, ChevronDown, ChevronUp, Compass, GraduationCap, Heart, Layers, Link2, Plus, Send, Settings2, Sparkles, ThumbsDown, X } from 'lucide-react'
+import type { FeedFocus, FeedItem, FeedTab, Video } from '../types'
 import { useStore } from '../store'
 import { sentenceIndexAt } from '../lib/engine'
 import { shortSchool } from '../lib/universities'
@@ -19,9 +19,9 @@ type CardEntry = Entry & { kind: 'card' }
 interface Props {
   tab: FeedTab
   setTab: (t: FeedTab) => void
-  /** Set while studying one quiz from the Study page: the feed shows only that quiz. */
-  studying: Quiz | null
-  onStopStudying: () => void
+  /** Set while the feed is narrowed: studying a quiz, scrolling a quiz's suggested reels, or one course. */
+  focus: FeedFocus | null
+  onExitFocus: () => void
   onGoStudy: () => void
   currentId: string | null
   setCurrentId: (id: string) => void
@@ -33,7 +33,7 @@ interface Props {
   onAddVideo: () => void
 }
 
-export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, currentId, setCurrentId, preview, onExitPreview, onPublish, onOpenVideo, onAddVideo }: Props) {
+export function Feed({ tab, setTab, focus, onExitFocus, onGoStudy, currentId, setCurrentId, preview, onExitPreview, onPublish, onOpenVideo, onAddVideo }: Props) {
   const { state, toggleLike, toggleSave, removeDislike, setHiddenFeeds } = useStore()
   const [dir, setDir] = useState(1)
   // Swiping: the reel follows the finger (drag, in px), then the old one slides away while the new one slides in.
@@ -55,6 +55,8 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   const [pos, setPos] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tagging, setTagging] = useState(false)
+  // Reels added to the quiz while scrolling its suggestions.
+  const [added, setAdded] = useState<Set<string>>(new Set())
   const time = useRef(0)
   const onTime = useCallback((t: number) => { time.current = t }, [])
   const previewId = preview?.id ?? null
@@ -66,7 +68,17 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   const visibleTabs = TABS.filter(t => !state.hiddenFeeds.includes(t))
   const allHidden = visibleTabs.length === 0
   const activeTab: FeedTab = allHidden ? 'foryou' : visibleTabs.includes(tab) ? tab : visibleTabs[0]
-  const studyMode = !!studying || activeTab === 'upcoming'
+  const studying = focus?.kind === 'study' ? focus.quiz : null
+  const picking = focus?.kind === 'picks' ? focus.quiz : null
+  const focusKey = !focus ? '' : focus.kind === 'course' ? `course:${focus.code}` : `${focus.kind}:${focus.quiz.id}`
+  const studyMode = !!studying || (!focus && activeTab === 'upcoming')
+  // One course start to finish: picked from the chips on For you or My courses, or from Explore.
+  // For you: the person's own and nearby courses first, then every other course that has reels.
+  const reelCourses = useMemo(() => [...new Set(state.videos.filter(v => v.status === 'published').map(v => v.courseCode))].sort(), [state.videos])
+  const chipSource = useMemo(() => activeTab === 'mine' ? state.myCourses : activeTab === 'foryou'
+    ? [...new Set([...chips, ...reelCourses])].filter(c => reelCourses.includes(c)) : chips, [activeTab, state.myCourses, chips, reelCourses])
+  const scopedCourse = focus?.kind === 'course' ? focus.code
+    : !focus && activeTab !== 'upcoming' && course && chipSource.includes(course) ? course : ''
   const byId = useMemo(() => new Map(state.videos.map(v => [v.id, v])), [state.videos])
   const publishedCount = useMemo(() => state.videos.filter(v => v.status === 'published').length, [state.videos])
 
@@ -75,17 +87,20 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
     if (previewId) return
     let live = true
     const query = studying ? `tab=quiz&quizId=${encodeURIComponent(studying.id)}`
+      : picking ? `tab=picks&quizId=${encodeURIComponent(picking.id)}`
+      : scopedCourse ? `tab=course&course=${encodeURIComponent(scopedCourse)}`
       : `tab=${activeTab}${activeTab === 'upcoming' && course ? `&course=${encodeURIComponent(course)}` : ''}`
     request<{ items: FeedItem[]; courses?: string[] }>(`/api/study/feed?${query}`).then(body => {
       if (!live) return
       const items = body.items.filter(item => item.kind === 'card' || byId.has(item.videoId)).map((item, i) => ({ ...item, key: `${i}` }))
       setEntries(items)
-      if (activeTab === 'upcoming' && !studying) setChips(body.courses ?? [])
+      if (!focus && !scopedCourse && activeTab !== 'mine') setChips(body.courses ?? [])
       setPos(Math.max(0, items.findIndex(e => e.kind === 'reel' && e.videoId === lastCurrent.current)))
     }).catch(() => { if (live) setEntries([]) })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewId, activeTab, course, studying?.id, publishedCount])
+  }, [previewId, activeTab, course, focusKey, scopedCourse, publishedCount])
+  useEffect(() => { setAdded(new Set()) }, [focusKey])
 
   // A reel opened from a link, Explore or the Study page always shows, even if this tab wouldn't include it.
   useEffect(() => {
@@ -215,15 +230,27 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
 
   const tabLabel = (t: FeedTab) => t === 'foryou' ? 'For you' : t === 'upcoming' ? 'Upcoming' : `My courses · ${state.myCourses.length}`
   const pill = (on: boolean) => `whitespace-nowrap rounded-full px-3 py-1.5 transition ${on ? 'bg-white text-lilac-deep shadow-soft' : 'text-white/70 hover:text-white'}`
-  const showChips = !previewId && !studying && activeTab === 'upcoming' && chips.length > 1
-  const topPad = showChips || (allHidden && !previewId) ? 'pt-24' : 'pt-14'
+  const showChips = !previewId && !focus && (activeTab === 'upcoming' ? chips.length > 1 : chipSource.length > 0)
+  const pickEntry = picking && !previewId && entry?.kind === 'reel' ? entry : null
+  const topPad = showChips || pickEntry || (allHidden && !previewId) ? 'pt-24' : 'pt-14'
+  // A second row (course chips, or why a pick is suggested) needs room above the reel on wider screens too.
+  const wideTop = showChips || pickEntry ? 'sm:pt-[5.5rem] lg:pt-[6rem]' : 'lg:pt-[4.5rem]'
+  const toggleAdded = (videoId: string) => {
+    if (!picking) return
+    const on = added.has(videoId)
+    const flip = (old: Set<string>) => { const next = new Set(old); if (on) next.delete(videoId); else next.add(videoId); return next }
+    setAdded(flip)
+    void request(`/api/study/quizzes/${picking.id}/tags/${encodeURIComponent(videoId)}`, { method: on ? 'DELETE' : 'PUT' }).catch(() => setAdded(flip))
+  }
+  const focusLabel = studying ? `Studying ${studying.label}` : picking ? `Suggested for ${picking.label}` : focus?.kind === 'course' ? `All of ${focus.code}` : ''
+  const FocusIcon = focus?.kind === 'course' ? BookOpen : picking ? Sparkles : GraduationCap
   const switcher = !previewId && (
     <div className="absolute inset-x-0 top-2 z-20 flex flex-col items-center gap-1.5 px-2 sm:top-4">
       <div className="flex max-w-full items-center gap-1.5">
-        {studying ? (
-          <button onClick={onStopStudying} className="inline-flex max-w-[80vw] items-center gap-1.5 truncate rounded-full bg-white px-3.5 py-2 text-sm font-extrabold text-lilac-deep shadow-soft"
-            aria-label={`Stop studying ${studying.label}`}>
-            <GraduationCap className="h-4 w-4 shrink-0" /> Studying {studying.label} <X className="h-4 w-4 shrink-0" />
+        {focus ? (
+          <button onClick={onExitFocus} className="inline-flex max-w-[80vw] items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-extrabold text-lilac-deep shadow-soft"
+            aria-label={picking ? `Back to ${picking.label}` : `Stop: ${focusLabel}`}>
+            <FocusIcon className="h-4 w-4 shrink-0" /> <span className="truncate">{focusLabel}</span> <X className="h-4 w-4 shrink-0" />
           </button>
         ) : (
           <div role="tablist" aria-label="Feeds" className="no-scrollbar flex gap-0.5 overflow-x-auto rounded-full bg-white/10 p-1 text-sm font-extrabold ring-1 ring-white/15 backdrop-blur-md">
@@ -239,12 +266,21 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
       </div>
       {showChips && (
         <div className="no-scrollbar flex max-w-full gap-1 overflow-x-auto text-xs font-extrabold" aria-label="Courses">
-          {['', ...chips].map(c => (
+          {['', ...(activeTab === 'upcoming' ? chips : chipSource)].map(c => (
             <button key={c || 'all'} onClick={() => { setCourse(c); setPos(0) }} aria-pressed={course === c}
               className={`whitespace-nowrap rounded-full px-2.5 py-1 ring-1 ring-white/20 ${course === c ? 'bg-white text-lilac-deep' : 'bg-white/10 text-white/80'}`}>
               {c || 'All'}
             </button>
           ))}
+        </div>
+      )}
+      {pickEntry && (
+        <div className="flex max-w-full items-center gap-1.5 text-xs font-extrabold">
+          {pickEntry.why && <span className="truncate rounded-full bg-white/10 px-2.5 py-1.5 text-white/85 ring-1 ring-white/20">{pickEntry.why}</span>}
+          <button onClick={() => toggleAdded(pickEntry.videoId)} aria-pressed={added.has(pickEntry.videoId)}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 shadow-soft transition active:scale-95 ${added.has(pickEntry.videoId) ? 'bg-mint text-white' : 'bg-white text-lilac-deep'}`}>
+            {added.has(pickEntry.videoId) ? <><Check className="h-3.5 w-3.5" /> On {picking!.name}</> : <><Plus className="h-3.5 w-3.5" /> Add to {picking!.name}</>}
+          </button>
         </div>
       )}
       {allHidden && <p className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/85">All feeds are hidden. Turn one back on in feed settings.</p>}
@@ -274,7 +310,8 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   )
 
   if (!entry) {
-    const quizTab = !!studying || activeTab === 'upcoming'
+    const quizTab = !!studying || (!focus && activeTab === 'upcoming')
+    const scoped = picking ? picking.courseCode : scopedCourse
     return (
       <div className="relative grid h-full place-items-center px-4 pb-24 lg:pb-0">
         {switcher}
@@ -284,6 +321,11 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
             {quizTab ? (
               <EmptyState title="No quiz reels yet" action={<button onClick={onGoStudy} className={btn('primary')}><GraduationCap className="h-4 w-4" /> Go to Study</button>}>
                 Pick a quiz on the Study tab, or tag reels to your quizzes, and they show up here.
+              </EmptyState>
+            ) : scoped ? (
+              <EmptyState title={picking ? `Nothing new to add from ${scoped}` : `No reels in ${scoped} yet`}
+                action={<button onClick={onAddVideo} className={btn('primary')}><Sparkles className="h-4 w-4" /> Make a reel</button>}>
+                {picking ? 'You’ve seen every reel in the course. Make one for a topic that’s missing.' : 'Turn your notes into the first one.'}
               </EmptyState>
             ) : (
               <EmptyState
@@ -305,7 +347,7 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
 
   if (entry.kind === 'card') {
     return (
-      <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 lg:pt-[4.5rem]" {...swipe}>
+      <div className={`relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 ${wideTop}`} {...swipe}>
         {switcher}
         {settings}
         <div className={`relative h-full w-full px-2 ${topPad} sm:h-[calc(100%-1.5rem)] sm:w-auto sm:px-0 sm:pt-0 sm:aspect-[9/16] lg:h-full`}>
@@ -335,7 +377,7 @@ export function Feed({ tab, setTab, studying, onStopStudying, onGoStudy, current
   const railBtn = 'grid h-12 w-12 place-items-center rounded-2xl bg-white/12 text-white ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/20 active:scale-90 disabled:opacity-30'
 
   return (
-    <div className="relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 lg:pt-[4.5rem]" {...swipe}>
+    <div className={`relative flex h-full items-center justify-center pb-[5.5rem] sm:pb-24 lg:pb-6 ${wideTop}`} {...swipe}>
       {switcher}
       {settings}
 

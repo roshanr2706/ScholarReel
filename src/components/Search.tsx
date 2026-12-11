@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Globe, Search as SearchIcon, Sparkles, X } from 'lucide-react'
+import { Globe, Play, Search as SearchIcon, Sparkles, X } from 'lucide-react'
 import type { Video } from '../types'
 import { useStore } from '../store'
 import { request } from '../lib/api'
@@ -8,7 +8,9 @@ import { shortSchool } from '../lib/universities'
 import { ReelCard, ReelGrid } from './ReelCard'
 import { EmptyState, PageTitle, TONES, btn, courseTone } from './ui'
 
-export function Search({ onOpen, onGenerate }: { onOpen: (id: string) => void; onGenerate: (courseCode: string) => void }) {
+export function Search({ onOpen, onGenerate, onScrollCourse }: {
+  onOpen: (id: string) => void; onGenerate: (courseCode: string) => void; onScrollCourse: (courseCode: string) => void
+}) {
   const { state } = useStore()
   const [query, setQuery] = useState('')
   const [course, setCourse] = useState<string | null>(null)
@@ -70,6 +72,12 @@ export function Search({ onOpen, onGenerate }: { onOpen: (id: string) => void; o
               )
             })}
           </div>
+        )}
+
+        {course && count(course) > 0 && (
+          <button onClick={() => onScrollCourse(course)} className={`${btn('primary')} mt-4`}>
+            <Play className="h-4 w-4 fill-current" /> Scroll all of {course}
+          </button>
         )}
 
         <div className="mt-5">

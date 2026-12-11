@@ -290,3 +290,46 @@ test('feeds: upcoming by course, mine with light cards, for you by interests and
   assert.deepEqual(mine.items.map((i: { kind: string }) => i.kind), ['reel', 'reel', 'reel', 'reel', 'reel', 'card', 'reel'])
   assert.deepEqual((await json(await f.maya.call('/api/state'))).hiddenFeeds, ['foryou'])
 })
+
+test('quiz picks: classmates’ tags, then topic matches, then past terms, then the rest of the course; never ones you added', async () => {
+  const f = await world()
+  for (const id of ['old', 'rest']) addReel(f.db, f.dir, id, f.sam.user.id, 'published', { meta: { title: id, topics: [] } })
+  addReel(f.db, f.dir, 'bio', f.sam.user.id, 'published')
+  ensureCourse(f.db, 'BIOL 121', 'Bio')
+  f.db.sql.prepare("UPDATE videos SET course_code='BIOL 121', metadata=json_set(metadata,'$.courseCode','BIOL 121') WHERE id='bio'").run()
+  const quiz = await f.makeQuiz()
+  // A past term's Quiz 4 used 'old'.
+  const lastTerm = `${Number(termOf().slice(0, 4)) - 1}${termOf().slice(4)}`
+  const was = await json(await f.sam.call('/api/study/quizzes', 'POST', { courseCode: 'cpsc213', name: 'q4', date: soon(), term: lastTerm }))
+  f.db.sql.prepare('UPDATE quizzes SET date=? WHERE id=?').run(past(), was.id)
+  await f.sam.call(`/api/study/quizzes/${was.id}/tags/old`, 'PUT')
+  await f.maya.call(`/api/study/quizzes/${quiz.id}/tags/pub`, 'PUT')
+  await f.sam.call(`/api/study/quizzes/${quiz.id}/topics`, 'POST', { topics: ['caches'] })
+
+  const picks = async (who = f.sam) => (await json(await who.call(`/api/study/feed?tab=picks&quizId=${quiz.id}`))).items
+  let items = await picks()
+  assert.deepEqual(items.map((i: { videoId: string }) => i.videoId), ['pub', 'pub2', 'old', 'rest'])
+  assert.ok(items.every((i: { kind: string; quizId: string }) => i.kind === 'reel' && i.quizId === quiz.id))
+  assert.deepEqual(items.map((i: { why: string }) => i.why), ['1 classmate added it', 'Covers caches', `Used for Quiz 4 in ${lastTerm}`, 'In CPSC 213'])
+  // Adding one takes it out of your picks; it stays in maya's.
+  await f.sam.call(`/api/study/quizzes/${quiz.id}/tags/rest`, 'PUT')
+  items = await picks()
+  assert.ok(!items.some((i: { videoId: string }) => i.videoId === 'rest'))
+  assert.ok((await picks(f.maya)).some((i: { videoId: string }) => i.videoId === 'rest'))
+})
+
+test('course feed: only that course’s reels, oldest first by series, and no cards in between', async () => {
+  const f = await world(CARDS)
+  addReel(f.db, f.dir, 'bio', f.sam.user.id, 'published')
+  ensureCourse(f.db, 'BIOL 121', 'Bio')
+  f.db.sql.prepare("UPDATE videos SET course_code='BIOL 121', metadata=json_set(metadata,'$.courseCode','BIOL 121') WHERE id='bio'").run()
+  for (let i = 0; i < 6; i++) addReel(f.db, f.dir, `more${i}`, f.sam.user.id, 'published')
+  await f.maya.call('/api/study/feed?tab=course&course=cpsc213')
+  await f.db.settle()
+  const body = await json(await f.maya.call('/api/study/feed?tab=course&course=cpsc213'))
+  assert.ok(body.items.every((i: { kind: string }) => i.kind === 'reel'))
+  assert.equal(body.items.length, 8)
+  assert.ok(!body.items.some((i: { videoId: string }) => i.videoId === 'bio'))
+  assert.equal(body.course, 'CPSC 213')
+  assert.equal((await f.maya.call('/api/study/feed?tab=course&course=nope')).status, 400)
+})

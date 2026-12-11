@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, CalendarDays, Check, CheckCircle2, GraduationCap, History, ListChecks, LogOut, Play, Plus, Send, Sparkles, Tag, Upload, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarDays, Check, CheckCircle2, Compass, GraduationCap, History, ListChecks, LogOut, Play, Plus, Send, Sparkles, Tag, Upload, Users } from 'lucide-react'
 import type { CreatePrefill, Quiz, QuizDetail, ReelScore, Video } from '../types'
 import { useStore } from '../store'
 import { request } from '../lib/api'
@@ -13,6 +13,8 @@ interface Props {
   quizId: string | null
   setQuizId: (id: string | null) => void
   onStudy: (quiz: Quiz) => void
+  /** Scroll reels suggested for this quiz, adding the ones that are on it. */
+  onScrollPicks: (quiz: Quiz) => void
   onCreate: (prefill: CreatePrefill) => void
   onOpenVideo: (id: string) => void
 }
@@ -147,7 +149,7 @@ function StudyHome({ setQuizId, onStudy }: Props) {
   )
 }
 
-function QuizPage({ quizId, setQuizId, onStudy, onCreate, onOpenVideo }: Props & { quizId: string }) {
+function QuizPage({ quizId, setQuizId, onStudy, onScrollPicks, onCreate, onOpenVideo }: Props & { quizId: string }) {
   const { state } = useStore()
   const [detail, setDetail] = useState<QuizDetail | null>(null)
   const [error, setError] = useState('')
@@ -191,6 +193,7 @@ function QuizPage({ quizId, setQuizId, onStudy, onCreate, onOpenVideo }: Props &
           {quiz.joined
             ? <button type="button" className={btn('primary')} onClick={() => onStudy(quiz)}><Play className="h-4 w-4 fill-current" /> Study now</button>
             : <button type="button" className={btn('primary')} onClick={() => void act(`/api/study/quizzes/${quiz.id}/join`, 'POST', {})}><Plus className="h-4 w-4" /> I'm studying for this</button>}
+          <button type="button" className={btn('soft')} onClick={() => onScrollPicks(quiz)}><Compass className="h-4 w-4" /> Scroll suggested reels</button>
           <button type="button" className={btn('soft')} onClick={() => onCreate(prefill())}><Upload className="h-4 w-4" /> Upload notes</button>
           {quiz.joined && <button type="button" className={btn('ghost')} onClick={() => void act(`/api/study/quizzes/${quiz.id}/membership`, 'DELETE')}><LogOut className="h-4 w-4" /> Leave</button>}
         </div>
@@ -241,7 +244,7 @@ function QuizPage({ quizId, setQuizId, onStudy, onCreate, onOpenVideo }: Props &
         <section className="mt-6">
           <SectionTitle icon={Tag} tone="lilac">Reels for this quiz</SectionTitle>
           <ScoredReels reels={detail.reels} quiz={quiz} videos={videos} onOpen={onOpenVideo} onToggle={toggleTag}
-            empty="Nobody has connected a reel yet. Tag one from the feed, or find reels for the topics above." />
+            empty="Nobody has added a reel yet. Scroll suggested reels to add the ones that are on it." />
         </section>
 
         {detail.pastTerms.length > 0 && (

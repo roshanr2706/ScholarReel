@@ -23,7 +23,8 @@ export interface QuizView {
 }
 export interface ReelScore { videoId: string; voters: number; score: number | null; tagged: boolean }
 export interface CardView { id: string; videoId: string; beatIndex: number; kind: 'mc' | 'tf' | 'short'; prompt: string; choices: string[] | null; answer: string; explanation: string }
-export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string } | { kind: 'card'; card: CardView; quizId?: string }
+/** why: on a quiz's picks, the reason it's suggested ("Covers caches"). */
+export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string; why?: string } | { kind: 'card'; card: CardView; quizId?: string }
 
 type Row = Record<string, unknown>
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date.')
@@ -322,13 +323,46 @@ export function mountStudyRoutes(app: Express, db: Database, deps: StudyDeps) {
     return items
   }
 
+  /**
+   * Reels to add to a quiz, best reason first: classmates added it, it covers one of the quiz's topics, it was on
+   * this quiz in a past term, or it's just in the course. Reels this person already connected to the quiz drop out.
+   */
+  const quizPicks = (row: Row, userId: string, published: Video[]): FeedItem[] => {
+    const quizId = row.id as string
+    const visible = new Set(published.map(v => v.id))
+    const mine = new Set(db.sql.prepare('SELECT video_id FROM classifications WHERE user_id=? AND quiz_id=?').all(userId, quizId).map(r => r.video_id as string))
+    const why = new Map<string, string>()
+    const add = (id: string, reason: string) => { if (visible.has(id) && !mine.has(id) && !why.has(id)) why.set(id, reason) }
+    for (const reel of quizReels(db, quizId, userId)) add(reel.videoId, `${reel.voters} classmate${reel.voters === 1 ? '' : 's'} added it`)
+    for (const topic of topicsOf(quizId)) for (const id of topic.reelIds) add(id, `Covers ${topic.topic}`)
+    for (const old of pastTerms(row, userId)) for (const reel of old.reels) add(reel.videoId, `Used for ${old.quiz.name} in ${old.quiz.term}`)
+    const byId = new Map(published.map(v => [v.id, v]))
+    const rest = db.reelsInCourse(quizSchool(row), row.course_code as string, LIVE).map(r => byId.get(r.id as string)).filter((v): v is Video => !!v)
+    for (const video of orderByHook(rest)) add(video.id, `In ${row.course_code}`)
+    return [...why].map(([videoId, reason]) => ({ kind: 'reel', videoId, quizId, why: reason }))
+  }
+
+  /** One course, start to finish: series in the order they were started, episodes in order, nothing in between. */
+  const courseItems = (code: string, published: Video[]): FeedItem[] => {
+    const reels = published.filter(v => v.courseCode === code).sort((a, b) => a.createdAt - b.createdAt)
+    const started = new Map<string, number>()
+    reels.forEach((v, i) => { if (!started.has(v.series)) started.set(v.series, i) })
+    return reels.sort((a, b) => started.get(a.series)! - started.get(b.series)! || a.episode - b.episode || a.createdAt - b.createdAt)
+      .map(v => ({ kind: 'reel', videoId: v.id }))
+  }
+
   app.get('/api/study/feed', (req, res) => {
-    const q = z.object({ tab: z.enum(['foryou', 'upcoming', 'mine', 'quiz']), quizId: z.string().optional(), course: z.string().optional() }).parse(req.query)
+    const q = z.object({ tab: z.enum(['foryou', 'upcoming', 'mine', 'quiz', 'picks', 'course']), quizId: z.string().optional(), course: z.string().optional() }).parse(req.query)
     const user = me(req)
     const published = db.visibleVideos(user).filter(v => v.status === 'published' && !v.replacedBy)
-    if (q.tab === 'quiz') {
+    if (q.tab === 'quiz' || q.tab === 'picks') {
       const row = mustQuiz(q.quizId ?? '')
-      res.json({ items: studyItems([row.id as string], user.id), quiz: quizView(db, row, user.id) }); return
+      const items = q.tab === 'quiz' ? studyItems([row.id as string], user.id) : quizPicks(row, user.id, published)
+      res.json({ items, quiz: quizView(db, row, user.id) }); return
+    }
+    if (q.tab === 'course') {
+      const { course } = z.object({ course: courseField }).parse({ course: q.course ?? '' })
+      res.json({ items: courseItems(course, published), course }); return
     }
     if (q.tab === 'upcoming') {
       const quizzes = upcomingQuizzes(user.id)

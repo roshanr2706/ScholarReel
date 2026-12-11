@@ -183,7 +183,13 @@ export interface QuizCardView {
   explanation: string
 }
 
-export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string } | { kind: 'card'; card: QuizCardView; quizId?: string }
+/** why: on a quiz's picks, the reason it's suggested ("Covers caches"). */
+export type FeedItem = { kind: 'reel'; videoId: string; quizId?: string; why?: string } | { kind: 'card'; card: QuizCardView; quizId?: string }
+/**
+ * Watch narrowed to one thing: studying a quiz (its reels and cards), scrolling reels suggested for a quiz to add
+ * them, or one course start to finish.
+ */
+export type FeedFocus = { kind: 'study'; quiz: Quiz } | { kind: 'picks'; quiz: Quiz } | { kind: 'course'; code: string }
 
 /** What Create is opened with from Study: the course, and the quiz and topic the reel is for. */
 /** POST /api/jobs/plan: one reel, or several suggested reels when the notes are too long for one. */

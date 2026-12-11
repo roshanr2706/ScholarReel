@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Compass, GraduationCap, Library, Play, Plus, WifiOff, X } from 'lucide-react'
-import type { CreatePrefill, FeedTab, Quiz, Video } from './types'
+import type { CreatePrefill, FeedFocus, FeedTab, Video } from './types'
 import { useStore } from './store'
 import { request } from './lib/api'
 import { useOnline } from './lib/pwa'
@@ -34,7 +34,7 @@ export default function App() {
     return NAV.some(n => n.id === wanted) ? (wanted as Tab) : 'fyp'
   })
   const [feedTab, setFeedTab] = useState<FeedTab>('foryou')
-  const [studying, setStudying] = useState<Quiz | null>(null)
+  const [focus, setFocus] = useState<FeedFocus | null>(null)
   const [quizId, setQuizId] = useState<string | null>(null)
   const [prefill, setPrefill] = useState<CreatePrefill>({ course: '' })
   const [currentId, setCurrentId] = useState<string | null>(null)
@@ -70,6 +70,9 @@ export default function App() {
     openVideo(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading])
+
+  /** Narrows Watch to one quiz or course and opens it from the start. */
+  const watchFocus = (next: FeedFocus) => { setFocus(next); setPreview(null); setCurrentId(null); setTab('fyp') }
 
   const pendingDrafts = state.videos.filter((v) => v.status === 'draft').length
   const dark = tab === 'fyp'
@@ -129,9 +132,14 @@ export default function App() {
           <Feed
             tab={feedTab}
             setTab={setFeedTab}
-            studying={studying}
-            onStopStudying={() => { setStudying(null); setCurrentId(null) }}
-            onGoStudy={() => { setStudying(null); setTab('study') }}
+            focus={focus}
+            onExitFocus={() => {
+              // Suggestions were opened from the quiz page, so leaving them goes back there.
+              if (focus?.kind === 'picks') { setQuizId(focus.quiz.id); setTab('study') }
+              setFocus(null)
+              setCurrentId(null)
+            }}
+            onGoStudy={() => { setFocus(null); setTab('study') }}
             currentId={currentId}
             setCurrentId={setCurrentId}
             preview={preview}
@@ -154,11 +162,13 @@ export default function App() {
           />
         )}
         {!loading && tab === 'search' && (
-          <Search onOpen={openVideo} onGenerate={(code) => { setPrefill({ course: code }); setTab('add') }} />
+          <Search onOpen={openVideo} onGenerate={(code) => { setPrefill({ course: code }); setTab('add') }}
+            onScrollCourse={(code) => watchFocus({ kind: 'course', code })} />
         )}
         {!loading && tab === 'study' && (
           <Study quizId={quizId} setQuizId={setQuizId} onOpenVideo={openVideo}
-            onStudy={(quiz) => { setStudying(quiz); setPreview(null); setCurrentId(null); setTab('fyp') }}
+            onStudy={(quiz) => watchFocus({ kind: 'study', quiz })}
+            onScrollPicks={(quiz) => watchFocus({ kind: 'picks', quiz })}
             onCreate={(p) => { setPrefill(p); setTab('add') }} />
         )}
         {!loading && tab === 'add' && (
